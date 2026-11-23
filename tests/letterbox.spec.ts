@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 
 test('outer page, gutters and Tune are opaque black without changing canvas ink or layout', async ({ page }, info) => {
   const sizes = info.project.name === 'touch'

@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="Fork the path. Stage your escape. Merge the chaos. A pixel platformer where your movement controls time.">
+  <meta name="description" content="Branch the path. Stage your commits. Merge to win! A pixel platformer where your movement controls time.">
   <title>Forking Hell — a reversible-time platformer</title>
 </head>
 <body>
   <!-- THESIS: Play a git graph, not a dashboard. OWN-WORLD: ink-indigo void, violet forks,
   cyan commit rings, hard-edged silhouettes on one pixel lattice. STORY: move to drive
   time, fork to stage danger, merge to collect it. FIRST VIEWPORT: a wide playable graph,
-  the Octocat on its main line, nearby hazards, compact instructions and one start action.
+  the Octocat on its main line, nearby hazards, compact instructions and optional tutorial.
   FORM: brief-pinned pixel arcade cabinet, landscape-first; no unrelated visual-world roll. -->
   <main>
     <header class="topbar">
@@ -32,7 +32,22 @@
           <span class="keycap right-key" data-keycap="right"><span data-icon="right"></span><small>D</small></span>
           <span class="keycap jump-key" data-keycap="jump"><span data-icon="jump"></span><small>Space</small></span>
         </div>
-        <button id="start" class="primary" type="button" disabled>Enter the graph →</button>
+        <div id="intro-actions">
+          <button id="start" class="primary" type="button" disabled>Enter the graph →</button>
+          <button id="tutorial-start" type="button" disabled>Tutorial</button>
+        </div>
+        <section id="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description tutorial-help" hidden>
+          <h2 id="tutorial-title" class="sr-only"></h2>
+          <p id="tutorial-description" class="sr-only" aria-live="polite"></p>
+          <p id="tutorial-help" class="sr-only">Watch each demonstration once. Right arrow advances. Left arrow replays; within the first second, Left goes to the previous lesson. Escape exits. Tab and Up/Down navigate the buttons. The highlighted game keycaps show scripted controls, not tutorial navigation.</p>
+          <div class="tutorial-actions">
+            <button id="tutorial-replay" type="button">Replay <kbd aria-label="Left arrow">←</kbd></button>
+            <button id="tutorial-pause" type="button">Pause</button>
+            <button id="tutorial-exit" type="button">Exit · Esc</button>
+            <button id="tutorial-next" class="primary" type="button"><span id="tutorial-next-label">Next</span> <kbd aria-label="Right arrow">→</kbd></button>
+          </div>
+          <p id="tutorial-navigation-hint">Right: next · Left: replay · Left again within 1s: back</p>
+        </section>
         <section id="pause-panel" class="overlay" role="dialog" aria-modal="true" aria-label="Paused game and settings" hidden>
           <h2>Take your time.</h2>
           <p>Both clocks are paused. Your graph will be right here.</p>
@@ -71,7 +86,7 @@
       </section>
     </div>
     <footer class="bottom-bar">
-      <p id="instructions" class="sr-only">Press a typing key, Enter, Space or left/right arrow to start. Tab and up/down arrows navigate menus. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up forks. S / down merges; hold to repeat. Escape pauses.</p>
+      <p id="instructions" class="sr-only">Press a typing key, Enter, Space or left/right arrow to start, or choose Tutorial for optional guided lessons. Tab and up/down arrows navigate menus. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up forks. S / down merges; hold to repeat. Escape pauses a run or exits the tutorial.</p>
       <a href="https://github.com/CameronFoxly/forking-hell" target="_blank" rel="noreferrer">About &amp; source ↗</a>
     </footer>
     <p id="status" class="sr-only" role="status" aria-live="polite">Loading the graph…</p>
@@ -83,7 +98,7 @@
   </main>
   <aside id="tuning-panel" aria-label="Game tuning" hidden>
     <header><h2>Fine tune the feel</h2><button id="tuning-close" type="button" aria-label="Close tuning panel">Close</button></header>
-    <p class="tuning-note">Live edits affect this tab. Enemy/branch edits need a new run. Click the graph to return keyboard control.</p>
+    <p class="tuning-note">Live edits affect this tab. Enemy, jumper and branch edits need a new run. Click the graph to return keyboard control.</p>
     <div class="tuning-actions">
       <button id="tuning-export" type="button">Export JSON</button>
       <button id="tuning-import" type="button">Import JSON</button>

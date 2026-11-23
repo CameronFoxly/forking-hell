@@ -18,6 +18,7 @@ export class Controls {
   private pointers = new Map<number, Action>();
   private buttonKeys = new Map<string, Action>();
   private edges = new Set<Action>();
+  private demonstration: Input | null = null;
   private abort = new AbortController();
 
   constructor(private readonly onGesture: () => void, private readonly canPlay: () => boolean) {
@@ -88,6 +89,12 @@ export class Controls {
 
   clear(): void {
     this.keys.clear(); this.pointers.clear(); this.buttonKeys.clear(); this.edges.clear();
+    this.demonstration = null;
+    this.paintPressed();
+  }
+
+  showDemonstration(input: Input | null): void {
+    this.demonstration = input;
     this.paintPressed();
   }
 
@@ -99,7 +106,10 @@ export class Controls {
   }
 
   private paintPressed(): void {
-    const active = this.activeActions();
+    const active = this.demonstration ? new Set<Action>([
+      ...(this.demonstration.move < 0 ? ['left' as const] : this.demonstration.move > 0 ? ['right' as const] : []),
+      ...(['jump', 'branch', 'merge'] as const).filter(action => this.demonstration![action]),
+    ]) : this.activeActions();
     for (const key of document.querySelectorAll<HTMLElement>('[data-control], [data-keycap]')) {
       key.classList.toggle('pressed', active.has((key.dataset.control ?? key.dataset.keycap) as Action));
     }

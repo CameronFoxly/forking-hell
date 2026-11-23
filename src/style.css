@@ -36,11 +36,11 @@ h1 { margin: 0; font-size: 20px; font-weight: 400; }
 kbd { color: #a17be3; font: inherit; margin-left: 10px; }
 #game { position: relative; flex: 1; min-height: 0; outline: none; overflow: hidden; }
 #game canvas { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; }
-#canvas-ui { position: absolute; pointer-events: none; z-index: 2; }
+#canvas-ui { position: absolute; pointer-events: none; z-index: 2; overflow: hidden; }
 #canvas-ui button, #canvas-ui input, #canvas-ui label { pointer-events: auto; }
 [data-icon] { display: inline-flex; width: 32px; height: 32px; vertical-align: middle; }
 [data-icon] svg { width: 100%; height: 100%; }
-#key-diagram { display: none; position: absolute; left: 3%; top: 31%; grid-template: repeat(3, 32px) / repeat(3, 32px); gap: 4px; color: #d5b0ff; }
+#key-diagram { display: none; position: absolute; left: 3%; top: 31%; grid-template: repeat(3, 32px) / repeat(3, 32px); gap: 4px; color: #d5b0ff; transform-origin: top left; }
 body[data-state="playing"] #key-diagram { display: grid; }
 body[data-tuning="open"] #key-diagram { display: none; }
 .keycap { display: flex; align-items: center; justify-content: center; gap: 3px; border: 1px solid #a17be3; box-shadow: 0 2px #6951a6; background: #221943; }
@@ -54,7 +54,20 @@ body[data-tuning="open"] #key-diagram { display: none; }
 .jump-key { grid-area: 3 / 1 / 4 / 4; }
 .primary { background: var(--cyan); border-color: var(--cyan); color: #08060f; font-weight: 750; }
 .primary:hover { background: #d5b0ff; color: #08060f; }
-#start { position: absolute; left: 6%; bottom: 5%; font-size: clamp(12px, 1.3vw, 17px); padding-inline: 24px; }
+#intro-actions { position: absolute; left: 6%; bottom: 5%; display: flex; gap: 10px; }
+#intro-actions button { font-size: clamp(12px, 1.3vw, 17px); }
+#start { padding-inline: 24px; }
+#canvas-ui { container-type: inline-size; }
+#tutorial-panel { position: absolute; inset: 0; }
+.tutorial-actions { position: absolute; bottom: 8%; right: 3%; left: 3%; display: flex; justify-content: center; gap: 6px; }
+.tutorial-actions button { font-size: clamp(10px, 2.4cqw, 14px); padding-inline: clamp(6px, 1.5cqw, 14px); }
+.tutorial-actions kbd { display: inline-block; margin-left: 6px; padding: 2px 4px; border: 1px solid currentColor; color: inherit; }
+#tutorial-navigation-hint { position: absolute; bottom: 1%; width: 100%; margin: 0; text-align: center; font-size: clamp(8px, 1.75cqw, 12px); color: #d5b0ff; }
+body[data-tutorial] #key-diagram { display: grid; --key-size: clamp(22px, 4.5cqw, 32px); grid-template: repeat(3, var(--key-size)) / repeat(3, var(--key-size)); gap: 3px; }
+body[data-tutorial] #key-diagram small { font-size: clamp(8px, 1.4cqw, 10px); }
+body[data-tutorial] #key-diagram [data-icon] { width: 13px; height: 13px; }
+body[data-tutorial][data-state="paused"] #key-diagram { visibility: hidden; }
+body[data-tutorial] .tutorial-actions { pointer-events: auto; }
 .overlay {
   position: absolute; inset: 0; padding: 6% 8%; display: flex; flex-direction: column;
   justify-content: center; align-items: flex-start; background: #08060ff5; pointer-events: auto;
@@ -114,6 +127,12 @@ a { color: #d5b0ff; text-decoration-color: #6951a6; text-underline-offset: 4px; 
   .action-controls { bottom: max(30px, env(safe-area-inset-bottom)); }
   .move-controls { bottom: max(30px, env(safe-area-inset-bottom)); }
   #touch-controls button { width: 50px; }
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  body[data-tutorial] #game { margin-bottom: 0; }
+  body[data-tutorial] #canvas-ui { overflow: visible; }
+  body[data-tutorial] .tutorial-actions { bottom: -58px; }
+  body[data-tutorial] #tutorial-navigation-hint { bottom: -78px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 

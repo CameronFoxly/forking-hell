@@ -15,6 +15,22 @@ function branches(depth: number): Simulation {
 }
 
 describe('complete versioned tuning', () => {
+  it('migrates all v3 values unchanged and adds only jumper defaults, rejecting mixed schemas', () => {
+    const values: Record<string, unknown> = structuredClone(DEFAULTS);
+    delete values.jumpers;
+    values.enemies = { ...DEFAULTS.enemies, spinSpeed: 2, gateSpeed: 2.5 };
+    const source = { format: 'forking-hell-tuning', version: 3, values };
+    const decoded = parseTuning(source);
+    expect(decoded).toEqual({ ...values, jumpers: DEFAULTS.jumpers });
+    expect(tuningDocument(decoded).version).toBe(4);
+    expect(() => parseTuning({ ...source, values: { ...values, jumpers: DEFAULTS.jumpers } })).toThrow();
+    expect(() => parseTuning({ ...source, version: 4 })).toThrow();
+    for (const jumpers of [
+      { jiggleDuration: -1, height: 40, distance: 32 }, { jiggleDuration: 0, height: 81, distance: 32 },
+      { jiggleDuration: .4, height: 40, distance: .5 }, { jiggleDuration: 1.6, height: 40, distance: 32 },
+    ]) expect(() => parseTuning(tuningDocument({ ...DEFAULTS, jumpers }))).toThrow();
+    expect(needsRestart(DEFAULTS, { ...DEFAULTS, jumpers: { ...DEFAULTS.jumpers, distance: 60 } })).toBe(true);
+  });
   it('round trips every effective value and owns an independent copy', () => {
     const config = structuredClone(DEFAULTS);
     config.character.speed = 120;

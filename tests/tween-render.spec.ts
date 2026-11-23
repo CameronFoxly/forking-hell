@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 
 test('early, mid and late eased connectors meet the commit center and platform band', async ({ page }) => {
   test.skip(Boolean(process.env.PREVIEW_URL), 'Test-only renderer fixture is not distributed.');

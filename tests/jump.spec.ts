@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 import { DEFAULTS } from '../src/tuning';
 
 test('keyboard release/repress double-jumps, rejects a third launch, and jump effects tune live to zero', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { DEFAULTS } from './tuning';
 import type { Tuning } from './tuning';
+import { openingMapStart } from './camera';
 
 export const STEP = 1 / 60;
 export const UNIT = 24;
@@ -14,9 +15,10 @@ export const SHOT_LIFE = 2.8;
 export const SHOT_SPEED = DEFAULTS.enemies.shotSpeed;
 export const ATTACK_RANGE = SHOT_LIFE * SHOT_SPEED + 30;
 
-export type HazardKind = 'patrol' | 'spinner' | 'shooter' | 'gate';
+export type HazardKind = 'patrol' | 'jumper' | 'spinner' | 'shooter' | 'gate';
 export type Input = { move: number; jump: boolean; jumpPressed?: boolean; branch: boolean; merge: boolean; forkTargets?: readonly string[] };
-export type Encounter = { id: string; kind: HazardKind; x: number; phase: number; period: number };
+export type Encounter = { id: string; kind: HazardKind; x: number; phase: number; period: number; motionSeed?: number };
+export type EncounterSource = typeof encounters;
 export type Branch = {
   id: number;
   forkX: number;
@@ -43,31 +45,31 @@ function hash(seed: number, index: number): number {
   return (n ^ (n >>> 16)) >>> 0;
 }
 
-export function encounters(seed: number, chunk: number, settings = DEFAULTS.enemies): Encounter[] {
+export function encounters(seed: number, chunk: number, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers): Encounter[] {
   if (chunk < 0) return [];
   if (chunk === 0) return [
     { id: '0:0', kind: 'patrol', x: 232, phase: 0, period: 3.6 },
-    { id: '0:1', kind: 'spinner', x: 424, phase: 1.2, period: 3.2 },
+    { id: '0:1', kind: 'shooter', x: 424, phase: 2.4 / settings.firingRate, period: 3.2 / settings.firingRate },
   ];
   const random = (offset: number): number => hash(seed, chunk * 101 + offset) / 0x100000000;
   const progress = 1 - Math.exp(-chunk / 14);
-  const expectedCount = 1.1 + 2.5 * progress;
+  const expectedCount = 1.1 + 2.2 * progress;
   const count = Math.floor(expectedCount) + Number(random(70) < expectedCount % 1);
   const shooterShare = .025 + .455 * progress ** 1.4;
-  const kinds: HazardKind[] = ['patrol', 'spinner', 'gate'];
   const result = Array.from({ length: count }, (_, i) => {
     const n = hash(seed, chunk * 11 + i);
     const roll = random(10 + i);
-    const kind = roll < shooterShare ? 'shooter' : kinds[Math.floor((roll - shooterShare) / (1 - shooterShare) * kinds.length)]!;
+    const kind: HazardKind = roll < shooterShare ? 'shooter' : random(30 + i) < .3 ? 'jumper' : 'patrol';
     return {
       id: `${chunk}:${i}`,
       kind,
       x: 0,
+      motionSeed: n,
       phase: ((n >>> 12) % 628) / 100,
-      period: (Math.max(1.35, 3.4 - chunk * 0.035) + ((n >>> 20) % 4) * 0.12) / (kind === 'shooter' ? settings.firingRate : 1),
+      period: (Math.max(1.35, 3.4 - chunk * 0.035) + ((n >>> 20) % 4) * 0.12) * (kind === 'jumper' ? 1.8 : 1) / (kind === 'shooter' ? settings.firingRate : 1),
     };
   });
-  const radius = (hazard: Encounter): number => 13 + (hazard.kind === 'patrol' ? settings.patrolRange : 0);
+  const radius = (hazard: Encounter): number => hazardRadius(hazard, settings, jumpers);
   const margin = (hazard: Encounter): number => Math.ceil(radius(hazard) + 20);
   const gaps = (): number[] => result.slice(1).map((hazard, i) => Math.ceil(radius(result[i]!) + radius(hazard) + 40));
   const left = margin(result[0]!);
@@ -103,9 +105,41 @@ export function encounters(seed: number, chunk: number, settings = DEFAULTS.enem
   return result;
 }
 
-export function hazardPose(hazard: Encounter, time: number, settings = DEFAULTS.enemies): { x: number; y: number; angle: number; active: boolean } {
+export function hazardRadius(hazard: Encounter, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers): number {
+  return 13 + (hazard.kind === 'patrol' ? settings.patrolRange : hazard.kind === 'jumper' ? jumpers.distance + 2 : 0);
+}
+
+export function jumperTiming(hazard: Encounter, settings = DEFAULTS.jumpers): { flight: number; total: number } {
+  const flight = Math.max(.45, hazard.period / 5);
+  return { flight, total: settings.jiggleDuration + flight + .16 };
+}
+
+export function hazardPose(hazard: Encounter, time: number, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers): {
+  x: number; y: number; angle: number; active: boolean; frame?: 'idle' | 'ready' | 'air'; facing?: -1 | 1;
+} {
   const speed = hazard.kind === 'patrol' ? settings.patrolSpeed : hazard.kind === 'spinner' ? settings.spinSpeed : hazard.kind === 'gate' ? settings.gateSpeed : 1;
   const phase = time * speed * (Math.PI * 2 / hazard.period) + hazard.phase;
+  if (hazard.kind === 'jumper') {
+    const timing = jumperTiming(hazard, jumpers);
+    const clock = time / timing.total + hazard.phase / (2 * Math.PI);
+    const hop = Math.floor(clock), age = (clock - hop) * timing.total;
+    // Choose a seeded side at the center; edge hops reflect back into the
+    // clearance envelope. Each pair ends at center, so arbitrary-time lookup
+    // is bounded and reversing never needs history or a random-number stream.
+    const side = hash(hazard.motionSeed ?? Math.round(hazard.phase * 1e6), Math.floor(hop / 2)) & 1 ? 1 : -1;
+    const returning = ((hop % 2) + 2) % 2 === 1;
+    const start = returning ? side * jumpers.distance : 0, end = returning ? 0 : side * jumpers.distance;
+    const facing = returning ? (side === 1 ? -1 : 1) : side;
+    if (age < jumpers.jiggleDuration) {
+      const t = age / jumpers.jiggleDuration;
+      return { x: hazard.x + start + 2 * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI), y: 0, angle: phase, active: true, frame: 'ready', facing };
+    }
+    if (age < jumpers.jiggleDuration + timing.flight) {
+      const t = (age - jumpers.jiggleDuration) / timing.flight;
+      return { x: hazard.x + start + (end - start) * t, y: 4 * jumpers.height * t * (1 - t), angle: phase, active: true, frame: 'air', facing };
+    }
+    return { x: hazard.x + end, y: 0, angle: phase, active: true, frame: 'idle', facing };
+  }
   return {
     x: hazard.x + (hazard.kind === 'patrol' ? Math.sin(phase) * settings.patrolRange : 0),
     y: hazard.kind === 'spinner' ? settings.spinnerHeight + Math.sin(phase * 0.5) * settings.spinnerBob : 0,
@@ -140,6 +174,7 @@ export function sweptHit(ax: number, ay: number, bx: number, by: number, halfWid
 
 export class Simulation {
   readonly seed: number;
+  readonly mapStart: number;
   player: Player = { x: 64, y: 0, vy: 0, grounded: true, health: 3, invulnerable: 0, facing: 1 };
   branches: Branch[] = [{ id: 0, forkX: 0, forkBase: 0, covered: new Set(), staged: new Set(), converted: new Set() }];
   readonly coins = new Map<string, Coin>();
@@ -183,8 +218,10 @@ export class Simulation {
   private nextJumpParticle = 0;
   private trailCarry = 0;
 
-  constructor(seed = 0xf04c, public config: Tuning = structuredClone(DEFAULTS)) {
+  constructor(seed = 0xf04c, public config: Tuning = structuredClone(DEFAULTS), private readonly encounterSource: EncounterSource = encounters) {
     this.seed = seed;
+    this.mapStart = openingMapStart(config.camera);
+    this.branches[0]!.forkX = this.mapStart;
   }
 
   get top(): Branch { return this.branches[this.branches.length - 1]!; }
@@ -196,7 +233,7 @@ export class Simulation {
   get shakeAge(): number { return this.realTime - this.shakeAt; }
   get airJumpAvailable(): boolean { return this.airJumpReady; }
   get transitionDuration(): number { return this.transition?.kind === 'merge' ? this.config.branches.collapseDuration : this.config.branches.liftDuration; }
-  pose(hazard: Encounter, time = this.time): ReturnType<typeof hazardPose> { return hazardPose(hazard, time, this.config.enemies); }
+  pose(hazard: Encounter, time = this.time): ReturnType<typeof hazardPose> { return hazardPose(hazard, time, this.config.enemies, this.config.jumpers); }
   shotPose(shot: Shot): ReturnType<typeof shotPosition> { return shot.retired ? null : shotPosition(shot, this.time, this.config.enemies.shotLife); }
   shooterMuzzle(depth: number, hazard: Encounter, time = this.time, age = this.transition?.age ?? 0): { x: number; y: number } {
     const pose = this.pose(hazard, time);
@@ -234,14 +271,15 @@ export class Simulation {
 
   nearby(minX: number, maxX: number): Encounter[] {
     const result: Encounter[] = [];
-    for (let c = Math.max(0, Math.floor(minX / CHUNK)); c <= Math.floor(maxX / CHUNK); c++) {
+    const reach = Math.max(this.config.enemies.patrolRange, this.config.jumpers.distance + 2);
+    for (let c = Math.max(0, Math.floor((minX - reach) / CHUNK)); c <= Math.floor((maxX + reach) / CHUNK); c++) {
       let chunk = this.chunks.get(c);
       if (!chunk) {
-        chunk = encounters(this.seed, c, this.config.enemies);
+        chunk = this.encounterSource(this.seed, c, this.config.enemies, this.config.jumpers);
         this.chunks.set(c, chunk);
         if (this.chunks.size > 24) this.chunks.delete(this.chunks.keys().next().value!);
       }
-      result.push(...chunk.filter(h => h.x >= minX - this.config.enemies.patrolRange && h.x <= maxX + this.config.enemies.patrolRange));
+      result.push(...chunk.filter(h => h.x >= minX - reach && h.x <= maxX + reach));
     }
     return result;
   }
@@ -312,7 +350,7 @@ export class Simulation {
     const parent = this.branches[this.depth - 1]!;
     for (const id of child.staged) {
       const chunkIndex = Number(id.split(':')[0]);
-      const target = encounters(this.seed, chunkIndex, this.config.enemies).find(h => h.id === id);
+      const target = this.encounterSource(this.seed, chunkIndex, this.config.enemies, this.config.jumpers).find(h => h.id === id);
       if (!target) throw new Error(`Unknown staged encounter: ${id}`);
       const pose = this.pose(target);
       const height = target.kind === 'gate' ? (pose.active ? 29 : 4) : target.kind === 'spinner' ? 11 : 17;
@@ -676,7 +714,7 @@ export class Simulation {
     const move = Math.sign(input.move);
     this.axis = move;
     if (move !== 0) this.player.facing = move < 0 ? -1 : 1;
-    this.player.x = Math.max(PLAYER_WIDTH / 2, oldX + move * this.config.character.speed * dt);
+    this.player.x = Math.max(this.mapStart + PLAYER_WIDTH / 2, oldX + move * this.config.character.speed * dt);
     let physicalDepth = this.currentDepth;
     const hazards = this.nearby(oldX - this.attackRange - 60, oldX + this.attackRange + 60);
     const grounds = [new Map<number, Float64Array>(), new Map<number, Float64Array>()];

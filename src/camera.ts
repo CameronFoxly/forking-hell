@@ -1,8 +1,12 @@
 import { DEFAULTS } from './tuning';
 import type { Tuning } from './tuning';
 
-export type CameraTarget = { x: number; ground: number; axis: number; depth: number; physicalDepth: number };
+export type CameraTarget = { x: number; ground: number; axis: number; depth: number; physicalDepth: number; mapStart?: number };
 const WIDTH = 480, HEIGHT = 270;
+
+export function openingMapStart(settings = DEFAULTS.camera): number {
+  return Math.floor(64 + WIDTH * (.12 - .5) / settings.startZoom);
+}
 
 export class CameraRig {
   zoom = 0.88;
@@ -35,6 +39,7 @@ export class CameraRig {
     if (focus > desired + halfDeadzone) desired = focus - halfDeadzone;
     else if (focus < desired - halfDeadzone) desired = focus + halfDeadzone;
     this.centerX += (desired - this.centerX) * (1 - Math.exp(-settings.followDamping * dt));
+    if (dt > 0 && target.mapStart !== undefined) this.centerX = Math.max(this.centerX, target.mapStart + WIDTH / (2 * this.zoom));
     const anchor = 184 - Math.min(target.physicalDepth, 4) * 19;
     const desiredY = target.ground + (anchor - HEIGHT / 2) / this.zoom;
     this.centerY += (desiredY - this.centerY) * (1 - Math.exp(-settings.verticalDamping * dt));

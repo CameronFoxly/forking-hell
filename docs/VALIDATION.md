@@ -1,6 +1,32 @@
 # Validation
 
-## Current source: moving crawler switches
+## Current source: guided tutorial, opening graph and jumpers
+
+**124 unit tests and strict TypeScript/production build passed.** The focused cross-browser acceptance covers 176 distinct applicable checks across Chromium, Firefox, WebKit and DPR3 Chromium touch emulation; 12 profile-specific cases are intentionally skipped. Suites cover tutorial, opening/icons, jumpers, keyboard menus, tuning, fork visibility, projectiles, native pixel rendering, double jump, black letterboxing and eased geometry. This is not a full-suite or physical-device claim.
+
+The broad run initially passed 172 checks with three fixture failures: Firefox sampled the opening before the post-Tune resize rendered; a touch test spent its one-second replay window in actionability waits; and a five-entry native-touch scenario exceeded its 30-second budget. The corrected opening suite passes all 12 cases, and the final tutorial suite passes all 33 applicable cases, including a new portrait regression. The latter uses immediate native input for the early-Left window and a 60-second multi-entry budget, without relaxing gameplay thresholds.
+
+All five one-shot demonstrations use the actual simulation, renderer, atlases, character animation, keycaps and CRT/palette pipeline. Evidence follows the same emitted shot forward/frozen/reversed and over a successful jump, then real visible-enemy fork/contact staging/merge/coin rewards. Right/Next, Left/Replay, first-second Previous, holds, pause/focus/size recovery, native shortcuts, repeated entry and clean normal play are covered. Text pixels stay screen-centered; all captured adjacent lessons retain exactly zoom 0.88 and camera origin `(126.08, 184)`. No demo scores/preferences leak into a run.
+
+A batched desktop/mobile visual pass caught portrait navigation overlapping the short canvas's action area. Portrait tutorial controls now sit just below the canvas, retaining full 44-pixel targets; confirmation covers 390x844 and 320x480 DPR3 layouts. Normal keycaps remain world-anchored and pan away/back. Opening pixels reach the left edge without moving the starting player; full-body blocking keeps held-left from changing time or score. Normal how-to and time-direction captions are absent, including the former bottom indicator's visibility exclusion.
+
+Only crawlers, shooters and jumpers generate across 16 seeds and 80 chunks per seed. The first crawler/shooter centers are X232/X424. Full motion envelopes maintain at least 40 pixels of separation across seams at crawler radius 0/24/60 and jumper distance 0/80. Realized windows retain strong variation:
+
+| World X window | Mean center gap | Mean envelope clearance | Encounters/chunk | Shooter share | Gap interquartile width |
+| --- | --- | --- | --- | --- | --- |
+| 0-3,840 | 274.4 px | 203.8 px | 1.70 | 17.0% | 161 px |
+| 5,760-9,600 | 187.8 px | 122.1 px | 2.54 | 25.5% | 76 px |
+| 19,200-23,040 | 148.1 px | 93.1 px | 3.22 | 47.3% | 58 px |
+
+Jumper checks cover seeded left/right landings, bounded reflection, negative-time continuity, frozen/reversed midair poses, zero/max tuning, airborne collision, reachable moving switches, lower-copy danger and per-copy nested rewards. Browser coverage adds actual controls and 192 per-target viewport-edge comparisons including mirrored jumper pixels. Tune's new jiggle/height/distance controls participate in atomic restart/export/reset; strict v1/v2/v3 migrations retain historical values and v4 adds only the jumper defaults. Every pre-existing shipped value was compared against `c4d5c5f` and remains unchanged.
+
+Shared 16x16 branch/merge glyphs follow the Git silhouettes with hollow nodes, a straight left trunk and distinct stepped side connections. Pixel checks at 13/16/32 sizes verify the holes and trunk, with identical paths in touch controls and tutorial/normal keycaps. The concise README remains 404 words, with guided-lessons wording and the exact new tagline.
+
+Headless validation previously exercised the real audio engine and could reach the speakers. Every browser spec now installs test-context-only destination interception, verified by a silent `OfflineAudioContext` render. Review captures also launch Chromium with `--mute-audio`. Production audio and the user's saved preferences are unchanged; only owned disposable browsers are closed.
+
+Session evidence is in `combined-review/`: desktop/mobile/portrait screenshots, `git-icons-review.png`, `evidence.json`, and silent 1280x800 H.264 MP4s at 30 fps: `tutorial-five-lessons.mp4` (25.37 seconds) and `jumpers-default-tuned-reversed.mp4` (30.07 seconds). The latter shows default and taller/wider/slower-anticipation hops, both directions, freeze and rewind. Logs: `final-browser-acceptance.log`, `opening-final.log`, `tutorial-final.log`. The local preview remains at `http://127.0.0.1:4173/`; no new public deployment or ZIP was requested.
+
+## Moving crawler switches: `c4d5c5f`
 
 **105 unit tests, strict TypeScript/build and all 40 targeted browser checks passed** across Chromium, Firefox, WebKit and DPR3 Chromium touch emulation. The browser run covers `fork-coverage`, `render`, `tween-render` and `projectiles`; this is not a full-suite or physical-device claim.
 

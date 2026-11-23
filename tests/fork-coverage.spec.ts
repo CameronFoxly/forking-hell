@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 
 test('crawler rings, staged links and motion anchors follow signed patrol time on nested forks', async ({ page }) => {
@@ -90,7 +90,7 @@ test('fork coverage uses visible pixels at viewport edges and zoom, never the pa
       return context.getImageData(0, 0, image.width, image.height).data;
     }
     const results = [];
-    for (const kind of ['shooter', 'patrol', 'switch'] as const) for (const scale of [1, 3]) for (const zoom of [.88, .3]) for (const side of ['left', 'right', 'top', 'bottom']) for (const offset of [-30, 10, 30]) {
+    for (const kind of ['shooter', 'patrol', 'jumper', 'switch'] as const) for (const scale of [1, 3]) for (const zoom of [.88, .3]) for (const side of ['left', 'right', 'top', 'bottom']) for (const offset of [-30, 10, 30]) {
       const probe = await window.forkViewProbe(zoom, scale, side, offset, kind);
       const before = await pixels(probe.baseline), after = await pixels(probe.image);
       let changed = 0;

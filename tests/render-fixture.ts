@@ -17,7 +17,7 @@ declare global { interface Window {
   effectProbe: (enabled: boolean, config?: Partial<Tuning['crt']>, started?: boolean, mobile?: boolean) => Promise<string>;
   muzzleProbe: (kind: 'branch' | 'merge') => Promise<{ image: string; left: number; top: number; points: { x: number; y: number }[] }>;
   shakeProbe: () => Promise<{ before: number; midair: number; landed: number; pulse: number; paused: number; reduced: number; expired: number; restarted: number; motion: number; time: number }>;
-  forkViewProbe: (zoom: number, scale: number, side: string, offset: number, kind: 'shooter' | 'patrol' | 'switch') => Promise<{ baseline: string; image: string; visible: boolean; covered: boolean; afterPan: boolean; rendered: number }>;
+  forkViewProbe: (zoom: number, scale: number, side: string, offset: number, kind: 'shooter' | 'patrol' | 'jumper' | 'switch') => Promise<{ baseline: string; image: string; visible: boolean; covered: boolean; afterPan: boolean; rendered: number }>;
   crawlerProbe: (depth: number, staged: boolean) => Promise<CrawlerFrame[]>;
 } }
 class Probe extends Phaser.Scene {
@@ -72,7 +72,7 @@ class Probe extends Phaser.Scene {
     };
     window.forkViewProbe = async (zoom, scale, side, offset, kind) => {
       simulation = new Simulation(SHOOTER_SEED);
-      const shooter = { ...firstShooter(), kind: kind === 'patrol' ? 'patrol' as const : 'shooter' as const, phase: Math.PI / 2 };
+      const shooter = { ...firstShooter(), kind: kind === 'patrol' || kind === 'jumper' ? kind : 'shooter' as const, phase: Math.PI / 2 };
       const chunk = Math.floor(shooter.x / 480);
       simulation.player.x = shooter.x - 100;
       if (kind === 'switch') {

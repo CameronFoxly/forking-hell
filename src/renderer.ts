@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
-import { COLORS as C, text, WIDTH } from './pixel';
+import { COLORS as C, text, textWidth, WIDTH } from './pixel';
 import type { Simulation } from './simulation';
 import type { CharacterFrame, Clip } from './character';
 import { CameraRig } from './camera';
 import { MotionFringes } from './motion-fringes';
 import { connectorFringe, platformFringe } from './motion-geometry';
 
-export type ViewState = { started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number };
+export type ViewState = {
+  started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
+  lesson?: { number: number; title: string; caption: string; finished: boolean };
+};
 const floorY = 184;
 const WORLD_WIDTH = 1008, WORLD_HEIGHT = 572;
 
@@ -31,6 +34,11 @@ export class WorldRenderer {
   highlightedCopies = 0;
   readonly camera = new CameraRig();
   private previousGame: Simulation | null = null;
+  private tutorialCamera = false;
+  private keyOrigin = { x: 0, y: 0, zoom: 1 };
+  get keycapPlacement(): { x: number; y: number; scale: number } {
+    return { x: this.camera.x(this.keyOrigin.x), y: this.camera.y(this.keyOrigin.y), scale: this.camera.zoom / this.keyOrigin.zoom };
+  }
   private visibleEncounters = new Set<string>();
   private readonly enemyPixels: ImageData;
   private readonly frameBounds = new Map<string, Phaser.Geom.Rectangle>();
@@ -97,14 +105,12 @@ export class WorldRenderer {
     const x0 = Math.max(0, Math.ceil(left - .5)), x1 = Math.min(this.scene.game.canvas.width, Math.ceil(right - .5));
     const y0 = Math.max(34 * this.outputScale, Math.ceil(top - .5)), y1 = Math.min(this.scene.game.canvas.height, Math.ceil(bottom - .5));
     for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
-      if (px >= 120 * this.outputScale && px < 378 * this.outputScale && py >= 237 * this.outputScale && py < 259 * this.outputScale) continue;
       if (!opaque || opaque(Math.floor((px + .5 - left) / scale), Math.floor((py + .5 - top) / scale))) {
         this.visibleEncounters.add(id);
         return;
       }
     }
   }
-
   private ring(x: number, y: number, color: number, radius = 4): void {
     const g = this.g;
     g.lineStyle(2, color).strokeRect(Math.round(x - radius), Math.round(y - radius), radius * 2, radius * 2);
@@ -115,10 +121,15 @@ export class WorldRenderer {
     let g = this.g.clear();
     this.usedEnemies = 0;
     this.visibleEncounters.clear();
-    if (game !== this.previousGame) { this.camera.reset(game.config.camera); this.motion.reset(); this.previousGame = game; }
-    this.camera.update(game.paused || game.gameOver ? 0 : view.delta, {
+    if (game !== this.previousGame) {
+      if (!view.lesson || !this.tutorialCamera) this.camera.reset(game.config.camera);
+      this.motion.reset(); this.previousGame = game;
+      this.keyOrigin = { x: this.camera.left + 480 * .03 / this.camera.zoom, y: this.camera.top - 270 * .31 / this.camera.zoom, zoom: this.camera.zoom };
+    }
+    this.tutorialCamera = !!view.lesson;
+    if (!view.lesson) this.camera.update(game.paused || game.gameOver ? 0 : view.delta, {
       x: game.player.x, ground: game.playerWorldY - game.player.y,
-      axis: game.axis, depth: game.depth, physicalDepth: game.currentDepth,
+      axis: game.axis, depth: game.depth, physicalDepth: game.currentDepth, mapStart: game.mapStart,
     }, game.config.camera);
     const effects = game.config.effects;
     const LANE = game.lane, UNIT = game.unit;
@@ -137,7 +148,7 @@ export class WorldRenderer {
     this.motion.begin({
       seconds: view.effectDelta ?? view.delta, zoom: this.camera.zoom, cssWorldPixel: this.camera.zoom * this.outputScale / this.density,
       mobile: view.touch || this.scene.game.canvas.width / this.density < 700,
-      active: view.started && !game.paused && !game.gameOver && !view.reducedMotion,
+      active: view.started && !game.paused && !game.gameOver && !view.reducedMotion && !view.lesson?.finished,
       viewport: `${this.scene.game.canvas.width}:${this.scene.game.canvas.height}:${this.density}`, poseTime: game.realTime,
     }, game.config.motion, this.sourceLeft, this.sourceTop);
     this.composition.camera.setScroll(this.sourceLeft, -this.sourceTop);
@@ -148,7 +159,7 @@ export class WorldRenderer {
     const right = Math.ceil(this.camera.right);
     const screenY = (worldY: number): number => -Math.round(worldY);
     const screenX = (x: number): number => Math.round(x);
-    const lowest = Math.max(0, Math.floor((this.camera.bottom - 35) / LANE));
+    const lowest = Math.max(0, Math.floor((this.camera.bottom - Math.max(35, game.config.jumpers.height + 27)) / LANE));
     const highest = Math.min(game.depth, Math.ceil((this.camera.top + 45) / LANE));
     const depths = new Set<number>([game.currentDepth]);
     for (let depth = lowest; depth <= highest; depth++) depths.add(depth);
@@ -188,7 +199,7 @@ export class WorldRenderer {
           bx: branch.forkX + UNIT, by: game.surfaceAt(depth, branch.forkX + UNIT).height, color: C.cyan,
         });
       }
-      const origin = Math.max(0, branch.forkX + (depth ? UNIT : 0));
+      const origin = Math.max(game.mapStart, branch.forkX + (depth ? UNIT : 0));
       const cuts = new Set([origin, Infinity]);
       const nextFork = game.branches[depth + 1];
       if (nextFork && nextFork.forkX > origin) cuts.add(nextFork.forkX);
@@ -236,6 +247,7 @@ export class WorldRenderer {
         this.renderedHazards++;
         if (game.isOrdinaryActive(depth, hazard)) {
           const normalFrame = hazard.kind === 'patrol' ? `patrol-${Math.sin(pose.angle) > 0 ? 1 : 0}` :
+            hazard.kind === 'jumper' ? `jumper-${pose.frame}` :
             hazard.kind === 'spinner' ? `spinner-${((Math.floor(pose.angle / (Math.PI / 8)) % 16) + 16) % 16}` :
             hazard.kind === 'gate' ? (pose.active ? 'gate-up' : 'gate-down') : 'shooter';
           const frame = `${activated ? 'activated-' : ''}${normalFrame}`;
@@ -246,25 +258,26 @@ export class WorldRenderer {
           }
           this.usedEnemies++;
           const worldY = game.surfaceAt(depth, pose.x).height + pose.y - (hazard.kind === 'spinner' ? 8 : 0);
-          enemy.setFrame(frame).setPosition(screenX(pose.x), screenY(worldY)).setVisible(true).setAlpha(active ? 1 : effects.inactiveOpacity);
+          enemy.setFrame(frame).setPosition(screenX(pose.x), screenY(worldY)).setFlipX(pose.facing === -1).setVisible(true).setAlpha(active ? 1 : effects.inactiveOpacity);
           if (enemy.alpha > 0) {
             const bounds = this.opaqueBounds(enemy.frame);
-            this.recordVisible(hazard.id, enemy.x - enemy.width / 2 + bounds.x, enemy.y - enemy.height + bounds.y, bounds.width, bounds.height,
-              (x, y) => this.enemyPixels.data[((enemy.frame.cutY + bounds.y + y) * this.enemyPixels.width + enemy.frame.cutX + bounds.x + x) * 4 + 3]! > 0);
+            const left = enemy.flipX ? enemy.width - bounds.x - bounds.width : bounds.x;
+            this.recordVisible(hazard.id, enemy.x - enemy.width / 2 + left, enemy.y - enemy.height + bounds.y, bounds.width, bounds.height,
+              (x, y) => this.enemyPixels.data[((enemy.frame.cutY + bounds.y + y) * this.enemyPixels.width + enemy.frame.cutX + bounds.x + (enemy.flipX ? bounds.width - 1 - x : x)) * 4 + 3]! > 0);
           }
           this.motion.sprite(`enemy:${branch.id}:${hazard.id}`, enemy, pose.x, worldY);
         }
         if (activated) {
           this.highlightedCopies++;
           const sx = screenX(pose.x);
-          const y = screenY(game.surfaceAt(depth, pose.x).height), sy = y - 15;
+          const y = screenY(game.surfaceAt(depth, pose.x).height + (hazard.kind === 'jumper' && game.isOrdinaryActive(depth, hazard) ? pose.y : 0)), sy = y - 15;
           const pulse = view.reducedMotion ? 1 : .75 + .25 * Math.sin(game.realTime * 5);
           const alpha = effects.highlightStrength * pulse;
           g.fillStyle(C.cyan, alpha * .2).fillRect(sx - 16, y - 30, 32, 32);
           g.fillStyle(C.cyan, alpha).fillRect(sx - 17, y - 31, 5, 2).fillRect(sx + 12, y - 31, 5, 2)
             .fillRect(sx - 17, y + 1, 5, 2).fillRect(sx + 12, y + 1, 5, 2);
           if (depth > 0) {
-            const lower = screenY(game.surfaceAt(depth - 1, pose.x).height) - 15;
+            const lower = screenY(game.surfaceAt(depth - 1, pose.x).height + (hazard.kind === 'jumper' ? pose.y : 0)) - 15;
             for (let py = sy; py < lower; py++) {
               g.fillStyle(C.cyan, alpha * .2).fillRect(sx - 2, py, 5, 1);
               if ((py - sy) % 6 < 3) g.fillStyle(C.cyan, alpha).fillRect(sx, py, 1, 1);
@@ -277,7 +290,7 @@ export class WorldRenderer {
           const sy = screenY(target.y);
           const staged = branch.staged.has(hazard.id);
           if (staged) {
-            const length = Math.max(0, screenY(game.surfaceAt(depth - 1, target.x).height) - 15 - sy - 7);
+            const length = Math.max(0, screenY(game.surfaceAt(depth - 1, target.x).height + (hazard.kind === 'jumper' ? pose.y : 0)) - 15 - sy - 7);
             for (let lineY = sy + 7; lineY < sy + 7 + length; lineY += 7) g.fillStyle(C.muted).fillRect(sx, lineY, 1, 3);
             if (length > 0) {
               const pulse = ((game.time * 22) % length + length) % length;
@@ -371,36 +384,26 @@ export class WorldRenderer {
       }
       text(g, 'SCORE', 100, 12, C.muted);
       text(g, String(game.score).padStart(6, '0'), 137, 12, C.white);
-      text(g, game.depth ? `FORK ${game.depth}` : 'MAIN', 237, 12, C.violet);
+      text(g, view.lesson ? `DEMO ${view.lesson.number} / 5` : game.depth ? `FORK ${game.depth}` : 'MAIN', 237, 12, C.violet);
       text(g, `${game.top.staged.size} STAGED`, 330, 12, C.cyan);
       g.fillStyle(C.shadow).fillRect(12, 29, WIDTH - 24, 1);
-      if (!game.gameOver) {
-        const [heading, detail] = hint(game, view.touch);
-        text(g, heading, 14, 44, C.white);
-        text(g, detail, 14, 58, C.pale);
+      if (!game.gameOver && view.lesson) {
+        const center = WIDTH / 2, top = 50;
+        for (const [line, value] of [view.lesson.title, view.lesson.caption].entries()) {
+          const width = textWidth(value);
+          const left = Math.round(Math.max(14, Math.min(WIDTH - 14 - width, center - width / 2)));
+          g.fillStyle(C.ink).fillRect(left - 4, top + line * 14 - 3, width + 8, 13);
+          text(g, value, left, top + line * 14, line ? C.pale : C.white);
+        }
       }
-      g.fillStyle(C.ink).fillRect(120, 237, 258, 22);
-      const mode = game.paused ? 'PAUSED' : game.direction > 0 ? '> TIME FORWARD' : game.direction < 0 ? '< TIME REVERSED' : '= TIME HELD';
-      text(g, mode, 162, 241, game.direction < 0 ? C.violet : C.cyan);
     } else {
       text(g, 'FORKING', 28, 36, C.white, 4);
       text(g, 'HELL', 28, 76, C.cyan, 4);
-      text(g, 'FORK THE PATH.', 262, 44, C.pale);
-      text(g, 'STAGE YOUR ESCAPE.', 262, 59, C.pale);
-      text(g, 'MERGE THE CHAOS.', 262, 74, C.pale);
+      text(g, 'Branch the path.', 262, 44, C.pale);
+      text(g, 'Stage your commits.', 262, 59, C.pale);
+      text(g, 'Merge to win!', 262, 74, C.pale);
       text(g, 'ANY KEY TO START. TAB FOR MENUS.', 28, 122, C.violet);
       if (view.best) text(g, `PERSONAL BEST ${view.best}`, 262, 103, C.gold);
     }
   }
-}
-
-export function hint(game: Simulation, touch = false): [string, string] {
-  const t = game.tutorial;
-  if (!t.moved) return ['THE WORLD WAITS FOR YOU', touch ? 'HOLD RIGHT TO MOVE. RELEASE. HOLD LEFT TO REVERSE.' : 'A / D OR ARROWS: MOVE RIGHT. STOP. REVERSE LEFT.'];
-  if (!t.jumped) return ['JUMP, THEN JUMP AGAIN', touch ? 'HOLD JUMP HIGHER. RELEASE AND TAP AGAIN IN AIR.' : 'HOLD SPACE HIGHER. RELEASE AND PRESS AGAIN IN AIR.'];
-  if (!t.branched) return ['MAKE A DIFFERENT PATH', touch ? 'TAP FORK. VISIBLE ENEMIES BECOME SWITCHES.' : 'W / UP: FORK. VISIBLE ENEMIES BECOME SWITCHES.'];
-  if (!t.staged) return ['STAGE YOUR ESCAPE', 'TOUCH A GOLD COMMIT RING. WATCH FOR SHOTS BELOW.'];
-  if (!t.merged) return ['BRING IT HOME', touch ? 'TAP MERGE. STAGED DANGER BECOMES COINS BELOW.' : 'S / DOWN: MERGE ONE LEVEL. STAGED DANGER BECOMES COINS.'];
-  if (!t.collected) return ['GO BACK FOR WHAT YOU MADE', 'REVERSE LEFT TO COLLECT. YOUR REWARDS STAY YOURS.'];
-  return ['NEW ENEMIES. NEW FORKS.', 'NEW DANGER AHEAD? FORK AGAIN. STAGE. MERGE.'];
 }

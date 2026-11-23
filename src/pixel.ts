@@ -97,6 +97,10 @@ const FONT: Record<string, string> = {
   '<': '001/010/100/010/001/000/000', '>': '100/010/001/010/100/000/000', '=': '000/111/000/111/000/000/000',
 };
 
+export function textWidth(value: string, size = 1): number {
+  return [...value.toUpperCase()].reduce((width, ch) => width + (FONT[ch] ? FONT[ch]!.split('/')[0]!.length + 1 : 4) * size, 0);
+}
+
 export function text(g: Phaser.GameObjects.Graphics, value: string, x: number, y: number, color = COLORS.pale, size = 1): void {
   g.fillStyle(color);
   let cursor = Math.round(x);

@@ -34,6 +34,11 @@ export const FIELDS = {
     shotSpeed: field('Projectile speed', 'px/s', 30, 200, 1),
     shotLife: field('Projectile lifetime', 's', 0.5, 5, 0.1),
   },
+  jumpers: {
+    jiggleDuration: field('Jiggle duration', 's', 0, 1.5, 0.05),
+    height: field('Jump height', 'world px', 0, 80, 1),
+    distance: field('Jump distance', 'world px', 0, 80, 1),
+  },
   branches: {
     length: field('Fork ramp length', 'px', 16, 64, 1),
     height: field('Lane separation', 'px', 40, 96, 1),
@@ -114,13 +119,13 @@ export const FIELDS = {
 export type Section = keyof typeof FIELDS;
 export type Tuning = { [S in Section]: { [K in keyof typeof FIELDS[S]]: number } };
 export const SECTIONS: Record<Section, string> = {
-  character: 'Character & animation', physics: 'Jump & physics', enemies: 'Enemies & projectiles',
+  character: 'Character & animation', physics: 'Jump & physics', enemies: 'Enemies & projectiles', jumpers: 'Jumpers',
   branches: 'Forks & held merge', camera: 'Camera feel', effects: 'Pixels, highlights & particles', audio: 'Merge audio',
   crt: 'CRT monitor optics', motion: 'Object motion aberration',
   coins: 'Coin pop & bounce',
   jumpBurst: 'First-jump poof', doubleJumpBurst: 'Double-jump poof', jumpTrail: 'Jump trail',
 };
-export const RESTART_SECTIONS: Section[] = ['enemies', 'branches'];
+export const RESTART_SECTIONS: Section[] = ['enemies', 'jumpers', 'branches'];
 export const entries = <T extends object>(object: T) => Object.entries(object) as [keyof T, T[keyof T]][];
 function record(value: unknown, name: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${name} must be an object.`);
@@ -134,10 +139,10 @@ function exactKeys(object: Record<string, unknown>, keys: string[], name: string
 export function parseTuning(data: unknown): Tuning {
   const root = record(data, 'Tuning file');
   exactKeys(root, ['format', 'version', 'values'], 'Tuning file');
-  if (root.format !== 'forking-hell-tuning' || (root.version !== 1 && root.version !== 2 && root.version !== 3)) throw new Error('Unsupported tuning format or version. Expected forking-hell-tuning version 1, 2 or 3.');
+  if (root.format !== 'forking-hell-tuning' || typeof root.version !== 'number' || ![1, 2, 3, 4].includes(root.version)) throw new Error('Unsupported tuning format or version. Expected forking-hell-tuning version 1, 2, 3 or 4.');
   let values = record(root.values, 'values');
   if (root.version === 1) {
-    exactKeys(values, Object.keys(FIELDS).filter(key => !['crt', 'motion', 'coins', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 1 values');
+    exactKeys(values, Object.keys(FIELDS).filter(key => !['crt', 'motion', 'coins', 'jumpers', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 1 values');
     const branches = record(values.branches, 'version 1 branches');
     const eased = Object.hasOwn(branches, 'liftEase') || Object.hasOwn(branches, 'collapseEase');
     exactKeys(branches, ['length', 'height', 'transition', 'holdDelay', ...(eased ? ['liftEase', 'collapseEase'] : [])], 'version 1 branches');
@@ -153,13 +158,17 @@ export function parseTuning(data: unknown): Tuning {
     };
   }
   if (root.version === 2) {
-    exactKeys(values, Object.keys(FIELDS).filter(key => !JUMP_EFFECT_SECTIONS.some(section => section === key)), 'version 2 values');
+    exactKeys(values, Object.keys(FIELDS).filter(key => !['jumpers', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 2 values');
   }
-  if (root.version !== 3) {
+  if (root.version === 1 || root.version === 2) {
     values = {
       ...values, jumpBurst: { ...shipped.values.jumpBurst },
       doubleJumpBurst: { ...shipped.values.doubleJumpBurst }, jumpTrail: { ...shipped.values.jumpTrail },
     };
+  }
+  if (root.version < 4) {
+    if (root.version === 3) exactKeys(values, Object.keys(FIELDS).filter(key => key !== 'jumpers'), 'version 3 values');
+    values = { ...values, jumpers: { ...shipped.values.jumpers } };
   }
   exactKeys(values, Object.keys(FIELDS), 'values');
   for (const [section, fields] of entries(FIELDS)) {
@@ -169,7 +178,7 @@ export function parseTuning(data: unknown): Tuning {
       const n = value[key];
       if (typeof n !== 'number' || !Number.isFinite(n) || n < f.min || n > f.max) throw new Error(`${section}.${key} must be a finite number from ${f.min} to ${f.max}.`);
       if (f.toggle && n !== 0 && n !== 1) throw new Error(`${section}.${key} must be 0 (off) or 1 (on).`);
-      if (['particles', 'successThreshold', 'length', 'height', 'count', 'size'].includes(key) && !Number.isInteger(n)) throw new Error(`${section}.${key} must be a whole number.`);
+      if (['particles', 'successThreshold', 'length', 'height', 'distance', 'count', 'size'].includes(key) && !Number.isInteger(n)) throw new Error(`${section}.${key} must be a whole number.`);
     }
   }
   // Shape and every numeric leaf were validated above; clone so callers cannot mutate the import.
@@ -180,7 +189,7 @@ export function parseTuning(data: unknown): Tuning {
 }
 export const DEFAULTS: Tuning = parseTuning(shipped);
 export function tuningDocument(values: Tuning): { format: string; version: number; values: Tuning } {
-  return { format: 'forking-hell-tuning', version: 3, values: structuredClone(values) };
+  return { format: 'forking-hell-tuning', version: 4, values: structuredClone(values) };
 }
 export function needsRestart(before: Tuning, after: Tuning): boolean {
   return RESTART_SECTIONS.some(section => JSON.stringify(before[section]) !== JSON.stringify(after[section]));

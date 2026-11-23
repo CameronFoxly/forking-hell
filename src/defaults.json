@@ -1,10 +1,11 @@
 {
   "format": "forking-hell-tuning",
-  "version": 3,
+  "version": 4,
   "values": {
     "character": { "speed": 121, "idleMs": 240, "walkMs": 50, "jumpMs": 50, "landMs": 60 },
     "physics": { "gravity": 680, "jumpHeight": 56, "hitProtection": 1.35 },
     "enemies": { "patrolSpeed": 1, "spinSpeed": 1, "gateSpeed": 1, "patrolRange": 24, "spinnerHeight": 17, "spinnerBob": 11, "firingRate": 3, "shotSpeed": 128, "shotLife": 2.8 },
+    "jumpers": { "jiggleDuration": 0.4, "height": 40, "distance": 32 },
     "branches": { "length": 24, "height": 58, "liftDuration": 0.34, "collapseDuration": 0.2, "liftEase": 3, "collapseEase": 4.7, "holdDelay": 0 },
     "camera": { "startZoom": 0.88, "minZoom": 0.48, "depthZoom": 0.42, "deadzone": 0.13, "lookAhead": 0.2, "lookDamping": 5, "followDamping": 9, "verticalDamping": 8, "zoomDamping": 6 },
     "effects": { "particles": 9, "particleLife": 0.65, "particleSpread": 1, "shakeAmount": 2, "shakeDuration": 0.2, "shakeFrequency": 120, "paletteStrength": 1, "inactiveOpacity": 0.7, "highlightStrength": 0.65 },

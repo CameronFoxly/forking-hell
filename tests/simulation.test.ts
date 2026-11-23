@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ATTACK_RANGE, encounters, hazardPose, PLAYER_HEIGHT, PLAYER_WIDTH, SHOT_LIFE, shotPosition, Simulation, SPEED, STEP, sweptHit, UNIT } from '../src/simulation';
-import type { Input } from '../src/simulation';
+import type { Encounter, Input } from '../src/simulation';
 import { firstShooter } from './encounter-fixtures';
 
 const idle: Input = { move: 0, jump: false, branch: false, merge: false };
@@ -8,6 +8,8 @@ function run(game: Simulation, seconds: number, input: Partial<Input> = {}): voi
   for (let i = 0; i < Math.round(seconds / STEP); i++) game.step({ ...idle, ...input });
 }
 function settle(game: Simulation): void { run(game, 0.4); }
+const legacyGate: Encounter = { id: '1:0', kind: 'gate', x: 600, phase: Math.PI / 2, period: 3.2 };
+function gateScenario(): Simulation { return new Simulation(undefined, undefined, (_seed, chunk) => chunk === 1 ? [legacyGate] : []); }
 
 describe('independent player and environmental clocks', () => {
   it('advances and reverses by actual controlled displacement, with live gravity while frozen', () => {
@@ -26,20 +28,17 @@ describe('independent player and environmental clocks', () => {
 
   it('freezes at a blocked left boundary and pauses both clocks', () => {
     const game = new Simulation();
-    game.player.x = PLAYER_WIDTH / 2;
+    game.player.x = game.mapStart + PLAYER_WIDTH / 2;
     run(game, 1, { move: -1 });
     expect(game.time).toBe(0);
     game.setPaused(true);
     run(game, 1, { move: 1, jump: true });
     expect(game.realTime).toBeCloseTo(1);
-    expect(game.player.x).toBe(PLAYER_WIDTH / 2);
+    expect(game.player.x).toBe(game.mapStart + PLAYER_WIDTH / 2);
   });
 
   it('freezes against a solid gate rather than advancing on held input', () => {
-    const game = new Simulation();
-    let gate;
-    for (let c = 1; c < 30 && !gate; c++) gate = encounters(game.seed, c).find(h => h.kind === 'gate');
-    if (!gate) throw new Error('Seed lacks a gate');
+    const game = gateScenario(), gate = legacyGate;
     game.time = (Math.PI / 2 - gate.phase) * gate.period / (2 * Math.PI);
     game.player.x = gate.x - 26;
     game.player.invulnerable = 100;
@@ -261,10 +260,7 @@ describe('reversible hazards and stable projectile identities', () => {
   });
 
   it('keeps an overlapping source-lane gate solid and the clock frozen during a lift', () => {
-    const game = new Simulation();
-    let gate;
-    for (let c = 1; c < 30 && !gate; c++) gate = encounters(game.seed, c).find(h => h.kind === 'gate');
-    if (!gate) throw new Error('Seed lacks a gate');
+    const game = gateScenario(), gate = legacyGate;
     game.time = (Math.PI / 2 - gate.phase) * gate.period / (2 * Math.PI);
     game.player.x = gate.x - 26;
     const time = game.time;

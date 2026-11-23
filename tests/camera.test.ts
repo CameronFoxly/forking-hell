@@ -1,8 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../src/camera';
-import { Simulation } from '../src/simulation';
+import { PLAYER_WIDTH, Simulation } from '../src/simulation';
 
 describe('deadzone, look-ahead and branch framing', () => {
+  it('starts the map at the opening left edge without moving the player and keeps that boundary fixed', () => {
+    const game = new Simulation(), camera = new CameraRig();
+    expect(camera.x(game.player.x)).toBeCloseTo(480 * .38);
+    expect(camera.x(game.mapStart)).toBeGreaterThanOrEqual(-1);
+    expect(camera.x(game.mapStart)).toBeLessThanOrEqual(0);
+    const boundary = game.mapStart;
+    for (let n = 0; n < 150; n++) game.step({ move: -1, jump: false, branch: false, merge: false });
+    expect(game.player.x).toBe(boundary + PLAYER_WIDTH / 2);
+    const time = game.time;
+    game.config.camera.startZoom = .5;
+    for (let n = 0; n < 120; n++) {
+      game.step({ move: -1, jump: false, branch: false, merge: false });
+      camera.update(1 / 60, { x: game.player.x, ground: 0, axis: -1, depth: 2, physicalDepth: 0, mapStart: boundary });
+    }
+    expect(game.mapStart).toBe(boundary);
+    expect(game.time).toBe(time);
+    expect(game.score).toBe(0);
+    expect(camera.left).toBeGreaterThanOrEqual(boundary - 1e-8);
+    expect(camera.x(game.player.x)).toBeGreaterThan(0);
+  });
   it('does not pin the player or drift for idle movement inside the central deadzone', () => {
     const camera = new CameraRig();
     const initial = camera.centerX;

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 import { DEFAULTS, tuningDocument } from '../src/tuning';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 

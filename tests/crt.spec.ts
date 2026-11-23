@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 import { DEFAULTS, FIELDS } from '../src/tuning';
 import type { Tuning } from '../src/tuning';
 

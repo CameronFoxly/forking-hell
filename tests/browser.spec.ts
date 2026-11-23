@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 import type { Page } from '@playwright/test';
 
 async function start(page: Page): Promise<void> {

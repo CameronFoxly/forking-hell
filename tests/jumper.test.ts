@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { encounters, hazardPose, jumperTiming, Simulation, STEP } from '../src/simulation';
+import type { Encounter, Input } from '../src/simulation';
+import { DEFAULTS } from '../src/tuning';
+
+const jumper: Encounter = { id: '0:0', kind: 'jumper', x: 240, phase: 0, period: 4, motionSeed: 123 };
+const idle: Input = { move: 0, jump: false, branch: false, merge: false };
+const create = (): Simulation => new Simulation(123, undefined, (_seed, chunk) => chunk === 0 ? [jumper] : []);
+function settle(game: Simulation): void {
+  for (let n = 0; n < 120 && game.transition; n++) game.step();
+  expect(game.transition).toBeNull();
+}
+
+describe('environmental-time jumpers', () => {
+  it('jiggles, arcs and lands continuously within its envelope, including negative-time cycle seams', () => {
+    const poses = Array.from({ length: 2401 }, (_, n) => hazardPose(jumper, -4 + n * .005));
+    expect(poses.some(pose => pose.frame === 'ready' && pose.x !== jumper.x && pose.y === 0)).toBe(true);
+    expect(Math.max(...poses.map(pose => pose.y))).toBeCloseTo(DEFAULTS.jumpers.height);
+    expect(poses.some(pose => pose.frame === 'air' && pose.x > jumper.x)).toBe(true);
+    for (let n = 0; n < poses.length; n++) {
+      expect(Math.abs(poses[n]!.x - jumper.x)).toBeLessThanOrEqual(DEFAULTS.jumpers.distance + 2);
+      expect(poses[n]!.y).toBeGreaterThanOrEqual(0);
+      if (n) {
+        expect(Math.abs(poses[n]!.x - poses[n - 1]!.x)).toBeLessThan(1);
+        expect(Math.abs(poses[n]!.y - poses[n - 1]!.y)).toBeLessThan(1.01);
+      }
+    }
+  });
+
+  it('freezes midair on idle and retraces the exact arc when actual player motion reverses', () => {
+    const game = create();
+    game.player.x = 800; game.time = .307;
+    const forward = [];
+    for (let n = 0; n < 50; n++) { forward.push(game.pose(jumper)); game.step({ ...idle, move: 1 }); }
+    const held = game.pose(jumper);
+    for (let n = 0; n < 60; n++) game.step();
+    expect(game.pose(jumper)).toEqual(held);
+    expect(held.y).toBeGreaterThan(0);
+    for (const pose of forward.reverse()) {
+      game.step({ ...idle, move: -1 });
+      expect(game.pose(jumper).x).toBeCloseTo(pose.x, 8);
+      expect(game.pose(jumper).y).toBeCloseTo(pose.y, 8);
+      expect(game.pose(jumper).frame).toBe(pose.frame);
+    }
+  });
+
+  it('collides at the airborne body, not the ground below, and retains ordinary lower-copy danger', () => {
+    const ground = create();
+    ground.time = .8; ground.player.x = ground.pose(jumper).x;
+    ground.step(); expect(ground.player.health).toBe(3);
+    const airborne = create();
+    airborne.time = .8; airborne.player.x = airborne.pose(jumper).x;
+    airborne.player.y = 25; airborne.player.grounded = false;
+    airborne.step(); expect(airborne.player.health).toBe(2);
+    const forked = create();
+    forked.config.branches.height = 40;
+    forked.branch([jumper.id]); settle(forked);
+    forked.time = .8; forked.player.x = forked.pose(jumper).x;
+    forked.step();
+    expect(forked.player.health).toBe(2);
+    expect(forked.top.staged.has(jumper.id)).toBe(true);
+    expect(forked.isOrdinaryActive(0, jumper)).toBe(true);
+  });
+
+  it('keeps a reachable moving switch, stages by contact and converts each receiving copy once', () => {
+    const game = create();
+    for (let n = 0; n < 2; n++) { game.branch([jumper.id]); settle(game); }
+    game.time = .8;
+    const pose = game.pose(jumper), target = game.switchPose(2, jumper);
+    expect(target.x).toBe(pose.x);
+    expect(target.y).toBe(game.surfaceAt(2, pose.x).height + 15);
+    game.player.x = target.x; game.step();
+    expect(game.top.staged.has(jumper.id)).toBe(true);
+    game.player.x = 160;
+    for (let n = 0; n < 2; n++) { game.merge(); settle(game); }
+    expect(game.awarded.size).toBe(2);
+    expect(game.destructionScore).toBe(200);
+    expect(game.isConverted(0, jumper.id)).toBe(true);
+    expect(game.coins.size).toBe(6);
+  });
+
+  it.each([
+    { jiggleDuration: 0, height: 0, distance: 0 },
+    { jiggleDuration: .4, height: 40, distance: 32 },
+    { jiggleDuration: 1.5, height: 80, distance: 80 },
+  ])('honors tuned arcs $height/$distance and jiggle duration $jiggleDuration without rerolling', settings => {
+    const { flight, total } = jumperTiming(jumper, settings);
+    const signs: number[] = [];
+    for (let hop = -20; hop < 20; hop++) {
+      const start = hazardPose(jumper, hop * total, DEFAULTS.enemies, settings);
+      const peak = hazardPose(jumper, hop * total + settings.jiggleDuration + flight / 2, DEFAULTS.enemies, settings);
+      const end = hazardPose(jumper, (hop + 1) * total - .01, DEFAULTS.enemies, settings);
+      expect(peak.y).toBeCloseTo(settings.height, 8);
+      expect(Math.abs(end.x - start.x)).toBeCloseTo(settings.distance, 8);
+      expect(Math.abs(peak.x - jumper.x)).toBeLessThanOrEqual(settings.distance + 2);
+      expect(hazardPose(jumper, hop * total - .000001, DEFAULTS.enemies, settings).x).toBeCloseTo(start.x, 3);
+      if (settings.jiggleDuration) {
+        expect(hazardPose(jumper, hop * total + settings.jiggleDuration / 2, DEFAULTS.enemies, settings).frame).toBe('ready');
+      }
+      signs.push(Math.sign(end.x - start.x));
+    }
+    if (settings.distance) {
+      expect(signs).toContain(-1); expect(signs).toContain(1);
+      expect(signs.some((value, index) => index > 0 && value === signs[index - 1])).toBe(true);
+    }
+    const original = encounters(123, 6);
+    expect(encounters(123, 6)).toEqual(original);
+  });
+  it('queries the full hop reach across chunk edges even with zero crawler range', () => {
+    const boundary = { ...jumper, id: '1:0', x: 482 };
+    const game = new Simulation(1, undefined, (_seed, chunk) => chunk === 1 ? [boundary] : []);
+    game.config.enemies.patrolRange = 0;
+    expect(game.nearby(460, 470)).toContainEqual(boundary);
+    game.time = 3.3;
+    expect(game.pose(boundary).y).toBeGreaterThan(0);
+    game.setPaused(true); game.step(idle, STEP);
+    expect(game.time).toBe(3.3);
+  });
+});

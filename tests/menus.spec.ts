@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './browser-fixture';
 import type { Page } from '@playwright/test';
 import { DEFAULTS } from '../src/tuning';
 
@@ -77,7 +77,7 @@ test('intro navigation, shortcuts, composition and Tune editing never start behi
   }
   await navigate(page, '#tuning-export', 'ArrowUp');
   const downloading = page.waitForEvent('download'); await page.keyboard.press('Space');
-  expect((await downloading).suggestedFilename()).toBe('forking-hell-tuning-v3.json');
+  expect((await downloading).suggestedFilename()).toBe('forking-hell-tuning-v4.json');
   await navigate(page, '#tuning-reset', 'ArrowDown'); await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.forkingHell.diagnostics().tuning.values)).toEqual(DEFAULTS);
   await page.keyboard.press('Escape');
@@ -94,9 +94,11 @@ test('keys during loading are not queued and the clickable start action remains 
   await page.route('**/assets/octocat.png', async route => { await loading; await route.continue(); });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#start')).toBeDisabled();
+  await expect(page.locator('#tutorial-start')).toBeDisabled();
   await page.keyboard.down('ArrowRight'); await page.keyboard.press('Enter'); await page.keyboard.press('Space');
   release();
   await expect(page.locator('#start')).toBeEnabled();
+  await expect(page.locator('#tutorial-start')).toBeEnabled();
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(100);
   expect(await page.evaluate(() => window.forkingHell.snapshot().started)).toBe(false);
   await page.keyboard.up('ArrowRight');
@@ -134,6 +136,7 @@ test('artwork errors focus and contain Reload, and keyboard recovery does not au
   await page.keyboard.press('Shift+Tab'); await expect(page.locator('#reload')).toBeFocused();
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('KeyQ');
   await expect(page.locator('#start')).toBeDisabled();
+  await expect(page.locator('#tutorial-start')).toBeDisabled();
   recovered = true;
   await Promise.all([page.waitForEvent('domcontentloaded'), page.keyboard.press('Enter')]);
   await expect(page.locator('#start')).toBeEnabled();
