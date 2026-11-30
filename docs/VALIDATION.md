@@ -1,5 +1,11 @@
 # Validation
 
+## Higher jumper threat
+
+The shipped jumper height is now 60 world pixels; player jump height, 58-pixel lanes, jumper distance/timing and imported jump-trail defaults are unchanged. At the same upper-switch contact, the former 40-pixel arc leaves health at three while the default 60-pixel arc stages the switch and removes one heart. Those two new threat/expiry regressions failed under the old default and pass after the change. Existing cross-branch collision already handles the taller leap; no immunity, inactive-copy or departure-protection logic needed changing.
+
+All 42 focused jumper, fork-departure, collectible and tuning tests pass, as does the strict build. Coverage retains reverse/frozen motion, harmless switch/converted copies and protected staging followed by immediate vulnerability at Copilot expiry. The continuity bound now derives from the configured arc's maximum vertical speed instead of assuming the old height. All four browser profiles pass the existing jumper atomic-apply/export/reset/migration case. Evidence is in session `jumper-height-review/unit.log`, `jumper-height-review/build.log` and `jumper-defaults-browser.log`; no active browser preferences were changed.
+
 ## Copilot boost, healing hearts and powered switches
 
 195 unit tests and the strict production build pass. Placement checks cover 100 seeds at three opening zoom widths across 12 adjacent cells, including chunk seams, random variable spacing, clearance, culling/regeneration, live-tuning stability, health changes and irreversible identities. Both pickup types retain their separate two-screen quotas. Hearts add exactly one up to three, do not consume at full health or attract under Copilot, and never award coins/protection.

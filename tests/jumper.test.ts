@@ -13,7 +13,9 @@ function settle(game: Simulation): void {
 
 describe('environmental-time jumpers', () => {
   it('jiggles, arcs and lands continuously within its envelope, including negative-time cycle seams', () => {
-    const poses = Array.from({ length: 2401 }, (_, n) => hazardPose(jumper, -4 + n * .005));
+    const interval = .005;
+    const maxVerticalStep = 4 * DEFAULTS.jumpers.height / jumperTiming(jumper).flight * interval;
+    const poses = Array.from({ length: 2401 }, (_, n) => hazardPose(jumper, -4 + n * interval));
     expect(poses.some(pose => pose.frame === 'ready' && pose.x !== jumper.x && pose.y === 0)).toBe(true);
     expect(Math.max(...poses.map(pose => pose.y))).toBeCloseTo(DEFAULTS.jumpers.height);
     expect(poses.some(pose => pose.frame === 'air' && pose.x > jumper.x)).toBe(true);
@@ -22,7 +24,7 @@ describe('environmental-time jumpers', () => {
       expect(poses[n]!.y).toBeGreaterThanOrEqual(0);
       if (n) {
         expect(Math.abs(poses[n]!.x - poses[n - 1]!.x)).toBeLessThan(1);
-        expect(Math.abs(poses[n]!.y - poses[n - 1]!.y)).toBeLessThan(1.01);
+        expect(Math.abs(poses[n]!.y - poses[n - 1]!.y)).toBeLessThanOrEqual(maxVerticalStep + 1e-8);
       }
     }
   });
@@ -44,22 +46,49 @@ describe('environmental-time jumpers', () => {
     }
   });
 
-  it('collides at the airborne body, not the ground below, and retains ordinary lower-copy danger', () => {
+  it('collides at the airborne body, not the ground below', () => {
     const ground = create();
     ground.time = .8; ground.player.x = ground.pose(jumper).x;
     ground.step(); expect(ground.player.health).toBe(3);
     const airborne = create();
     airborne.time = .8; airborne.player.x = airborne.pose(jumper).x;
-    airborne.player.y = 25; airborne.player.grounded = false;
+    airborne.player.y = airborne.pose(jumper).y; airborne.player.grounded = false;
     airborne.step(); expect(airborne.player.health).toBe(2);
-    const forked = create();
-    forked.config.branches.height = 40;
-    forked.branch([jumper.id]); settle(forked);
-    forked.time = .8; forked.player.x = forked.pose(jumper).x;
-    forked.step();
-    expect(forked.player.health).toBe(2);
-    expect(forked.top.staged.has(jumper.id)).toBe(true);
-    expect(forked.isOrdinaryActive(0, jumper)).toBe(true);
+  });
+
+  it('lets the default lower-path leap hit a player at the upper commit switch, unlike the former shorter arc', () => {
+    for (const formerHeight of [40, undefined]) {
+      const game = create();
+      if (formerHeight !== undefined) game.config.jumpers.height = formerHeight;
+      game.branch([jumper.id]); settle(game);
+      game.time = game.config.jumpers.jiggleDuration + jumperTiming(jumper, game.config.jumpers).flight / 2;
+      game.player.x = game.switchPose(1, jumper).x;
+      game.step();
+      expect(game.player.health).toBe(formerHeight === undefined ? 2 : 3);
+      expect(game.top.staged.has(jumper.id)).toBe(true);
+      expect(game.isOrdinaryActive(0, jumper)).toBe(true);
+      expect(game.isOrdinaryActive(1, jumper)).toBe(false);
+      const health = game.player.health;
+      game.player.y = game.pose(jumper).y; game.player.grounded = false; game.player.invulnerable = 0;
+      game.step();
+      expect(game.player.health).toBe(health);
+    }
+  });
+
+  it('still stages the upper switch under Copilot immunity and restores the lower jumper threat at expiry', () => {
+    const game = new Simulation(123, undefined, (_seed, chunk) => chunk === 0 ? [jumper] : [], () => [],
+      (_seed, cell) => cell ? [] : [{ id: 'copilot:0', kind: 'copilot', x: 64, y: 30 }]);
+    game.step(); game.branch([jumper.id]); settle(game);
+    game.time = game.config.jumpers.jiggleDuration + jumperTiming(jumper, game.config.jumpers).flight / 2;
+    game.player.x = game.switchPose(1, jumper).x;
+    game.step();
+    expect(game.copilotActive).toBe(true);
+    expect(game.top.staged.has(jumper.id)).toBe(true);
+    expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
+    expect(game.events).not.toContain('hit');
+    while (game.copilotActive) game.step();
+    expect(game.player.health).toBe(2);
+    expect(game.events.filter(event => event === 'stage')).toHaveLength(1);
   });
 
   it('keeps a reachable moving switch, stages by contact and converts each receiving copy once', () => {
@@ -76,6 +105,12 @@ describe('environmental-time jumpers', () => {
     expect(game.awarded.size).toBe(2);
     expect(game.isConverted(0, jumper.id)).toBe(true);
     expect([...game.coins.values()].filter(coin => coin.kind === 'drop')).toHaveLength(6);
+    const health = game.player.health;
+    game.player.x = game.pose(jumper).x; game.player.y = game.pose(jumper).y;
+    game.player.grounded = false; game.player.invulnerable = 0;
+    game.step();
+    expect(game.isOrdinaryActive(0, jumper)).toBe(false);
+    expect(game.player.health).toBe(health);
   });
 
   it.each([
