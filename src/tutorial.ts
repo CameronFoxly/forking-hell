@@ -31,9 +31,9 @@ export const LESSONS = [
   },
   {
     title: 'STAGE THE COMMIT',
-    description: 'Walk onto the gold commit switch to stage it. The cyan link marks its matching enemy below. Staging alone does not destroy that enemy.',
+    description: 'Walk onto the violet commit switch to stage it. The cyan switch and link mark its matching enemy below. Staging alone does not destroy that enemy.',
     beats: [
-      beat(36, 'THE GOLD SWITCH MOVES WITH ITS CRAWLER.'),
+      beat(36, 'THE VIOLET SWITCH MOVES WITH ITS CRAWLER.'),
       beat(78, 'D / RIGHT: WALK ONTO THE COMMIT SWITCH.', { move: 1 }),
       beat(108, 'STAGED! CYAN LINKS IDENTIFY THE ENEMY BELOW.'),
     ],
@@ -49,7 +49,7 @@ export const LESSONS = [
   },
   {
     title: 'COLLECT YOUR REWARD',
-    description: 'Coins are your goal. Walk through floating path coins or enemy drops to send them to the counter. Each arrival adds one coin. Forks copy uncollected coins; moving left never undoes a pickup.',
+    description: 'Coins are your goal. Walk through path coins or enemy drops to send them to the counter. Forks show copies of the same coin: collecting any copy claims it once, and merging reunites uncollected copies. Moving left never undoes a pickup.',
     beats: [
       beat(36, 'WALK THROUGH COINS TO PICK THEM UP.'),
       beat(78, 'D / RIGHT: SEND COINS TO THE COUNTER.', { move: 1 }),

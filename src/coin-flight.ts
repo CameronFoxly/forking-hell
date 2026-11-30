@@ -3,7 +3,7 @@ export const COIN_LAUNCH_INTERVAL = .05;
 export const MAX_COIN_FLIGHTS = 16;
 export const COIN_HUD = { x: 142, y: 16 } as const;
 export type CoinFlight = {
-  id: string; x: number; y: number; startedAt: number; age: number; duration: number; reduced: boolean;
+  id: string; readonly originId: string; x: number; y: number; startedAt: number; age: number; duration: number; reduced: boolean;
 };
 
 export function coinFlightPosition(flight: CoinFlight, origin: { x: number; y: number }, reduced = false): { x: number; y: number; alpha: number } {

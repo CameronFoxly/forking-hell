@@ -1,6 +1,35 @@
 # Validation
 
-## Current source: visible coin pickups, forked coins and denser encounters
+## Current source: shared coin value, predictive shots and safe switch exits
+
+**156 unit tests, strict TypeScript/production build and 44 distinct focused browser cases pass.** Browser evidence combines the initial run with targeted fixture corrections across Chromium, Firefox, WebKit and DPR3 Chromium touch emulation. This is not a physical-device or full historical browser-suite claim.
+
+The coin exploit reproduced with real controls: 10 opening coins became 40 after one three-level fork/merge cycle, then 160 after another; touching one original paid 16. The same desktop and mobile routes now show **10 -> 40 -> 10 -> 40 -> 10** world representations, and contact/arrival produces exactly one credit. Unit coverage includes shared provenance across nested/repeated forks, pending/airborne/collected states, sibling collection, child-only survivors, unrelated overlapping coins, conversion-drop clones, separately earned drops, future chunks and eviction/rewind. All generated path coins use walking height; 24 idle phases on main and nested ramps are collected while grounded.
+
+At the default 121 px/s running speed and unchanged 128 px/s projectile speed, the first main-source shot moved from birth 0.8 to 0.2032 environmental seconds. Its original direct aim missed all measured upper routes. Earliest-feasible predictive aim now intersects those routes, while a jump timed after emission avoids that same committed trajectory:
+
+| Vertical separation | Old minimum normalized body separation | New running route | New jump route |
+| --- | --- | --- | --- |
+| 40 px | 1.2019 | 0.0444 | 2.8276 |
+| 58 px | 1.6464 | 0.0036 | 2.7006 |
+| 116 px | 3.1217 | 0.0463 | 2.3583 |
+| 160 px | 4.2824 | 0.0573 | 2.0273 |
+
+A value at or below 1 intersects the combined collision bounds. Real keyboard-driven default gameplay likewise records first-shot intersection (health 3 -> 2) and a jump evasion (health stays 3). Tests cover stationary/equal-speed/near-degenerate/unreachable/expired interception, fixed saved aim, variable bounded intervals, signed-cycle determinism, firing-rate scaling, no backfill, exact fractional muzzles, retirement, replay and chunk regeneration. Existing dense encounters and the every-spatial-triple shooter guarantee remain covered.
+
+Forking directly from patrol, jumper and shooter switches previously lost health on the first lift step. Scoped body departure now keeps health unchanged, including overlapping switches and moving poses; ordinary bodies and existing projectiles still hurt. Tests restore damage after clearance/return and after an early horizontal exit/reversal, and freeze an in-progress exit during pause. The real-control body-only demonstration uses the normal Tune import with firing rate 0.25, delaying shots beyond the approach: it has three hearts and no prior hit protection before and after the fork. Separate default-rate recordings demonstrate projectile danger.
+
+Four actual intermediate coin-flight frames and the HUD endpoint remain visible through camera pan/zoom and desktop/mobile output scales. Violet hollow switches, gold coins and cyan filled switches are distinguished in actual palette/CRT output at native and enlarged scales. The tutorial's first shot still moves forward, freezes, reverses and is jumped over without damage.
+
+Contact emits one immediate 55ms light plink per claimed origin; HUD arrival emits a separate, fuller 220ms rising cue and increments the count. Queue/overlap/reversal checks prevent retriggers. Browser synthesis checks verify independent throttles, bounded polyphony and mute/pause/reset cleanup. Captures trace the actual production oscillator starts and record both audible endpoints through isolated MediaStream destinations; background speakers remain disconnected. Measured contact RMS is about 0.0027-0.0028, versus 0.0175-0.0176 at arrival, with no clipping.
+
+Session evidence is in `coin-provenance-review/`: `before.json`, `after.json`, `after-mobile.json`, `pressure-before.json`, `pressure-after.json`, `gameplay.json`, pixel frames/palette captures, browser logs and `media.json`. All five MP4s contain H.264 video at 30 fps and AAC audio, with nonblank changing decoded frames: `after.mp4` (6.76s, 960x540), `after-mobile.mp4` (8.56s, 1440x810), `pressure-hit.mp4` (2.50s), `pressure-dodge.mp4` (2.51s), and `switch-exit.mp4` (1.37s). The last three are 960x540; overall peaks are -29.0 to -22.6 dBFS.
+
+The initial new browser route measured the local jump offset as world height; the corrected assertion includes the actual configured lane height. Switch arrival now releases normal input at the observed moving target rather than overshooting during host polling. The body-only scenario was strengthened to prevent post-hit protection from masking its result. No production collision or rendering threshold was weakened to satisfy these fixtures.
+
+Local revision only: preview remains `http://127.0.0.1:4173/`; no public deployment or ZIP update. The additive fork-reward interpretation in the historical section below is superseded.
+
+## Visible coin pickups, forked coins and denser encounters: `7f1d27a`
 
 **141 unit tests, strict TypeScript/production build and all 32 focused browser checks passed.** Browser coverage spans Chromium, Firefox, WebKit and DPR3 Chromium touch emulation, not physical devices or the full historical browser suite.
 

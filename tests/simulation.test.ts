@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATTACK_RANGE, encounters, hazardPose, PLAYER_HEIGHT, PLAYER_WIDTH, SHOT_LIFE, shotPosition, Simulation, SPEED, STEP, sweptHit, UNIT } from '../src/simulation';
+import { ATTACK_RANGE, encounters, firingTime, hazardPose, PLAYER_WIDTH, SHOT_LIFE, shotPosition, Simulation, SPEED, STEP, sweptHit, UNIT } from '../src/simulation';
 import type { Encounter, Input } from '../src/simulation';
 import { firstShooter } from './encounter-fixtures';
 
@@ -193,7 +193,7 @@ describe('reversible hazards and stable projectile identities', () => {
     game.branch([shooter.id]); settle(game);
     expect(game.isOrdinaryActive(1, shooter)).toBe(false);
     expect(game.isOrdinaryActive(0, shooter)).toBe(true);
-    game.time = shooter.phase - STEP / 2;
+    game.time = firingTime(shooter, game.seed, 0, 0) - STEP / 2;
     game.step({ ...idle, move: 1 });
     const ids = [...game.shots.keys()];
     expect(ids.length).toBeGreaterThan(0);
@@ -208,14 +208,13 @@ describe('reversible hazards and stable projectile identities', () => {
     const shooter = firstShooter(game.seed);
     game.player.x = shooter.x - 90;
     game.branch([shooter.id]); settle(game);
-    game.time = shooter.phase - STEP / 2;
+    const birth = firingTime(shooter, game.seed, 0, 0);
+    game.time = birth - STEP / 2;
     game.step({ ...idle, move: 1 });
-    const shot = [...game.shots.values()].find(s => s.branchId === 0 && s.birth === shooter.phase)!;
+    const shot = [...game.shots.values()].find(s => s.branchId === 0 && s.birth === birth)!;
     expect(shot.vy).toBeGreaterThan(0);
     const launch = { ...shot };
-    const travel = Math.hypot(game.player.x - shot.x, game.playerWorldY + PLAYER_HEIGHT / 2 - shot.y) / game.config.enemies.shotSpeed;
-    game.time = shot.birth + travel;
-    game.step();
+    run(game, .8, { move: 1 });
     expect(game.player.health).toBeLessThan(3);
     game.time = shot.birth - STEP;
     game.step();
@@ -301,9 +300,10 @@ describe('reversible hazards and stable projectile identities', () => {
     const game = new Simulation();
     const shooter = firstShooter(game.seed);
     game.player.x = shooter.x - 80;
-    game.time = shooter.phase - STEP / 2;
+    const birth = firingTime(shooter, game.seed, 0, 0);
+    game.time = birth - STEP / 2;
     game.step({ ...idle, move: 1 });
-    const shot = [...game.shots.values()].find(s => s.birth === shooter.phase)!;
+    const shot = [...game.shots.values()].find(s => s.birth === birth)!;
     const travel = 80 / game.config.enemies.shotSpeed;
     game.time = shot.birth + travel + STEP;
     game.branch();
@@ -320,7 +320,7 @@ describe('reversible hazards and stable projectile identities', () => {
       if (!shooter) continue;
       game.player.x = shooter.x - 100;
       const event = Math.ceil(((game.player.x - 64) / SPEED - shooter.phase) / shooter.period);
-      game.time = event * shooter.period + shooter.phase - STEP / 2;
+      game.time = firingTime(shooter, game.seed, 0, event) - STEP / 2;
       game.step({ ...idle, move: 1 });
     }
     const retained = game.shots.size;

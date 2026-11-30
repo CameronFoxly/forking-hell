@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { parseCharacterAtlas } from '../src/character';
 import { applyPixelComposition } from '../src/pixel';
 import { WorldRenderer } from '../src/renderer';
-import { encounters, Simulation, STEP } from '../src/simulation';
+import { encounters, firingTime, Simulation, STEP } from '../src/simulation';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 import { attachCrt } from '../src/crt';
 import type { Tuning } from '../src/tuning';
@@ -23,6 +23,7 @@ declare global { interface Window {
   coinFlightProbe: (zoom: number, pan: number, scale: number) => Promise<{
     endpoint: { id: string; x: number; y: number; alpha: number }; changedGold: number[]; hudGold: number; reducedTravel: number;
   }>;
+  switchPaletteProbe: (scale: number, mobile: boolean, enabled: boolean) => Promise<{ image: string; colors: number[] }>;
 } }
 class Probe extends Phaser.Scene {
   preload(): void {
@@ -42,6 +43,37 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.switchPaletteProbe = async (scale, mobile, enabled) => {
+      const hazards = [180, 300].map((x, index) => ({ id: `0:${index}`, kind: 'patrol' as const, x, phase: 0, period: 3.6 }));
+      simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : hazards,
+        (_seed, chunk) => chunk ? [] : [{ id: 'path:0:0:0', x: 240, y: 13, phase: 0 }]);
+      simulation.branch(hazards.map(hazard => hazard.id));
+      while (simulation.transition) simulation.step();
+      simulation.stage('0:1'); simulation.paused = true;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      world.camera.zoom = .88; world.camera.centerX = 240; world.camera.centerY = 73;
+      draw();
+      const canvas = this.game.canvas, box = canvas.getBoundingClientRect();
+      crt.update({ ...simulation.config.crt, enabled: Number(enabled) }, {
+        width: canvas.width, height: canvas.height, cssWidth: box.width, cssHeight: box.height,
+        worldPixelPitch: world.presentation.scaleX, mobile, reducedMotion: false, started: true,
+      });
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')!;
+      const colors = [180, 240, 300].map((x, index) => {
+        const pixels = new Uint8Array(20 * 20 * scale * scale * 4);
+        gl.readPixels(Math.round(world.camera.x(x) - 10) * scale, canvas.height - Math.round(world.camera.y(73) + 10) * scale,
+          20 * scale, 20 * scale, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        let count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
+          if (index === 0 ? r > 80 && b > r * 1.1 && b > g * 1.15 :
+            index === 1 ? r > 140 && r > g * 1.05 && g > b * 1.15 : g > 140 && g > r * 1.18 && b > r * 1.25) count++;
+        }
+        return count;
+      });
+      return { image: canvas.toDataURL(), colors };
+    };
     window.coinFlightProbe = async (zoom, pan, scale) => {
       simulation = new Simulation(42);
       simulation.paused = true;
@@ -57,7 +89,7 @@ class Probe extends Phaser.Scene {
       };
       const gold = (pixels: Uint8Array, i: number): boolean => pixels[i] === 255 && pixels[i + 1] === 211 && pixels[i + 2] === 148;
       const baseline = await capture();
-      const flight = { id: 'render-coin', x: 232, y: 5, startedAt: 0, age: .35, duration: .7, reduced: false };
+      const flight = { id: 'render-coin', originId: 'render-coin', x: 232, y: 5, startedAt: 0, age: .35, duration: .7, reduced: false };
       simulation.coinFlights.push(flight);
       const changedGold = [];
       for (const age of [.07, .28, .49, .66]) {
@@ -181,9 +213,9 @@ class Probe extends Phaser.Scene {
       for (let n = 0; n < 2; n++) { simulation.branch([shooter.id]); while (simulation.transition) simulation.step(); }
       if (kind === 'branch') simulation.branch([shooter.id]); else simulation.merge();
       for (let n = 0; n < 5; n++) simulation.step();
-      const birthAge = simulation.transition!.age + STEP / 2;
-      simulation.time = shooter.phase - STEP / 2;
-      simulation.step({ move: 1, jump: false, branch: false, merge: false });
+      const births = simulation.branches.slice(0, -1).map(branch => firingTime(shooter, simulation.seed, branch.id, 0));
+      simulation.time = Math.min(...births) - STEP / 2;
+      while (simulation.time <= Math.max(...births)) simulation.step({ move: 1, jump: false, branch: false, merge: false });
       simulation.time += .25;
       simulation.paused = true;
       draw();
@@ -195,11 +227,8 @@ class Probe extends Phaser.Scene {
       });
       return {
         image, left: world.sourceLeft, top: world.sourceTop,
-        points: simulation.branches.flatMap((branch, depth) => {
-          if (!simulation.isOrdinaryActive(depth, shooter)) return [];
-          const muzzle = simulation.shooterMuzzle(depth, shooter, shooter.phase, birthAge);
-          const shot = [...simulation.shots.values()].find(shot => shot.branchId === branch.id && shot.birth === shooter.phase)!;
-          return { x: muzzle.x + shot.vx * (simulation.time - shot.birth), y: muzzle.y + shot.vy * (simulation.time - shot.birth) };
+        points: [...simulation.shots.values()].filter(shot => shot.sourceId === shooter.id).map(shot => {
+          return { x: shot.x + shot.vx * (simulation.time - shot.birth), y: shot.y + shot.vy * (simulation.time - shot.birth) };
         }),
       };
     };

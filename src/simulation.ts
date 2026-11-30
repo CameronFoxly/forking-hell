@@ -3,6 +3,7 @@ import type { Tuning } from './tuning';
 import { openingMapStart } from './camera';
 import { COIN_FLIGHT_TIME, COIN_LAUNCH_INTERVAL, MAX_COIN_FLIGHTS } from './coin-flight';
 import type { CoinFlight } from './coin-flight';
+import { interceptTime } from './intercept';
 
 export const STEP = 1 / 60;
 export const UNIT = 24;
@@ -33,7 +34,7 @@ export type Branch = {
 };
 export type Shot = { id: string; branchId: number; sourceId: string; birth: number; x: number; y: number; vx: number; vy: number; retired?: boolean };
 export type Coin = {
-  id: string; branchId: number; kind: 'drop' | 'path'; phase: number;
+  id: string; readonly originId: string; branchId: number; kind: 'drop' | 'path'; phase: number;
   x: number; y: number; vx: number; vy: number; bornAt: number; collected: boolean;
 };
 export type Burst = { x: number; branchId: number; age: number; kind: 'stage' | 'merge' | 'coin' | 'hit' | 'fork' };
@@ -41,7 +42,7 @@ export type JumpParticleKind = 'first' | 'second' | 'trail';
 export type JumpParticle = { id: number; kind: JumpParticleKind; x: number; y: number; vx: number; vy: number; bornAt: number; life: number; size: number };
 export const MAX_JUMP_PARTICLES = 128;
 export type Transition = { kind: 'branch' | 'merge'; age: number; from: number };
-export type GameEvent = 'jump' | 'land' | 'branch' | 'stage' | 'merge' | 'destroy' | 'combo' | 'coin' | 'hit' | 'over';
+export type GameEvent = 'jump' | 'land' | 'branch' | 'stage' | 'merge' | 'destroy' | 'combo' | 'pickup' | 'coin' | 'hit' | 'over';
 export type Player = { x: number; y: number; vy: number; grounded: boolean; health: number; invulnerable: number; facing: -1 | 1 };
 
 const EMPTY_INPUT: Input = { move: 0, jump: false, branch: false, merge: false };
@@ -52,12 +53,20 @@ function hash(seed: number, index: number): number {
   return (n ^ (n >>> 16)) >>> 0;
 }
 
+const SHOT_JITTER = .12;
+export function firingTime(hazard: Encounter, seed: number, branchId: number, cycle: number): number {
+  let source = hash(seed, branchId);
+  for (const character of hazard.id) source = hash(source, character.charCodeAt(0));
+  const spread = cycle === 0 ? Math.min(hazard.period * SHOT_JITTER, Math.abs(hazard.phase) * .25) : hazard.period * SHOT_JITTER;
+  return hazard.phase + cycle * hazard.period + (hash(source, cycle) / 0xffffffff * 2 - 1) * spread;
+}
+
 export function encounters(seed: number, chunk: number, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers): Encounter[] {
   if (chunk < 0) return [];
   if (chunk === 0) return [
     { id: '0:0', kind: 'patrol', x: 232, phase: 0, period: 3.6 },
-    { id: '0:1', kind: 'shooter', x: 298 + settings.patrolRange, phase: 2.4 / settings.firingRate, period: 3.2 / settings.firingRate },
-    { id: '0:2', kind: 'shooter', x: 364 + settings.patrolRange, phase: 2.8 / settings.firingRate, period: 3.2 / settings.firingRate },
+    { id: '0:1', kind: 'shooter', x: 298 + settings.patrolRange, phase: .6 / settings.firingRate, period: 3.2 / settings.firingRate },
+    { id: '0:2', kind: 'shooter', x: 364 + settings.patrolRange, phase: .84 / settings.firingRate, period: 3.2 / settings.firingRate },
   ];
   const random = (offset: number): number => hash(seed, chunk * 101 + offset) / 0x100000000;
   const progress = 1 - Math.exp(-chunk / 14);
@@ -71,7 +80,7 @@ export function encounters(seed: number, chunk: number, settings = DEFAULTS.enem
       kind,
       x: 0,
       motionSeed: n,
-      phase: ((n >>> 12) % 628) / 100,
+      phase: kind === 'shooter' ? (.45 + ((n >>> 12) % 40) / 100) / settings.firingRate : ((n >>> 12) % 628) / 100,
       period: (Math.max(1.35, 3.4 - chunk * 0.035) + ((n >>> 20) % 4) * 0.12) * (kind === 'jumper' ? 1.8 : 1) / (kind === 'shooter' ? settings.firingRate : 1),
     };
   };
@@ -144,7 +153,7 @@ export function pathCoins(seed: number, chunk: number, settings = DEFAULTS.enemi
       result.push({
         id: `path:${chunk}:${index}:${i}`,
         x: Math.round(chunk === 0 && index === 0 && i === 0 ? Math.min(gap.right, 116 + n % 17) : gap.left + (gap.right - gap.left) * offset),
-        y: index === 0 && i === 0 ? 13 : [13, 22, 38, 50][(n >>> (16 + i * 2)) % 4]!,
+        y: 13,
         phase,
       });
     }
@@ -252,6 +261,9 @@ export class Simulation {
   coinPhysicsCount = 0;
   coinPairChecks = 0;
   private readonly branchCoins = new Map<number, Set<Coin>>();
+  private readonly coinOrigins = new Map<string, Map<number, Coin>>();
+  private readonly claimedCoinOrigins = new Set<string>();
+  private readonly departingSwitchBodies = new Map<string, { branchId: number; hazard: Encounter }>();
   private readonly pendingCoinPickups = new Set<Coin>();
   private readonly pathCoinChunks = new Map<number, Set<number>>([[0, new Set()]]);
   private nextCoinCopy = 0;
@@ -367,6 +379,13 @@ export class Simulation {
     if (this.transition || this.gameOver || this.paused) return false;
     this.endMergeHold();
     const source = this.top;
+    for (const hazard of this.nearby(this.player.x - 18, this.player.x + 18)) {
+      if (hazard.x < source.forkX || !this.isSwitch(this.depth, hazard.id)) continue;
+      const target = this.switchPose(this.depth, hazard);
+      if (Math.abs(this.player.x - target.x) < 18 && Math.abs(this.playerWorldY + PLAYER_HEIGHT / 2 - target.y) < 18) {
+        this.departingSwitchBodies.set(`${source.id}/${hazard.id}`, { branchId: source.id, hazard });
+      }
+    }
     const forkBase = this.surfaceAt(this.depth, this.player.x - this.unit).height;
     this.branches.push({
       id: this.nextBranch++,
@@ -379,7 +398,7 @@ export class Simulation {
     this.transition = { kind: 'branch', age: 0, from: this.depth - 1 };
     this.pathCoinChunks.set(this.top.id, new Set(this.pathCoinChunks.get(source.id)));
     for (const coin of [...this.branchCoins.get(source.id) ?? []]) {
-      if (!coin.collected && !this.pendingCoinPickups.has(coin)) this.addCoin({
+      if (!coin.collected && !this.claimedCoinOrigins.has(coin.originId)) this.addCoin({
         ...coin, id: `copy:${this.top.id}:${this.nextCoinCopy++}`, branchId: this.top.id,
       });
     }
@@ -399,6 +418,7 @@ export class Simulation {
 
   merge(): boolean {
     if (this.depth === 0 || this.transition || this.gameOver || this.paused) return false;
+    this.departingSwitchBodies.clear();
     this.transition = { kind: 'merge', age: 0, from: this.depth };
     return true;
   }
@@ -427,7 +447,7 @@ export class Simulation {
             const coinId = `${rewardId}/${i}`;
             const launch = hash(this.seed, parent.id * 65537 + chunkIndex * 97 + Number(id.split(':')[1]) * 17 + i);
             const coin: Coin = {
-              id: coinId, branchId: parent.id, kind: 'drop', phase: 0, x: pose.x + (i - 1) * 5, y: 17 + i * 2,
+              id: coinId, originId: `drop:${coinId}`, branchId: parent.id, kind: 'drop', phase: 0, x: pose.x + (i - 1) * 5, y: 17 + i * 2,
               vx: (i - 1) * this.config.coins.spread + ((launch >>> 10) % 17) - 8,
               vy: this.config.coins.popSpeed * (0.8 + (launch % 31) / 100), bornAt: this.realTime, collected: false,
             };
@@ -444,12 +464,9 @@ export class Simulation {
   private completeMerge(): void {
     const child = this.top;
     const parent = this.branches[this.depth - 1]!;
-    const parentCoins = this.branchCoins.get(parent.id) ?? new Set<Coin>();
     for (const coin of this.branchCoins.get(child.id) ?? []) {
       this.placeCoin(coin, coin.x, coin.y, parent.id);
-      parentCoins.add(coin);
     }
-    if (parentCoins.size) this.branchCoins.set(parent.id, parentCoins);
     this.branchCoins.delete(child.id);
     const parentChunks = this.pathCoinChunks.get(parent.id)!;
     for (const chunk of this.pathCoinChunks.get(child.id) ?? []) parentChunks.add(chunk);
@@ -486,7 +503,7 @@ export class Simulation {
         visited.add(chunk);
         placements ??= this.pathCoinSource(this.seed, chunk, this.config.enemies, this.config.jumpers, this.encounterSource);
         for (const coin of placements) if (coin.x >= branch.forkX) this.addCoin({
-          ...coin, id: `${branch.id}/${coin.id}`, branchId: branch.id, kind: 'path',
+          ...coin, id: `${branch.id}/${coin.id}`, originId: coin.id, branchId: branch.id, kind: 'path',
           vx: 0, vy: 0, bornAt: this.realTime, collected: false,
         });
       }
@@ -494,7 +511,11 @@ export class Simulation {
   }
 
   private addCoin(coin: Coin): void {
+    if (this.claimedCoinOrigins.has(coin.originId)) return;
     if (this.coins.has(coin.id)) throw new Error(`Duplicate world coin: ${coin.id}`);
+    const copies = this.coinOrigins.get(coin.originId) ?? new Map<number, Coin>();
+    if (copies.has(coin.branchId)) throw new Error(`Duplicate coin origin on branch ${coin.branchId}: ${coin.originId}`);
+    copies.set(coin.branchId, coin); this.coinOrigins.set(coin.originId, copies);
     this.coins.set(coin.id, coin);
     this.placeCoin(coin, coin.x, coin.y);
     const owned = this.branchCoins.get(coin.branchId) ?? new Set<Coin>();
@@ -504,6 +525,12 @@ export class Simulation {
   private coinCell(coin: Coin): string { return `${coin.branchId}:${Math.floor(coin.x / 10)}`; }
 
   private placeCoin(coin: Coin, x: number, y: number, branchId = coin.branchId): void {
+    if (coin.collected) return;
+    const copies = this.coinOrigins.get(coin.originId)!;
+    if (branchId !== coin.branchId && copies.has(branchId)) {
+      this.removeCoin(coin);
+      return;
+    }
     const oldChunk = Math.floor(coin.x / CHUNK), oldCell = this.coinCell(coin);
     this.coinBuckets.get(oldChunk)?.delete(coin);
     this.coinCells.get(oldCell)?.delete(coin);
@@ -511,6 +538,8 @@ export class Simulation {
     if (!this.coinCells.get(oldCell)?.size) this.coinCells.delete(oldCell);
     if (branchId !== coin.branchId) {
       this.branchCoins.get(coin.branchId)?.delete(coin);
+      if (!this.branchCoins.get(coin.branchId)?.size) this.branchCoins.delete(coin.branchId);
+      copies.delete(coin.branchId); copies.set(branchId, coin);
       const owned = this.branchCoins.get(branchId) ?? new Set<Coin>();
       owned.add(coin); this.branchCoins.set(branchId, owned);
     }
@@ -522,17 +551,20 @@ export class Simulation {
     }
   }
 
-  private launchCoin(coin: Coin, reduced: boolean): void {
-    if (coin.collected || this.gameOver || this.coinFlights.length >= MAX_COIN_FLIGHTS || this.realTime + 1e-9 < this.nextCoinLaunch) return;
-    const depth = this.branches.findIndex(branch => branch.id === coin.branchId);
-    if (depth < 0) throw new Error(`Coin ${coin.id} has no supporting branch.`);
-    this.coinFlights.push({
-      id: coin.id, x: coin.x, y: this.surfaceAt(depth, coin.x).height + this.coinY(coin),
-      startedAt: this.realTime, age: 0, duration: reduced ? .18 : COIN_FLIGHT_TIME, reduced,
-    });
-    this.nextCoinLaunch = this.realTime + COIN_LAUNCH_INTERVAL;
-    this.pendingCoinPickups.delete(coin);
+  private claimCoin(coin: Coin): void {
+    if (this.gameOver || coin.collected || this.claimedCoinOrigins.has(coin.originId)) return;
+    this.claimedCoinOrigins.add(coin.originId);
+    for (const copy of this.coinOrigins.get(coin.originId)!.values()) {
+      if (copy !== coin) this.removeCoin(copy);
+    }
+    this.pendingCoinPickups.add(coin);
+    this.events.push('pickup');
+  }
+
+  private removeCoin(coin: Coin): void {
+    if (coin.collected) return;
     coin.collected = true;
+    this.pendingCoinPickups.delete(coin);
     this.coins.delete(coin.id);
     const cell = this.coinCell(coin), chunk = Math.floor(coin.x / CHUNK);
     this.coinCells.get(cell)?.delete(coin);
@@ -541,6 +573,21 @@ export class Simulation {
     if (!this.coinBuckets.get(chunk)?.size) this.coinBuckets.delete(chunk);
     this.branchCoins.get(coin.branchId)?.delete(coin);
     if (!this.branchCoins.get(coin.branchId)?.size) this.branchCoins.delete(coin.branchId);
+    const copies = this.coinOrigins.get(coin.originId)!;
+    copies.delete(coin.branchId);
+    if (!copies.size) this.coinOrigins.delete(coin.originId);
+  }
+
+  private launchCoin(coin: Coin, reduced: boolean): void {
+    if (coin.collected || this.gameOver || this.coinFlights.length >= MAX_COIN_FLIGHTS || this.realTime + 1e-9 < this.nextCoinLaunch) return;
+    const depth = this.branches.findIndex(branch => branch.id === coin.branchId);
+    if (depth < 0) throw new Error(`Coin ${coin.id} has no supporting branch.`);
+    this.coinFlights.push({
+      id: coin.id, originId: coin.originId, x: coin.x, y: this.surfaceAt(depth, coin.x).height + this.coinY(coin),
+      startedAt: this.realTime, age: 0, duration: reduced ? .18 : COIN_FLIGHT_TIME, reduced,
+    });
+    this.nextCoinLaunch = this.realTime + COIN_LAUNCH_INTERVAL;
+    this.removeCoin(coin);
   }
 
   private stepCoinFlights(): void {
@@ -587,6 +634,7 @@ export class Simulation {
     };
     const resting = (coin: Coin): boolean => coin.vx === 0 && coin.vy === 0 && coin.y === 5;
     for (const coin of active) {
+      if (coin.collected) continue;
       if (coin.kind === 'path') {
         const support = this.surfaceAt(depths.get(coin.branchId)!, coin.x);
         this.placeCoin(coin, coin.x, coin.y, this.branches[support.depth]!.id);
@@ -615,12 +663,13 @@ export class Simulation {
     }
     for (let pass = 0; pass < 2; pass++) {
       for (const coin of active) {
-        if (coin.kind !== 'drop') continue;
+        if (coin.collected || coin.kind !== 'drop') continue;
         const seen = new Set<Coin>();
         let checked = 0;
         const cell = Math.floor(coin.x / 10);
-        for (let c = cell - 1; c <= cell + 1 && checked < 16; c++) {
+        for (let c = cell - 1; c <= cell + 1 && checked < 16 && !coin.collected; c++) {
           for (const other of this.coinCells.get(`${coin.branchId}:${c}`) ?? []) {
+            if (coin.collected) break;
             if (++checked > 16) break;
             this.coinPairChecks++;
             if (other === coin) continue;
@@ -635,6 +684,7 @@ export class Simulation {
             const separation = (8.2 - distance) / 2;
             translate(coin, -nx * separation, -ny * separation);
             translate(other, nx * separation, ny * separation);
+            if (coin.collected || other.collected) continue;
             const speed = (other.vx - coin.vx) * nx + (other.vy - coin.vy) * ny;
             if (speed < 0) {
               const impulse = -(1 + settings.bounce) * speed / 2;
@@ -664,6 +714,7 @@ export class Simulation {
     this.events.push('hit');
     if (this.player.health <= 0) {
       this.gameOver = true;
+      this.departingSwitchBodies.clear();
       this.direction = 0;
       this.events.push('over');
     }
@@ -715,22 +766,29 @@ export class Simulation {
     if (end <= start) return;
     const branch = this.branches[depth]!;
     const phase = hazard.phase;
-    const first = Math.ceil((start - phase) / hazard.period);
-    const last = Math.floor((end - phase) / hazard.period);
+    const first = Math.ceil((start - phase) / hazard.period - SHOT_JITTER);
+    const last = Math.floor((end - phase) / hazard.period + SHOT_JITTER);
     for (let n = first; n <= last; n++) {
       const id = `${branch.id}/${hazard.id}/${n}`;
-      const previous = this.shots.get(id), birth = n * hazard.period + phase;
-      if (previous && birth < start) continue;
-      const ratio = (birth - start) / (end - start);
-      const { x, y } = this.shooterMuzzle(depth, hazard, birth, Math.min(this.transitionDuration, oldAge + dt * ratio));
-      const dx = oldX + (this.player.x - oldX) * ratio - x;
+      const previous = this.shots.get(id), birth = firingTime(hazard, this.seed, branch.id, n);
+      if (birth < start || birth > end) continue;
+      const ratio = Math.max(0, Math.min(1, (birth - start) / (end - start)));
+      const age = Math.min(this.transitionDuration, oldAge + dt * ratio);
+      const { x, y } = this.shooterMuzzle(depth, hazard, birth, age);
+      const targetX = oldX + (this.player.x - oldX) * ratio;
+      const dx = targetX - x;
       const dy = oldY + (this.playerWorldY - oldY) * ratio + PLAYER_HEIGHT / 2 - y;
       const distance = Math.hypot(dx, dy);
       if (distance > this.attackRange) continue;
+      const vx = (this.player.x - oldX) / (end - start);
+      const slope = this.surfaceAt(this.depth, targetX + .5, age).height - this.surfaceAt(this.depth, targetX - .5, age).height;
+      const vy = this.player.grounded ? slope * vx : (this.player.vy + this.config.physics.gravity * dt * (1 - ratio)) * dt / (end - start);
+      const intercept = interceptTime({ x: dx, y: dy }, { x: vx, y: vy }, this.config.enemies.shotSpeed, this.config.enemies.shotLife) ?? 0;
+      const aimX = dx + vx * intercept, aimY = dy + vy * intercept, aimDistance = Math.hypot(aimX, aimY);
       const shot: Shot = previous ?? {
         id, branchId: branch.id, sourceId: hazard.id, birth, x, y,
-        vx: distance > 0 ? dx / distance * this.config.enemies.shotSpeed : -this.config.enemies.shotSpeed,
-        vy: distance > 0 ? dy / distance * this.config.enemies.shotSpeed : 0,
+        vx: aimDistance > 0 ? aimX / aimDistance * this.config.enemies.shotSpeed : -this.config.enemies.shotSpeed,
+        vy: aimDistance > 0 ? aimY / aimDistance * this.config.enemies.shotSpeed : 0,
       };
       // A living re-emission may have a new action-clock support, but an airborne shot never follows it.
       if (previous) { this.unindexShot(shot); shot.x = x; shot.y = y; shot.retired = false; this.orphanedShots.delete(shot); }
@@ -876,6 +934,7 @@ export class Simulation {
       const foot = oldWorldY + (proposedFoot - oldWorldY) * ratio;
       for (let depth = 0; depth <= this.depth; depth++) {
         if (hazard.x < this.branches[depth]!.forkX || !this.isOrdinaryActive(depth, hazard)) continue;
+        if (this.departingSwitchBodies.has(`${this.branches[depth]!.id}/${hazard.id}`)) continue;
         const beforeFloor = heightAt(depth, hazard.x, true);
         const floor = beforeFloor + (heightAt(depth, hazard.x) - beforeFloor) * ratio;
         if (foot < floor + 29 && foot + PLAYER_HEIGHT > floor) {
@@ -922,12 +981,22 @@ export class Simulation {
       const h = hazard.kind === 'gate' ? 29 : hazard.kind === 'spinner' ? 11 : 17;
       for (let depth = 0; depth <= this.depth; depth++) {
         if (hazard.x < this.branches[depth]!.forkX || !this.isOrdinaryActive(depth, hazard)) continue;
+        if (this.departingSwitchBodies.has(`${this.branches[depth]!.id}/${hazard.id}`)) continue;
         if (sweptHit(
           oldX - before.x, oldWorldY + PLAYER_HEIGHT / 2 - heightAt(depth, before.x, true) - before.y - h / 2,
           this.player.x - after.x, this.playerWorldY + PLAYER_HEIGHT / 2 - heightAt(depth, after.x) - after.y - h / 2,
           hazard.kind === 'gate' ? 26 : 22, PLAYER_HEIGHT / 2 + h / 2,
         )) this.hurt();
       }
+    }
+
+    // Keep the whole swept exit step protected; its starting bounds can still overlap.
+    for (const [key, { branchId, hazard }] of this.departingSwitchBodies) {
+      const depth = this.branches.findIndex(branch => branch.id === branchId);
+      const pose = this.pose(hazard), height = hazard.kind === 'gate' ? 29 : hazard.kind === 'spinner' ? 11 : 17;
+      if (this.gameOver || depth < 0 || !this.isOrdinaryActive(depth, hazard) ||
+        Math.abs(this.player.x - pose.x) > (hazard.kind === 'gate' ? 26 : 22) ||
+        this.playerWorldY > this.surfaceAt(depth, pose.x).height + pose.y + height) this.departingSwitchBodies.delete(key);
     }
 
     // Only covered top copies become switches; every other living source fires.
@@ -966,7 +1035,7 @@ export class Simulation {
     for (const coin of this.coinsNear(this.player.x - 14, this.player.x + 14)) {
       if (coin.branchId === this.branches[physicalDepth]!.id && Math.abs(this.player.x - coin.x) < 13 &&
         Math.abs(this.playerWorldY + PLAYER_HEIGHT / 2 - this.surfaceAt(physicalDepth, coin.x).height - this.coinY(coin)) < 18 && this.realTime - coin.bornAt > 0.12 && !this.transition) {
-        this.pendingCoinPickups.add(coin);
+        this.claimCoin(coin);
       }
     }
     if (this.realTime + 1e-9 >= this.nextCoinLaunch && this.coinFlights.length < MAX_COIN_FLIGHTS) {

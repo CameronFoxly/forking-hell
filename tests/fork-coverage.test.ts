@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHUNK, encounters, Simulation, STEP } from '../src/simulation';
+import { CHUNK, encounters, firingTime, Simulation, STEP } from '../src/simulation';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 
 const right = { move: 1, jump: false, branch: false, merge: false };
@@ -87,16 +87,18 @@ describe('immutable per-fork encounter coverage', () => {
   });
 
   it('lets a later visible fork stage and convert a formerly uncovered shooter, then carry its reward toward main', () => {
-    const game = new Simulation(SHOOTER_SEED), shooter = firstShooter();
+    const shooter = firstShooter();
+    const game = new Simulation(SHOOTER_SEED, undefined, (seed, chunk, enemies, jumpers) =>
+      encounters(seed, chunk, enemies, jumpers).filter(hazard => hazard.id === shooter.id));
     game.branch(['0:0']); settle(game);
     const oldBranch = game.top;
     game.player.x = shooter.x - 90;
-    fire(game, shooter.phase);
-    expect([...game.shots.values()].filter(shot => shot.sourceId === shooter.id).map(shot => shot.branchId)).toEqual([0, oldBranch.id]);
+    for (const birth of [0, oldBranch.id].map(owner => firingTime(shooter, game.seed, owner, 0)).sort((a, b) => a - b)) fire(game, birth);
+    expect([...game.shots.values()].filter(shot => shot.sourceId === shooter.id).map(shot => shot.branchId).sort()).toEqual([0, oldBranch.id]);
     game.branch([shooter.id]); settle(game);
     expect(game.isSwitch(2, shooter.id)).toBe(true);
     expect(game.isOrdinaryActive(1, shooter)).toBe(true);
-    const birth = shooter.phase + shooter.period;
+    const birth = firingTime(shooter, game.seed, oldBranch.id, 1);
     fire(game, birth);
     expect([...game.shots.values()].some(shot => shot.branchId === game.top.id)).toBe(false);
     game.player.x = shooter.x; game.step();
@@ -110,7 +112,7 @@ describe('immutable per-fork encounter coverage', () => {
     game.merge(); settle(game);
     expect(game.isConverted(0, shooter.id)).toBe(true);
     expect(game.awarded.size).toBe(2);
-    expect(game.awarded.size).toBe(2);
+    expect(game.events.filter(event => event === 'destroy')).toHaveLength(2);
   });
 
   it('restores an uncovered receiving top as dangerous without retiring its independent replay history', () => {
@@ -118,7 +120,7 @@ describe('immutable per-fork encounter coverage', () => {
     game.branch(['0:0']); settle(game);
     const original = game.top;
     game.player.x = shooter.x - 90;
-    fire(game, shooter.phase);
+    fire(game, firingTime(shooter, game.seed, original.id, 0));
     const shot = [...game.shots.values()].find(shot => shot.branchId === original.id)!;
     game.branch([shooter.id]); settle(game);
     game.merge(); settle(game);
@@ -129,8 +131,9 @@ describe('immutable per-fork encounter coverage', () => {
     game.time = shot.birth + .2; game.step();
     expect(game.shotPose(shot)).not.toBeNull();
     expect(game.shotsNear(shooter.x - 300, shooter.x + 300, 0, 300).has(shot)).toBe(true);
-    fire(game, shooter.phase + shooter.period);
-    expect([...game.shots.values()].some(shot => shot.branchId === original.id && shot.birth === shooter.phase + shooter.period)).toBe(true);
+    const next = firingTime(shooter, game.seed, original.id, 1);
+    fire(game, next);
+    expect([...game.shots.values()].some(shot => shot.branchId === original.id && shot.birth === next)).toBe(true);
   });
 
   it('keeps removed uncovered-top flight only until its next boundary and never reuses its source owner', () => {
@@ -138,7 +141,7 @@ describe('immutable per-fork encounter coverage', () => {
     game.player.x = shooter.x - 90;
     game.branch(); settle(game);
     const removed = game.top.id;
-    fire(game, shooter.phase);
+    fire(game, firingTime(shooter, game.seed, removed, 0));
     const shot = [...game.shots.values()].find(shot => shot.branchId === removed)!;
     game.merge(); settle(game);
     expect(game.shotPose(shot)).not.toBeNull();
@@ -148,7 +151,7 @@ describe('immutable per-fork encounter coverage', () => {
     expect(game.shots.has(shot.id)).toBe(false);
     game.branch([shooter.id]); settle(game);
     expect(game.top.id).not.toBe(removed);
-    fire(game, shooter.phase + shooter.period);
+    fire(game, firingTime(shooter, game.seed, 0, 1));
     expect([...game.shots.values()].some(shot => shot.branchId !== 0)).toBe(false);
   });
 });

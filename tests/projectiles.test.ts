@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Simulation, STEP } from '../src/simulation';
+import { encounters, firingTime, Simulation, STEP } from '../src/simulation';
+import type { Encounter } from '../src/simulation';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 
 const right = { move: 1, jump: false, branch: false, merge: false };
@@ -8,7 +9,9 @@ function settle(game: Simulation): void {
   expect(game.transition).toBeNull();
 }
 function scene(depth: number) {
-  const game = new Simulation(SHOOTER_SEED), shooter = firstShooter();
+  const shooter = firstShooter();
+  const game = new Simulation(SHOOTER_SEED, undefined, (seed, chunk, enemies, jumpers) =>
+    encounters(seed, chunk, enemies, jumpers).filter(hazard => hazard.id === shooter.id));
   game.player.x = shooter.x - 100;
   game.player.invulnerable = 100;
   for (let d = 0; d < depth; d++) { game.branch([shooter.id]); settle(game); }
@@ -16,6 +19,9 @@ function scene(depth: number) {
 }
 function emit(game: Simulation, birth: number): void {
   game.time = birth - STEP / 2; game.step(right);
+}
+function emitCopies(game: Simulation, shooter: Encounter): void {
+  for (const birth of game.branches.slice(0, -1).map(branch => firingTime(shooter, game.seed, branch.id, 0)).sort((a, b) => a - b)) emit(game, birth);
 }
 
 describe('projectile emission and permanent source lifetime', () => {
@@ -33,8 +39,9 @@ describe('projectile emission and permanent source lifetime', () => {
     const depth = game.depth - 1, copy = game.branches[depth]!.id;
     const eventAge = game.transition!.age + STEP / 2;
     const expected = game.surfaceAt(depth, shooter.x, eventAge).height + 12;
-    emit(game, shooter.phase);
-    const shot = [...game.shots.values()].find(s => s.branchId === copy && s.birth === shooter.phase)!;
+    const birth = firingTime(shooter, game.seed, copy, 0);
+    emit(game, birth);
+    const shot = [...game.shots.values()].find(s => s.branchId === copy && s.birth === birth)!;
     expect(shot.x).toBe(shooter.x); expect(shot.y).toBeCloseTo(expected, 8);
     const launch = { ...shot };
     game.step();
@@ -45,14 +52,15 @@ describe('projectile emission and permanent source lifetime', () => {
     const { game, shooter } = scene(1);
     game.branch([shooter.id]); game.step();
     const copy = game.branches[1]!.id;
-    emit(game, shooter.phase);
-    const shot = [...game.shots.values()].find(s => s.branchId === copy && s.birth === shooter.phase)!;
+    const birth = firingTime(shooter, game.seed, copy, 0);
+    emit(game, birth);
+    const shot = [...game.shots.values()].find(s => s.branchId === copy && s.birth === birth)!;
     const launch = { ...shot };
     settle(game);
     expect(shot).toEqual(launch);
     const count = game.shots.size;
-    game.time = boundary === 'crossing' ? shooter.phase - STEP : shooter.phase; game.step();
-    if (boundary === 'crossing') emit(game, shooter.phase); else game.step(right);
+    game.time = boundary === 'crossing' ? birth - STEP : birth; game.step();
+    if (boundary === 'crossing') emit(game, birth); else game.step(right);
     expect(game.shots.size).toBe(count);
     expect(game.shots.get(shot.id)!.y).toBeCloseTo(game.surfaceAt(1, shooter.x).height + 12);
     expect(game.shots.get(shot.id)!.vx).toBe(launch.vx);
@@ -61,13 +69,13 @@ describe('projectile emission and permanent source lifetime', () => {
 
   it.each(['birth', 'expiry'])('keeps converted-source flight only until %s, without ghost replay or affecting main', boundary => {
     const { game, shooter } = scene(2);
-    emit(game, shooter.phase);
-    const parent = [...game.shots.values()].find(s => s.branchId === game.branches[1]!.id && s.birth === shooter.phase)!;
-    const main = [...game.shots.values()].find(s => s.branchId === 0 && s.birth === shooter.phase)!;
+    emitCopies(game, shooter);
+    const parent = [...game.shots.values()].find(s => s.branchId === game.branches[1]!.id)!;
+    const main = [...game.shots.values()].find(s => s.branchId === 0)!;
     game.stage(shooter.id); game.merge(); settle(game);
     expect(game.shotPose(parent)).not.toBeNull();
-    game.time = boundary === 'birth' ? shooter.phase : shooter.phase + game.config.enemies.shotLife; game.step();
-    game.time = shooter.phase + .2; game.step();
+    game.time = boundary === 'birth' ? parent.birth : parent.birth + game.config.enemies.shotLife; game.step();
+    game.time = parent.birth + .2; game.step();
     expect(game.shotPose(parent)).toBeNull();
     expect(game.shotsNear(shooter.x - 300, shooter.x + 300, -300, 300).has(parent)).toBe(false);
     expect(game.shotPose(main)).not.toBeNull();
@@ -76,16 +84,17 @@ describe('projectile emission and permanent source lifetime', () => {
     game.step({ ...right, move: -1 }); expect(game.player.health).toBe(health);
     for (let c = 30; c < 70; c++) game.nearby(c * 480, (c + 1) * 480);
     const count = game.shots.size;
-    emit(game, shooter.phase + shooter.period);
+    const next = firingTime(shooter, game.seed, 0, 1);
+    emit(game, next);
     expect(game.shots.size).toBe(count + 1);
-    expect([...game.shots.values()].filter(s => s.birth === shooter.phase + shooter.period).map(s => s.branchId)).toEqual([0]);
+    expect([...game.shots.values()].filter(s => s.birth === next).map(s => s.branchId)).toEqual([0]);
   });
 
   it('does not revive shots that had already expired when their source was destroyed', () => {
     const { game, shooter } = scene(2);
-    emit(game, shooter.phase);
-    const shot = [...game.shots.values()].find(s => s.branchId === game.branches[1]!.id && s.birth === shooter.phase)!;
-    game.time = shooter.phase + game.config.enemies.shotLife + .2;
+    emitCopies(game, shooter);
+    const shot = [...game.shots.values()].find(s => s.branchId === game.branches[1]!.id)!;
+    game.time = shot.birth + game.config.enemies.shotLife + .2;
     game.stage(shooter.id); game.merge(); settle(game);
     game.time = shot.birth + game.config.enemies.shotLife - .1; game.step();
     expect(game.shotPose(shot)).toBeNull();
@@ -95,7 +104,7 @@ describe('projectile emission and permanent source lifetime', () => {
     const { game, shooter } = scene(1);
     expect(game.isOrdinaryActive(1, shooter)).toBe(false);
     expect(game.isOrdinaryActive(0, shooter)).toBe(true);
-    emit(game, shooter.phase);
+    emit(game, firingTime(shooter, game.seed, 0, 0));
     expect([...game.shots.values()].map(shot => shot.branchId)).toEqual([0]);
     game.player.x = shooter.x; game.player.invulnerable = 0;
     game.step();
@@ -108,21 +117,22 @@ describe('projectile emission and permanent source lifetime', () => {
 
   it('retires absent-top replay without converting the living copy and re-enables it only on a genuine lower-source crossing', () => {
     const { game, shooter } = scene(2);
-    emit(game, shooter.phase);
+    emitCopies(game, shooter);
     const parent = game.branches[1]!.id;
     const shot = [...game.shots.values()].find(shot => shot.branchId === parent)!;
     game.merge(); settle(game);
     expect(game.isConverted(1, shooter.id)).toBe(false);
     expect(game.shotPose(shot)).not.toBeNull();
-    emit(game, shooter.phase + shooter.period);
-    expect([...game.shots.values()].filter(shot => shot.birth === shooter.phase + shooter.period).map(shot => shot.branchId)).toEqual([0]);
-    game.time = shooter.phase; game.step();
+    const next = firingTime(shooter, game.seed, 0, 1);
+    emit(game, next);
+    expect([...game.shots.values()].filter(shot => shot.birth === next).map(shot => shot.branchId)).toEqual([0]);
+    game.time = shot.birth; game.step();
     expect(game.shotPose(shot)).toBeNull();
-    emit(game, shooter.phase);
+    emit(game, shot.birth);
     expect(game.shotPose(shot)).toBeNull();
     game.branch([shooter.id]); settle(game);
     expect(game.shotPose(shot)).toBeNull();
-    emit(game, shooter.phase);
+    emit(game, shot.birth);
     expect(game.shots.get(shot.id)).toBe(shot);
     expect(game.shotPose(shot)).not.toBeNull();
     expect([...game.shots.values()].some(shot => shot.branchId === game.top.id)).toBe(false);
@@ -130,19 +140,20 @@ describe('projectile emission and permanent source lifetime', () => {
 
   it('lets removed-copy airborne flight finish, then clears every index without reusing its owner', () => {
     const { game, shooter } = scene(2);
-    emit(game, shooter.phase); const removed = game.branches[1]!.id;
+    emitCopies(game, shooter); const removed = game.branches[1]!.id;
     const shot = [...game.shots.values()].find(shot => shot.branchId === removed)!;
     game.merge(); settle(game); game.merge(); settle(game);
     expect(game.depth).toBe(0);
     expect(game.shotPose(shot)).not.toBeNull();
-    game.time = shooter.phase + game.config.enemies.shotLife; game.step();
+    game.time = shot.birth + game.config.enemies.shotLife; game.step();
     expect([...game.shots.values()].some(s => s.branchId === removed)).toBe(false);
     expect([...game.shotsNear(shooter.x - 300, shooter.x + 300, -300, 300)].some(s => s.branchId === removed)).toBe(false);
     game.branch([shooter.id]); settle(game);
     expect(game.top.id).not.toBe(removed);
     expect([...game.shots.values()].some(s => s.branchId === game.top.id)).toBe(false);
-    emit(game, shooter.phase + shooter.period);
+    const next = firingTime(shooter, game.seed, 0, 1);
+    emit(game, next);
     expect([...game.shots.values()].some(s => s.branchId === game.top.id)).toBe(false);
-    expect([...game.shots.values()].some(s => s.branchId === 0 && s.birth === shooter.phase + shooter.period)).toBe(true);
+    expect([...game.shots.values()].some(s => s.branchId === 0 && s.birth === next)).toBe(true);
   });
 });

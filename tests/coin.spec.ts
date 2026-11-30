@@ -92,7 +92,16 @@ test('rendered pickup follows camera changes yet lands on the fixed coin icon', 
   }
 });
 
-test('floating coins await contact, duplicate on nested forks and merge without extra minting', async ({ page }) => {
+test('violet and filled cyan commit switches remain distinct from gold coins through palette and CRT', async ({ page, isMobile }) => {
+  await page.goto('/tests/render-fixture.html');
+  await page.waitForFunction(() => !!window.switchPaletteProbe);
+  for (const enabled of [false, true]) for (const scale of [1, 3]) {
+    const result = await page.evaluate(({ scale, isMobile, enabled }) => window.switchPaletteProbe(scale, isMobile, enabled), { scale, isMobile, enabled });
+    for (const count of result.colors) expect(count).toBeGreaterThan(8);
+  }
+});
+
+test('floating coin copies reunite on merge and share one contact-to-HUD reward', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
   });
@@ -112,26 +121,35 @@ test('floating coins await contact, duplicate on nested forks and merge without 
   expect(new Set(copied.map(coin => coin.branchId)).size).toBe(3);
   await page.keyboard.press('KeyS');
   await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
-  expect(await page.evaluate(() => window.forkingHell.coinCollection().world.length)).toBe(copied.length);
+  expect(await page.evaluate(() => window.forkingHell.coinCollection().world.length)).toBe(source.length * 2);
   await page.keyboard.down('ArrowRight');
   await page.waitForFunction(() => window.forkingHell.coinCollection().flights.length > 0);
   await page.keyboard.up('ArrowRight');
-  await page.waitForFunction(() => window.forkingHell.snapshot().coinCount >= 2);
+  const origin = await page.evaluate(() => window.forkingHell.coinCollection().flights[0]!.originId);
+  await page.keyboard.press('KeyS');
+  await page.waitForFunction(() => window.forkingHell.snapshot().depth === 0 && !window.forkingHell.snapshot().transition);
+  await page.waitForFunction(() => window.forkingHell.snapshot().coinCount === 1);
+  expect(await page.evaluate(origin => window.forkingHell.coinCollection().world.some(coin => coin.originId === origin), origin)).toBe(false);
+  expect(await page.evaluate(() => window.forkingHell.coinCollection().world.length)).toBe(source.length - 1);
   expect(await page.evaluate(() => window.forkingHell.snapshot().gameOver)).toBe(false);
 });
 
-test('coin chimes are rate/polyphony bounded and honor sound, pause and reset', async ({ page }) => {
+test('contact plinks and conclusive arrivals have independent bounds and honor sound, pause and reset', async ({ page }) => {
   await page.goto('/'); await page.locator('#start').click();
   const result = await page.evaluate(async () => {
     const source = '/src/audio.ts';
     const { AudioEngine }: typeof import('../src/audio') = await import(source);
     let created = 0, peak = 0;
+    const durations: number[] = [], tones: OscillatorNode[] = [];
     const active = new Set<OscillatorNode>();
     const create = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function () {
-      const tone = create.call(this), start = tone.start.bind(tone), disconnect = tone.disconnect.bind(tone);
+      const tone = create.call(this), start = tone.start.bind(tone), stop = tone.stop.bind(tone), disconnect = tone.disconnect.bind(tone);
+      const context = this;
       created++;
+      tones.push(tone);
       tone.start = (when?: number) => { active.add(tone); peak = Math.max(peak, active.size); start(when); };
+      tone.stop = (when?: number) => { if (when !== undefined) durations.push(when - context.currentTime); stop(when); };
       tone.addEventListener('ended', () => active.delete(tone), { once: true });
       // WebKit need not dispatch ended for a speaker-disconnected graph.
       tone.disconnect = () => { active.delete(tone); disconnect(); };
@@ -142,26 +160,31 @@ test('coin chimes are rate/polyphony bounded and honor sound, pause and reset', 
     try {
       await audio.unlock(); audio.setPaused(false);
       const ambient = created;
-      for (let n = 0; n < 30; n++) audio.play('coin');
+      for (let n = 0; n < 30; n++) { audio.play('pickup'); audio.play('coin'); }
       const first = created - ambient;
+      const types = tones.slice(ambient).map(tone => tone.type);
+      const envelopes = [...durations];
       for (let n = 0; n < 8; n++) {
         await new Promise(resolve => setTimeout(resolve, 50));
-        audio.play('coin');
+        audio.play('pickup'); audio.play('coin');
       }
       audio.sound = false; const mutedAt = created;
-      audio.play('coin'); const muted = created === mutedAt;
+      audio.play('pickup'); audio.play('coin'); const muted = created === mutedAt && active.size === 3;
       audio.sound = true; audio.setPaused(true);
-      const pausedAt = created; audio.play('coin');
+      const pausedAt = created; audio.play('pickup'); audio.play('coin');
       const paused = created === pausedAt;
       audio.resetCoins();
       await new Promise(resolve => setTimeout(resolve, 200));
-      return { first, peak: peak - 3, remaining: active.size - 3, muted, paused, errors };
+      return { first, types, envelopes, peak: peak - 3, remaining: active.size - 3, muted, paused, errors };
     } finally {
       audio.destroy(); AudioContext.prototype.createOscillator = create;
     }
   });
-  expect(result.first).toBe(2);
-  expect(result.peak).toBeLessThanOrEqual(8);
+  expect(result.first).toBe(3);
+  expect(result.types).toEqual(['sine', 'triangle', 'sine']);
+  expect(result.envelopes[0]).toBeCloseTo(.055, 1);
+  for (const duration of result.envelopes.slice(1)) expect(duration).toBeCloseTo(.22, 1);
+  expect(result.peak).toBeLessThanOrEqual(12);
   expect(result.remaining).toBe(0);
   expect(result.muted).toBe(true); expect(result.paused).toBe(true);
   expect(result.errors).toEqual([]);

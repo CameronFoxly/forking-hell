@@ -99,7 +99,7 @@ describe('contact-only pickup and HUD arrival transactions', () => {
     expect(game.events.filter(event => event === 'coin')).toHaveLength(3);
   });
 
-  it('keeps an airborne pickup independent of a disappearing branch and gives each copy one reward', () => {
+  it('keeps an airborne pickup independent of a disappearing branch and preserves separate conversion rewards', () => {
     const game = drops(2, false);
     ticks(game, 480); touchCoins(game);
     const flight = game.coinFlights[0]!, position = { x: flight.x, y: flight.y };
@@ -159,7 +159,7 @@ describe('contact-only pickup and HUD arrival transactions', () => {
   });
 
   it('accelerates into the same fixed HUD target after camera pan/zoom or offscreen entry', () => {
-    const flight = { id: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false };
+    const flight = { id: 'a', originId: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false };
     for (const origin of [{ x: 220, y: 220 }, { x: -10000, y: 400 }, { x: 700, y: -200 }]) {
       const a = coinFlightPosition(flight, origin);
       const b = coinFlightPosition({ ...flight, age: .35 }, origin);

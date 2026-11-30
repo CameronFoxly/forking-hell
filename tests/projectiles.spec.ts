@@ -1,6 +1,86 @@
 import { expect, test } from './browser-fixture';
 import { DEFAULTS, tuningDocument } from '../src/tuning';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
+import { firingTime } from '../src/simulation';
+
+test('a real full-speed upper runner meets the led first shot but can jump away from its committed course', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
+  });
+  for (const dodge of [false, true]) {
+    await page.goto('/'); await page.locator('#start').click();
+    await page.keyboard.press('KeyW');
+    await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
+    expect(await page.evaluate(() => window.forkingHell.snapshot().covered)).toContain('0:1');
+    const observation = page.evaluate(height => new Promise<{ closest: number; health: number; births: number[]; aimCount: number }>(resolve => {
+      let closest = Infinity;
+      const aims = new Set<string>(), births = new Set<number>();
+      const sample = (): void => {
+        const state = window.forkingHell.snapshot();
+        const shot = window.forkingHell.projectiles().shots.find(shot => shot.id === '0/0:1/0');
+        if (shot) {
+          births.add(shot.birth); aims.add(`${shot.vx}/${shot.vy}`);
+          closest = Math.min(closest, Math.max(Math.abs(state.x - shot.pose.x) / 15, Math.abs(state.y + height + 13.5 - shot.pose.y) / 15.5));
+        }
+        if (state.time >= 1.65 || state.gameOver) resolve({ closest, health: state.health, births: [...births], aimCount: aims.size });
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    }), DEFAULTS.branches.height);
+    await page.keyboard.down('ArrowRight');
+    if (dodge) {
+      await page.waitForFunction(() => window.forkingHell.snapshot().time >= .84);
+      await page.keyboard.down('Space');
+    }
+    const result = await observation;
+    await page.keyboard.up('ArrowRight'); await page.keyboard.up('Space');
+    expect(result.births).toHaveLength(1); expect(result.births[0]).toBeLessThan(.3);
+    expect(result.aimCount).toBe(1);
+    expect(result.closest <= 1).toBe(!dodge);
+    expect(result.health).toBe(dodge ? 3 : 2);
+  }
+});
+
+test('branching from a touched switch preserves all three hearts with no prior hit protection', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
+  });
+  await page.goto('/'); await page.locator('#start').click();
+  const config = structuredClone(DEFAULTS);
+  // Delay projectiles beyond the approach so no post-hit invulnerability can mask the body bug.
+  config.enemies.firingRate = .25;
+  await page.locator('#tuning-toggle').click();
+  await page.locator('#tuning-file').setInputFiles({ name: 'isolate-switch-body.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tuningDocument(config))) });
+  await page.locator('#tuning-apply').click(); await page.locator('#tuning-close').click(); await page.locator('#game').focus();
+  await page.keyboard.press('KeyW');
+  await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
+  await page.keyboard.down('ArrowRight');
+  await page.evaluate(() => new Promise<void>(resolve => {
+    const sample = (): void => {
+      const game = window.forkingHell.snapshot();
+      const target = window.forkingHell.diagnostics().encounterPoses.find(hazard => hazard.id === '0:0')!;
+      if (game.x >= target.x - 4) {
+        document.getElementById('game')!.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
+        resolve();
+      } else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+  await page.keyboard.up('ArrowRight');
+  await page.waitForTimeout(200);
+  const before = await page.evaluate(() => ({
+    ...window.forkingHell.snapshot(),
+    targetX: window.forkingHell.diagnostics().encounterPoses.find(hazard => hazard.id === '0:0')!.x,
+  }));
+  expect(before.gameOver).toBe(false);
+  expect(before.health).toBe(3);
+  expect(await page.evaluate(() => window.forkingHell.projectiles().shots)).toEqual([]);
+  expect(before.staged).toContain('0:0');
+  expect(Math.abs(before.x - before.targetX)).toBeLessThan(18);
+  await page.keyboard.press('KeyW');
+  await page.waitForFunction(() => window.forkingHell.snapshot().depth === 2 && !window.forkingHell.snapshot().transition);
+  expect(await page.evaluate(() => window.forkingHell.snapshot().health)).toBe(before.health);
+});
 
 test('nested moving shooters render flight from the exact fractional muzzle, not a target lane', async ({ page }) => {
   test.skip(Boolean(process.env.PREVIEW_URL), 'Test-only deterministic renderer fixture is not distributed.');
@@ -29,9 +109,8 @@ test('keyboard-driven nested lift, rewind, merge and recross never emit from a c
   config.enemies.firingRate = 1; config.enemies.shotSpeed = 86;
   config.branches.liftDuration = .8; config.branches.collapseDuration = .2;
   const shooter = firstShooter(SHOOTER_SEED, config.enemies);
-  const event = Math.ceil(((shooter.x - 190 - 64) / config.character.speed - shooter.phase) / shooter.period);
-  const eventX = 64 + config.character.speed * (shooter.phase + event * shooter.period);
-  const before = eventX - 20, after = eventX + 20;
+  const eventXs = [0, 1, 2].map(owner => 64 + config.character.speed * firingTime(shooter, SHOOTER_SEED, owner, 0));
+  const before = Math.min(...eventXs) - 12, after = Math.max(...eventXs) + 12;
   await page.locator('#tuning-file').setInputFiles({ name: 'projectiles.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tuningDocument(config))) });
   await page.locator('#tuning-apply').click(); await page.locator('#tuning-close').click(); await page.locator('#game').focus();
   for (let n = 0; n < 2; n++) {

@@ -357,11 +357,11 @@ export class WorldRenderer {
               g.fillStyle(C.cyan).fillRect(sx - 1, sy + 7 + Math.round(pulse), 3, 3);
             }
           }
-          this.ring(sx, sy, staged ? C.cyan : C.gold, 5);
+          this.ring(sx, sy, staged ? C.cyan : C.violet, 5);
           for (const [x, y, w, h] of [[-6, -6, 2, 12], [4, -6, 2, 12], [-4, -6, 8, 2], [-4, 4, 8, 2], [-9, -1, 4, 2], [5, -1, 4, 2]]) {
             this.recordVisible(hazard.id, sx + x!, sy + y!, w!, h!);
           }
-          this.motion.rect(`switch:${branch.id}:${hazard.id}`, target.x, target.y, 10, 10, staged ? C.cyan : C.gold);
+          this.motion.rect(`switch:${branch.id}:${hazard.id}`, target.x, target.y, 10, 10, staged ? C.cyan : C.violet);
           if (staged) g.fillStyle(C.cyan).fillRect(sx - 2, sy - 2, 4, 4);
           else g.fillStyle(C.ink).fillRect(sx - 2, sy - 2, 4, 4);
         }

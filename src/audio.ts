@@ -5,15 +5,22 @@ export class AudioEngine {
   private context: AudioContext | null = null;
   private ambientGain: GainNode | null = null;
   private voices: OscillatorNode[] = [];
-  private coinVoices = new Set<{ tones: OscillatorNode[]; gain: GainNode }>();
+  private coinVoices = new Set<{ kind: 'pickup' | 'coin'; tones: OscillatorNode[]; gain: GainNode }>();
+  private lastPickupAt = -Infinity;
   private lastCoinAt = -Infinity;
   private coinNote = 0;
-  sound = true;
+  private soundEnabled = true;
   music = false;
   private suspended = true;
   private failed = false;
 
   constructor(private readonly report: (message: string) => void) {}
+
+  get sound(): boolean { return this.soundEnabled; }
+  set sound(enabled: boolean) {
+    this.soundEnabled = enabled;
+    if (!enabled) this.resetCoins();
+  }
 
   async unlock(): Promise<void> {
     if (this.failed) return;
@@ -48,27 +55,38 @@ export class AudioEngine {
       for (const tone of voice.tones) { tone.onended = null; tone.stop(); tone.disconnect(); }
       voice.gain.disconnect();
     }
-    this.coinVoices.clear(); this.lastCoinAt = -Infinity; this.coinNote = 0;
+    this.coinVoices.clear(); this.lastPickupAt = -Infinity; this.lastCoinAt = -Infinity; this.coinNote = 0;
   }
 
-  private playCoin(): void {
+  private playCoin(kind: 'pickup' | 'coin'): void {
     const context = this.context!;
-    const now = context.currentTime;
-    if (now - this.lastCoinAt < .035 || this.coinVoices.size >= 4) return;
-    this.coinNote = now - this.lastCoinAt > .4 ? 0 : Math.min(4, this.coinNote + 1);
-    this.lastCoinAt = now;
-    const pitch = [1, 1.125, 1.25, 1.5, 1.667][this.coinNote]!;
-    const gain = context.createGain(), tones = [context.createOscillator(), context.createOscillator()];
-    const voice = { tones, gain }; this.coinVoices.add(voice);
+    const now = context.currentTime, pickup = kind === 'pickup';
+    const previous = pickup ? this.lastPickupAt : this.lastCoinAt;
+    if (now - previous < .035 || [...this.coinVoices].filter(voice => voice.kind === kind).length >= 4) return;
+    if (pickup) this.lastPickupAt = now;
+    else {
+      this.coinNote = now - this.lastCoinAt > .4 ? 0 : Math.min(4, this.coinNote + 1);
+      this.lastCoinAt = now;
+    }
+    const pitch = pickup ? 1 : [1, 1.125, 1.25, 1.5, 1.667][this.coinNote]!;
+    const duration = pickup ? .055 : .22;
+    const gain = context.createGain(), tones = Array.from({ length: pickup ? 1 : 2 }, () => context.createOscillator());
+    const voice = { kind, tones, gain }; this.coinVoices.add(voice);
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(.018, now + .004);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .16);
+    gain.gain.linearRampToValueAtTime(pickup ? .012 : .024, now + (pickup ? .002 : .006));
+    if (!pickup) gain.gain.linearRampToValueAtTime(.02, now + .11);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
     gain.connect(context.destination);
     for (const [index, tone] of tones.entries()) {
-      tone.type = index ? 'sine' : 'triangle';
-      tone.frequency.setValueAtTime(1046.5 * pitch * (index ? 2 : 1), now);
-      tone.frequency.exponentialRampToValueAtTime(1318.5 * pitch * (index ? 2 : 1), now + .025);
-      tone.connect(gain); tone.start(now); tone.stop(now + .16);
+      tone.type = pickup || index ? 'sine' : 'triangle';
+      const overtone = pitch * (index ? 2 : 1);
+      tone.frequency.setValueAtTime((pickup ? 1568 : 659.25) * overtone, now);
+      if (pickup) tone.frequency.exponentialRampToValueAtTime(1174.66, now + .035);
+      else {
+        tone.frequency.exponentialRampToValueAtTime(783.99 * overtone, now + .055);
+        tone.frequency.exponentialRampToValueAtTime(1046.5 * overtone, now + .11);
+      }
+      tone.connect(gain); tone.start(now); tone.stop(now + duration);
     }
     tones[0]!.onended = () => {
       for (const tone of tones) tone.disconnect();
@@ -83,10 +101,10 @@ export class AudioEngine {
 
   play(event: GameEvent, mergeCount = 1, tuning = DEFAULTS.audio): void {
     if (!this.sound || this.suspended || !this.context || this.context.state !== 'running') return;
-    if (event === 'coin') { this.playCoin(); return; }
-    const settings: Record<GameEvent, [number, number, number]> = {
+    if (event === 'coin' || event === 'pickup') { this.playCoin(event); return; }
+    const settings: Record<Exclude<GameEvent, 'pickup' | 'coin'>, [number, number, number]> = {
       jump: [220, 470, 0.1], land: [95, 65, 0.045], branch: [180, 640, 0.18], stage: [660, 990, 0.15],
-      merge: [440, 110, 0.26], destroy: [600, 90, 0.08], combo: [660, 1320, 0.32], coin: [880, 1320, 0.07], hit: [150, 44, 0.15], over: [220, 55, 0.45],
+      merge: [440, 110, 0.26], destroy: [600, 90, 0.08], combo: [660, 1320, 0.32], hit: [150, 44, 0.15], over: [220, 55, 0.45],
     };
     const [start, end, duration] = settings[event];
     const pitch = event === 'merge' ? mergePitch(mergeCount, tuning.mergePitchStep) : 1;
