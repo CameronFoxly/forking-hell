@@ -121,13 +121,13 @@ describe('world-anchored jump particles', () => {
 describe('jump-effect preset migration', () => {
   it('adds only new defaults to complete v2 presets and rejects partial/mixed schemas', () => {
     const old: Record<string, unknown> = structuredClone(DEFAULTS);
-    delete old.jumpers;
+    delete old.jumpers; delete old.characterLighting;
     for (const section of JUMP_EFFECT_SECTIONS) delete old[section];
     old.character = { ...DEFAULTS.character, speed: 135 };
     const source = { format: 'forking-hell-tuning', version: 2, values: old };
     const migrated = parseTuning(source);
-    expect(migrated).toEqual({ ...old, jumpBurst: DEFAULTS.jumpBurst, doubleJumpBurst: DEFAULTS.doubleJumpBurst, jumpTrail: DEFAULTS.jumpTrail, jumpers: DEFAULTS.jumpers });
-    expect(tuningDocument(migrated).version).toBe(4);
+    expect(migrated).toEqual({ ...old, jumpBurst: DEFAULTS.jumpBurst, doubleJumpBurst: DEFAULTS.doubleJumpBurst, jumpTrail: DEFAULTS.jumpTrail, jumpers: DEFAULTS.jumpers, characterLighting: DEFAULTS.characterLighting });
+    expect(tuningDocument(migrated).version).toBe(5);
     expect(() => parseTuning({ ...source, values: { ...old, jumpTrail: DEFAULTS.jumpTrail } })).toThrow();
     expect(() => parseTuning({ ...source, version: 3 })).toThrow();
     expect(() => parseTuning(tuningDocument({ ...DEFAULTS, jumpBurst: { ...DEFAULTS.jumpBurst, count: 1.5 } }))).toThrow();

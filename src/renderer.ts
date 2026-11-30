@@ -5,6 +5,8 @@ import type { Simulation } from './simulation';
 import { BRANCH_LIMIT_MESSAGE, COPILOT_DURATION } from './simulation';
 import { COPILOT_PATH } from './copilot-icon';
 import type { CharacterFrame, Clip, HitFlash } from './character';
+import { groundDistance, validateCharacterLighting } from './character-lighting';
+import type { CharacterLighting } from './character-lighting';
 import { CameraRig } from './camera';
 import { MotionFringes } from './motion-fringes';
 import { connectorFringe, platformFringe } from './motion-geometry';
@@ -56,6 +58,7 @@ export class WorldRenderer {
   private readonly enemyPixels: ImageData;
   private readonly frameBounds = new Map<string, Phaser.Geom.Rectangle>();
   animation: { clip: Clip; index: number; facing: number; hitFlash: HitFlash } = { clip: 'Idle', index: 0, facing: 1, hitFlash: null };
+  characterLighting: CharacterLighting | null = null;
   get pixelScales(): number[] {
     return [this.cat.scaleX, ...this.enemies.slice(0, this.usedEnemies).map(enemy => enemy.scaleX),
       ...[...this.pickupSprites, ...this.ghosts].filter(image => image.visible).map(image => image.scaleX)];
@@ -87,14 +90,20 @@ export class WorldRenderer {
     this.pickupLayer = scene.add.renderTexture(0, 0, WIDTH, HEIGHT).setOrigin(0).setDepth(4).setVertexRoundMode('off');
     this.pickupLayer.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
     this.pickupPalette = applyPixelComposition(scene, this.pickupLayer, 'CoinPalette');
-    const image = scene.textures.get('hazards').getSourceImage();
-    if (!(image instanceof HTMLImageElement)) throw new Error('Hazard artwork must be a loaded image.');
     const canvas = document.createElement('canvas');
-    canvas.width = image.width; canvas.height = image.height;
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('Hazard visibility needs a 2D image reader.');
-    context.drawImage(image, 0, 0);
-    this.enemyPixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    if (!context) throw new Error('Character lighting and hazard visibility need a 2D image reader.');
+    const pixels = (key: string): ImageData => {
+      if (!scene.textures.exists(key)) throw new Error(`Missing ${key} artwork. Reload the page to try again.`);
+      const texture = scene.textures.get(key), image = texture.getSourceImage();
+      if (!(image instanceof HTMLImageElement)) throw new Error(`${key} artwork must be a loaded image.`);
+      texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      canvas.width = image.width; canvas.height = image.height;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, canvas.width, canvas.height);
+    };
+    this.enemyPixels = pixels('hazards');
+    validateCharacterLighting(pixels('octocat'), pixels('octocat-lighting'));
     scene.events.once('shutdown', () => {
       this.g.destroy(); this.cat.destroy(); this.composition.destroy();
       this.pickupGraphics.destroy();
@@ -491,6 +500,11 @@ export class WorldRenderer {
     else if (warning) this.cat.setTint(C.danger).setTintMode(Phaser.TintModes.MULTIPLY);
     else this.cat.clearTint();
     this.cat.setVisible(powered || !!hitFlash || view.reducedMotion || game.player.invulnerable <= 0 || Math.floor(game.realTime * 8) % 2 === 0);
+    this.characterLighting = {
+      enabled: this.cat.visible, feedback: !!hitFlash || powered || warning,
+      x: this.cat.x - frame.w / 2 - this.sourceLeft, y: this.cat.y - frame.h + this.sourceTop,
+      flipped: this.cat.flipX, frame, distance: groundDistance(game), settings: game.config.characterLighting,
+    };
     if (hitFlash) this.motion.tracker.sample('player', game.player.x, game.playerWorldY);
     else this.motion.sprite('player', this.cat, game.player.x, game.playerWorldY);
     this.composition.clear().draw([this.g, ...this.enemies.slice(0, this.usedEnemies), ...this.pickupSprites.slice(0, usedPickups),

@@ -2,7 +2,7 @@
 
 ## User-authored character artwork
 
-`public/assets/octocat.png` and its frame metadata derive from the character sheet authored and supplied by **CameronFoxly**. The author confirmed permission for this project's use and redistribution. The palette is adapted for Forking Hell; the authored frames, transparent margins and silhouette are preserved.
+`public/assets/octocat.png`, `octocat-lighting.png` and `octocat.json` are the unmodified **Gameset_01.png**, **Gameset_Lighting_01.png** and **GameSet_01.json** files authored and supplied by **CameronFoxly**. The author confirmed permission for this project's use and redistribution. The base colors, named frames, transparent margins and silhouette are preserved; a runtime shader uses the companion off-white lighting mask, clipped to the base alpha, to reflect the active teal ground.
 
 This artwork is **not covered by the repository's MIT code license**. Original artwork rights are reserved by its author. No additional general-purpose asset license is granted here; contact the author for other uses.
 

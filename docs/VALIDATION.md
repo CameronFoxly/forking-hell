@@ -1,5 +1,23 @@
 # Validation
 
+## GameSet ground lighting and final character composition
+
+The supplied base, lighting mask and named-frame atlas are stored byte-for-byte, preserving all 19 frames, animation timing, silhouette and native texel pitch. The actual off-white mask is clipped to base alpha. A character material inside the existing Phaser 4 world filter uses feet-to-active-surface distance, including forks, ramps and merges; it does not add a rescaled overlay, CPU recoloring or another full-scene pass.
+
+The initial rendered check reproduced the reported vertical misalignment: a character at native Y161-188 had light at Y402-410. The shader had mixed top-origin sprite/atlas coordinates with bottom-origin framebuffer and image-sampler UVs, including sampling the wrong atlas row. Both V-coordinate boundaries are now converted explicitly. No sprite flip, scale or origin change was needed. Final checks cover every frame in both facings, unmasked RGB, alpha, camera pan/zoom and final physical display samples.
+
+The user's final composition direction supersedes the earlier state-precedence implementation: lighting now blends over the existing normal, hit-white/red, low-health red/normal and Copilot purple/teal/white appearance. Feedback retains its prior tint/palette treatment before the shared final masked blend. Zero illumination retains each underlying appearance exactly; no untinted base RGB replaces feedback colors. Near/mid/far samples at 0/39/78 world pixels retain distinct powered colors and both low-health phases. Invisibility, pause, healing and reduced-effects behavior remain intact.
+
+The entire supplied v5 preset matches shipped defaults, fresh state, actual import, reset and exported documents in isolated desktop/touch contexts. Only three of its values differed from the in-progress defaults: Max brightness 0.57, Falloff distance 78 and Falloff power 1.05; Min remains 0. All other supplied values, including the jump-trail and 60-pixel jumper settings, are unchanged. Strict v1-v4 migration preserves existing values and supplies the new lighting section. Missing/mismatched artwork and a deliberately corrupted real shader reach the explicit error UI.
+
+Final evidence in session `character-lighting-review/`: **40 focused unit tests**, **40 selected browser cases** across Chromium, Firefox, WebKit and DPR3 touch, **four exact tutorial-boundary cases**, and the strict TypeScript/Vite build pass (`final-unit.log`, `final-browser.log`, `final-tutorial.log`, `final-build.log`). The earlier `first-browser.log` alignment failures and the earlier 48-case browser run predate the final composition request; the final logs are authoritative for this revision.
+
+Real keyboard/native-touch captures show walking, jumping, nested forks, a ramp, merge and live slider edits. Main and Fork 1 both reach 0.57 light strength at zero clearance despite different zoom; 50.897 world-pixel jump clearance gives 0.187862 on both. Every captured sprite scale remains 1, and neither context reports a runtime error. `desktop.json` and `touch.json` retain the traces and complete-preset checks; their matching exports retain the supplied document. Readable nearest-neighbor matched near/far crops and `character-states.png` show actual final-filtered texels, not repainted artwork.
+
+Silent H.264 MP4s are 30 fps: `desktop.mp4` is 1280x800/14.77 seconds and `touch.mp4` is 844x390/23.27 seconds. The separately labeled `character-states.mp4` is a 1280x800/19-second controlled-renderer comparison of powered/low-health appearance and clearance, not a real-input run. The bounded visual pass found no remaining mask-registration defect; separate scrolled desktop/touch control details keep the four sliders readable. Automated audio stayed isolated, the user's active tuning browser was not manipulated, and no deployment or ZIP was changed.
+
+An additional four-profile confirmation in `final-visibility.log` retains the explicit maximum-brightness invulnerability case: when the character is hidden, the light is hidden too and the filtered pixels are unchanged.
+
 ## Higher jumper threat
 
 The shipped jumper height is now 60 world pixels; player jump height, 58-pixel lanes, jumper distance/timing and imported jump-trail defaults are unchanged. At the same upper-switch contact, the former 40-pixel arc leaves health at three while the default 60-pixel arc stages the switch and removes one heart. Those two new threat/expiry regressions failed under the old default and pass after the change. Existing cross-branch collision already handles the taller leap; no immunity, inactive-copy or departure-protection logic needed changing.

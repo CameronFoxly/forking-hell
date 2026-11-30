@@ -15,14 +15,14 @@ function branches(depth: number): Simulation {
 }
 
 describe('complete versioned tuning', () => {
-  it('migrates all v3 values unchanged and adds only jumper defaults, rejecting mixed schemas', () => {
+  it('migrates all v3 values unchanged and adds jumper and lighting defaults, rejecting mixed schemas', () => {
     const values: Record<string, unknown> = structuredClone(DEFAULTS);
-    delete values.jumpers;
+    delete values.jumpers; delete values.characterLighting;
     values.enemies = { ...DEFAULTS.enemies, spinSpeed: 2, gateSpeed: 2.5 };
     const source = { format: 'forking-hell-tuning', version: 3, values };
     const decoded = parseTuning(source);
-    expect(decoded).toEqual({ ...values, jumpers: DEFAULTS.jumpers });
-    expect(tuningDocument(decoded).version).toBe(4);
+    expect(decoded).toEqual({ ...values, jumpers: DEFAULTS.jumpers, characterLighting: DEFAULTS.characterLighting });
+    expect(tuningDocument(decoded).version).toBe(5);
     expect(() => parseTuning({ ...source, values: { ...values, jumpers: DEFAULTS.jumpers } })).toThrow();
     expect(() => parseTuning({ ...source, version: 4 })).toThrow();
     for (const jumpers of [
@@ -30,6 +30,26 @@ describe('complete versioned tuning', () => {
       { jiggleDuration: .4, height: 40, distance: .5 }, { jiggleDuration: 1.6, height: 40, distance: 32 },
     ]) expect(() => parseTuning(tuningDocument({ ...DEFAULTS, jumpers }))).toThrow();
     expect(needsRestart(DEFAULTS, { ...DEFAULTS, jumpers: { ...DEFAULTS.jumpers, distance: 60 } })).toBe(true);
+  });
+  it('migrates complete v4 presets losslessly and validates the live lighting curve as a unit', () => {
+    const values: Record<string, unknown> = structuredClone(DEFAULTS);
+    delete values.characterLighting;
+    values.jumpTrail = { rate: 42, size: 1, life: .66, spread: 7, speed: 12 };
+    values.character = { ...DEFAULTS.character, speed: 137 };
+    const source = { format: 'forking-hell-tuning', version: 4, values };
+    const migrated = parseTuning(source);
+    expect(migrated).toEqual({ ...values, characterLighting: DEFAULTS.characterLighting });
+    const edited = { ...migrated, characterLighting: { maxBrightness: .8, minBrightness: .2, falloffDistance: 45, falloffPower: 2 } };
+    expect(parseTuning(tuningDocument(edited))).toEqual(edited);
+    expect(needsRestart(migrated, edited)).toBe(false);
+    expect(() => parseTuning({ ...source, version: 5 })).toThrow();
+    expect(() => parseTuning({ ...source, values: { ...values, characterLighting: DEFAULTS.characterLighting } })).toThrow();
+    for (const settings of [
+      { minBrightness: .9, maxBrightness: .2 }, { maxBrightness: 1.01 }, { minBrightness: -.1 },
+      { falloffDistance: 0 }, { falloffPower: 0 }, { falloffPower: Infinity },
+    ]) expect(() => parseTuning(tuningDocument({
+      ...migrated, characterLighting: { ...DEFAULTS.characterLighting, ...settings },
+    }))).toThrow();
   });
   it('round trips every effective value and owns an independent copy', () => {
     const config = structuredClone(DEFAULTS);

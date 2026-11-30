@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { LIGHTING_FRAGMENT, LIGHTING_UNIFORMS } from './character-lighting';
+import type { CharacterLighting } from './character-lighting';
 
 export const WIDTH = 480;
 export const HEIGHT = 270;
@@ -13,7 +15,9 @@ precision highp float;
 uniform sampler2D uMainSampler;
 uniform vec2 uResolution;
 uniform float uStrength;
+${LIGHTING_UNIFORMS}
 varying vec2 outTexCoord;
+${LIGHTING_FRAGMENT}
 vec3 best;
 float closest;
 void candidate(vec3 source, vec3 color) {
@@ -23,33 +27,62 @@ void candidate(vec3 source, vec3 color) {
 void main() {
     vec2 uv = (floor(outTexCoord * uResolution) + 0.5) / uResolution;
     vec4 texel = texture2D(uMainSampler, uv);
-    if (all(lessThan(abs(texel.rgb - vec3(20.0, 16.0, 43.0) / 255.0), vec3(0.5 / 255.0)))) {
-        texel.rgb = vec3(8.0, 6.0, 15.0) / 255.0;
+    vec2 material = characterLight(floor(outTexCoord * uResolution));
+    if (material.x < 0.5 || uCharacterFeedback > 0.5) {
+        if (all(lessThan(abs(texel.rgb - vec3(20.0, 16.0, 43.0) / 255.0), vec3(0.5 / 255.0)))) {
+            texel.rgb = vec3(8.0, 6.0, 15.0) / 255.0;
+        }
+        closest = 100.0;
+        ${Object.values(COLORS).map(c => `candidate(texel.rgb, vec3(${(c >> 16) & 255}.0, ${(c >> 8) & 255}.0, ${c & 255}.0) / 255.0);`).join('\n')}
+        texel.rgb = mix(texel.rgb, best, uStrength);
     }
-    closest = 100.0;
-    ${Object.values(COLORS).map(c => `candidate(texel.rgb, vec3(${(c >> 16) & 255}.0, ${(c >> 8) & 255}.0, ${c & 255}.0) / 255.0);`).join('\n')}
-    gl_FragColor = vec4(mix(texel.rgb, best, uStrength), texel.a);
+    gl_FragColor = vec4(mix(texel.rgb, uGroundColor, material.y), texel.a);
 }`;
 
 class PaletteNode extends Phaser.Renderer.WebGL.RenderNodes.BaseFilterShader {
   runs = 0;
   resolution = [0, 0];
   strength = 1;
-  constructor(manager: Phaser.Renderer.WebGL.RenderNodes.RenderNodeManager, name: string) {
+  constructor(manager: Phaser.Renderer.WebGL.RenderNodes.RenderNodeManager, name: string,
+    private readonly character?: () => CharacterLighting | null, private readonly artwork?: Phaser.Textures.Texture[]) {
     super(name, manager, undefined, shader);
+  }
+  setupTextures(_controller: Phaser.Filters.Controller, textures: Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper[]): void {
+    if (!this.artwork) return;
+    for (const texture of this.artwork) {
+      const source = texture.source[0]?.glTexture;
+      if (!source) throw new Error('Character lighting textures could not initialize on the GPU. Reload the page to try again.');
+      textures.push(source);
+    }
+    this.programManager.setUniform('uCharacterSampler', 1);
+    this.programManager.setUniform('uLightingSampler', 2);
   }
   setupUniforms(_controller: Phaser.Filters.Controller, context: Phaser.Renderer.WebGL.DrawingContext): void {
     this.runs++;
     this.resolution = [context.width, context.height];
     this.programManager.setUniform('uResolution', [context.width, context.height]);
     this.programManager.setUniform('uStrength', this.strength);
+    const character = this.character?.();
+    this.programManager.setUniform('uCharacterEnabled', Number(!!character?.enabled));
+    if (character) {
+      const { frame, settings } = character;
+      for (const [key, value] of Object.entries({
+        uCharacterFeedback: Number(character.feedback),
+        uCharacterPosition: [character.x, character.y], uCharacterFrame: [frame.x, frame.y, frame.w, frame.h],
+        uCharacterFlip: Number(character.flipped), uGroundDistance: character.distance,
+        uLightSettings: [settings.minBrightness, settings.maxBrightness, settings.falloffDistance, settings.falloffPower],
+        uGroundColor: [(COLORS.cyan >> 16 & 255) / 255, (COLORS.cyan >> 8 & 255) / 255, (COLORS.cyan & 255) / 255],
+      })) this.programManager.setUniform(key, value);
+    }
   }
 }
 
-export function applyPixelComposition(scene: Phaser.Scene, world: Phaser.GameObjects.RenderTexture, name = 'ForkPalette'): PaletteNode {
+export function applyPixelComposition(scene: Phaser.Scene, world: Phaser.GameObjects.RenderTexture, name = 'ForkPalette',
+  character?: () => CharacterLighting | null): PaletteNode {
   const renderer = scene.game.renderer;
   if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) throw new Error('WebGL is required for the shared pixel-composition shader.');
-  const node = new PaletteNode(renderer.renderNodes, name);
+  const node = new PaletteNode(renderer.renderNodes, name, character,
+    character ? [scene.textures.get('octocat'), scene.textures.get('octocat-lighting')] : undefined);
   renderer.renderNodes.addNode(name, node);
   world.enableFilters();
   if (!world.filters) throw new Error('The native world pixel filter could not initialize.');

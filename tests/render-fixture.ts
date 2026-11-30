@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { parseCharacterAtlas, type HitFlash } from '../src/character';
+import { parseCharacterAtlas, type Clip, type HitFlash } from '../src/character';
+import { lightingStrength } from '../src/character-lighting';
 import { applyPixelComposition } from '../src/pixel';
 import { WorldRenderer } from '../src/renderer';
 import { encounters, firingTime, Simulation, STEP } from '../src/simulation';
@@ -23,7 +24,16 @@ type HudView = {
   paused?: boolean; steps?: number; worldTime?: number;
   powered?: boolean; heal?: boolean;
 };
+type LightingView = {
+  clip?: Clip; index?: number; facing?: -1 | 1; distance?: number; depth?: number;
+  settings?: Partial<Tuning['characterLighting']>; zoom?: number; scale?: number; pan?: number;
+  reduced?: boolean; hitFlash?: HitFlash; health?: number; invulnerable?: number; powered?: boolean; at?: number;
+};
 declare global { interface Window {
+  lightingProbe: (view: LightingView) => Promise<{
+    native: string; filtered: string; screen: string; rect: number[];
+    distance: number; strength: number; enabled: boolean; passes: number;
+  }>;
   hudProbe: (view: HudView) => Promise<{ image: string; actionTime: number; worldTime: number; health: number }>;
   backgroundProbe: (view: BackgroundView) => Promise<BackgroundResult>;
   backgroundSweep: (frames: number, direction?: number) => Promise<{ drawMs: number[]; frameMs: number[] }>;
@@ -44,6 +54,7 @@ declare global { interface Window {
 class Probe extends Phaser.Scene {
   preload(): void {
     this.load.image('octocat', '/assets/octocat.png');
+    this.load.image('octocat-lighting', '/assets/octocat-lighting.png');
     this.load.json('octocat-atlas', '/assets/octocat.json');
     this.load.atlas('hazards', '/assets/hazards.png', '/assets/hazards.json');
   }
@@ -54,11 +65,44 @@ class Probe extends Phaser.Scene {
     simulation.player.x = 160;
     simulation.paused = true;
     const world = new WorldRenderer(this);
-    const palette = applyPixelComposition(this, world.composition);
+    const palette = applyPixelComposition(this, world.composition, 'ForkPalette', () => world.characterLighting);
     const crt = attachCrt(this);
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.lightingProbe = async view => {
+      simulation = new Simulation(42, undefined, () => [], () => [],
+        (_seed, cell) => cell || !view.powered ? [] : [{ id: 'probe:copilot', kind: 'copilot', x: 160, y: 30 }]);
+      simulation.player.x = 160;
+      if (view.powered) simulation.step();
+      for (let depth = 0; depth < (view.depth ?? 0); depth++) {
+        simulation.branch([]);
+        while (simulation.transition) simulation.step();
+      }
+      simulation.player.y = view.distance ?? 0; simulation.player.grounded = simulation.player.y === 0;
+      simulation.player.facing = view.facing ?? 1; simulation.player.health = view.health ?? 3;
+      simulation.player.invulnerable = view.invulnerable ?? 0;
+      simulation.config.characterLighting = { ...simulation.config.characterLighting, ...view.settings };
+      simulation.realTime = view.at ?? .25; simulation.paused = true;
+      const scale = view.scale ?? 1;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      world.camera.zoom = view.zoom ?? 1; world.camera.centerX = 240 + (view.pan ?? 0);
+      world.camera.centerY = simulation.playerWorldY - simulation.player.y + 49;
+      const clip = view.clip ?? 'Idle', index = view.index ?? 0;
+      world.draw(simulation, { started: true, reducedMotion: view.reduced ?? false, best: 0, touch: scale === 3,
+        delta: 0, hitFlash: view.hitFlash }, atlas[clip][index]!, clip, index);
+      crt.suspend();
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
+        texture.snapshot(image => image instanceof HTMLImageElement ? resolve(image.src) : reject(new Error('Lighting snapshot failed')));
+      });
+      const state = world.characterLighting!;
+      return {
+        native: await capture(world.composition), filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(),
+        rect: [state.x, state.y, state.frame.w, state.frame.h], distance: state.distance,
+        strength: lightingStrength(state.distance, state.settings), enabled: state.enabled, passes: palette.runs,
+      };
+    };
     window.hudProbe = async view => {
       simulation = new Simulation(42, undefined, () => [], () => [],
         (_seed, cell) => cell || !(view.powered || view.heal) ? [] :

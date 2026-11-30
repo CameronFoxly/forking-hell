@@ -1,4 +1,8 @@
-"""Rebuild the production atlas from the user-authored sheet. Requires Pillow."""
+"""Historical pre-lighting palette conversion. Requires Pillow.
+
+Not part of the build. Do not run against the current paired GameSet assets:
+production now preserves the supplied colors and uses a runtime lighting mask.
+"""
 import sys
 import json
 from pathlib import Path

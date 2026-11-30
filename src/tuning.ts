@@ -18,6 +18,12 @@ export const FIELDS = {
     jumpMs: field('Jump frame', 'ms', 20, 200, 1),
     landMs: field('Landing hold', 'ms', 16, 300, 1),
   },
+  characterLighting: {
+    maxBrightness: field('Max brightness', 'light mix', 0, 1, 0.01),
+    minBrightness: field('Min brightness', 'light mix', 0, 1, 0.01),
+    falloffDistance: field('Falloff distance', 'world px', 1, 160, 1),
+    falloffPower: field('Falloff power', 'curve exponent', 0.25, 4, 0.05),
+  },
   physics: {
     gravity: field('Gravity', 'px/s²', 150, 1800, 10),
     jumpHeight: field('Full-held jump height', 'px; tap is half', 12, 120, 1),
@@ -120,6 +126,7 @@ export type Section = keyof typeof FIELDS;
 export type Tuning = { [S in Section]: { [K in keyof typeof FIELDS[S]]: number } };
 export const SECTIONS: Record<Section, string> = {
   character: 'Character & animation', physics: 'Jump & physics', enemies: 'Enemies & projectiles', jumpers: 'Jumpers',
+  characterLighting: 'Character lighting',
   branches: 'Forks & held merge', camera: 'Camera feel', effects: 'Pixels, highlights & particles', audio: 'Merge audio',
   crt: 'CRT monitor optics', motion: 'Object motion aberration',
   coins: 'Coin pop & bounce',
@@ -139,10 +146,10 @@ function exactKeys(object: Record<string, unknown>, keys: string[], name: string
 export function parseTuning(data: unknown): Tuning {
   const root = record(data, 'Tuning file');
   exactKeys(root, ['format', 'version', 'values'], 'Tuning file');
-  if (root.format !== 'forking-hell-tuning' || typeof root.version !== 'number' || ![1, 2, 3, 4].includes(root.version)) throw new Error('Unsupported tuning format or version. Expected forking-hell-tuning version 1, 2, 3 or 4.');
+  if (root.format !== 'forking-hell-tuning' || typeof root.version !== 'number' || ![1, 2, 3, 4, 5].includes(root.version)) throw new Error('Unsupported tuning format or version. Expected forking-hell-tuning version 1, 2, 3, 4 or 5.');
   let values = record(root.values, 'values');
   if (root.version === 1) {
-    exactKeys(values, Object.keys(FIELDS).filter(key => !['crt', 'motion', 'coins', 'jumpers', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 1 values');
+    exactKeys(values, Object.keys(FIELDS).filter(key => !['crt', 'motion', 'coins', 'jumpers', 'characterLighting', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 1 values');
     const branches = record(values.branches, 'version 1 branches');
     const eased = Object.hasOwn(branches, 'liftEase') || Object.hasOwn(branches, 'collapseEase');
     exactKeys(branches, ['length', 'height', 'transition', 'holdDelay', ...(eased ? ['liftEase', 'collapseEase'] : [])], 'version 1 branches');
@@ -158,7 +165,7 @@ export function parseTuning(data: unknown): Tuning {
     };
   }
   if (root.version === 2) {
-    exactKeys(values, Object.keys(FIELDS).filter(key => !['jumpers', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 2 values');
+    exactKeys(values, Object.keys(FIELDS).filter(key => !['jumpers', 'characterLighting', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 2 values');
   }
   if (root.version === 1 || root.version === 2) {
     values = {
@@ -167,8 +174,12 @@ export function parseTuning(data: unknown): Tuning {
     };
   }
   if (root.version < 4) {
-    if (root.version === 3) exactKeys(values, Object.keys(FIELDS).filter(key => key !== 'jumpers'), 'version 3 values');
+    if (root.version === 3) exactKeys(values, Object.keys(FIELDS).filter(key => !['jumpers', 'characterLighting'].includes(key)), 'version 3 values');
     values = { ...values, jumpers: { ...shipped.values.jumpers } };
+  }
+  if (root.version < 5) {
+    exactKeys(values, Object.keys(FIELDS).filter(key => key !== 'characterLighting'), 'legacy values');
+    values = { ...values, characterLighting: { ...shipped.values.characterLighting } };
   }
   exactKeys(values, Object.keys(FIELDS), 'values');
   for (const [section, fields] of entries(FIELDS)) {
@@ -185,11 +196,12 @@ export function parseTuning(data: unknown): Tuning {
   const result = structuredClone(values) as Tuning;
   if (result.camera.minZoom > result.camera.startZoom) throw new Error('Minimum zoom cannot exceed starting zoom.');
   if (result.enemies.spinnerBob > result.enemies.spinnerHeight) throw new Error('Spinner bob radius cannot exceed its height.');
+  if (result.characterLighting.minBrightness > result.characterLighting.maxBrightness) throw new Error('Min brightness cannot exceed Max brightness.');
   return result;
 }
 export const DEFAULTS: Tuning = parseTuning(shipped);
 export function tuningDocument(values: Tuning): { format: string; version: number; values: Tuning } {
-  return { format: 'forking-hell-tuning', version: 4, values: structuredClone(values) };
+  return { format: 'forking-hell-tuning', version: 5, values: structuredClone(values) };
 }
 export function needsRestart(before: Tuning, after: Tuning): boolean {
   return RESTART_SECTIONS.some(section => JSON.stringify(before[section]) !== JSON.stringify(after[section]));

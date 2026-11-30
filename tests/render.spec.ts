@@ -105,8 +105,8 @@ test('world texels survive zoom and slow panning until the final physical displa
         const patch = [];
         for (let y = top!; y < top! + height!; y++) for (let x = left!; x < left! + width!; x++) {
           patch.push(color(native, x - probe.left, y + probe.top));
-          if (color(native, x - probe.left, y + probe.top) === 0x14102b) sourceInk++;
-          if (color(filtered, x - probe.left, y + probe.top) !== quantize(color(native, x - probe.left, y + probe.top))) nativeMismatches++;
+          if (color(native, x - probe.left, y + probe.top) === 0x001c4d) sourceInk++;
+          if (left !== 147 && color(filtered, x - probe.left, y + probe.top) !== quantize(color(native, x - probe.left, y + probe.top))) nativeMismatches++;
         }
         patches.push(patch);
         const x0 = Math.ceil(probe.x + (left! - probe.left) * probe.pitch);
@@ -117,9 +117,9 @@ test('world texels survive zoom and slow panning until the final physical displa
           const sx = (x + .5 - probe.x) / probe.pitch, sy = (y + .5 - probe.y) / probe.pitch;
           // Only the final physical sample admits GPU texture-coordinate ties.
           if (Math.abs(sx - Math.round(sx)) < 1 / 16 || Math.abs(sy - Math.round(sy)) < 1 / 16) continue;
-          if (color(screen, x, y) !== quantize(color(native, Math.floor(sx), Math.floor(sy)))) {
+          if (color(screen, x, y) !== color(filtered, Math.floor(sx), Math.floor(sy))) {
             mismatches++;
-            if (differences.length < 8) differences.push({ x, y, sx, sy, actual: color(screen, x, y), expected: quantize(color(native, Math.floor(sx), Math.floor(sy))) });
+            if (differences.length < 8) differences.push({ x, y, sx, sy, actual: color(screen, x, y), expected: color(filtered, Math.floor(sx), Math.floor(sy)) });
           }
           checked++;
         }

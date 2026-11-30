@@ -361,6 +361,7 @@ class GameScene extends Phaser.Scene {
 
   preload(): void {
     this.load.image('octocat', `${import.meta.env.BASE_URL}assets/octocat.png`);
+    this.load.image('octocat-lighting', `${import.meta.env.BASE_URL}assets/octocat-lighting.png`);
     this.load.json('octocat-atlas', `${import.meta.env.BASE_URL}assets/octocat.json`);
     this.load.atlas('hazards', `${import.meta.env.BASE_URL}assets/hazards.png`, `${import.meta.env.BASE_URL}assets/hazards.json`);
     this.load.on('loaderror', () => showError('The game artwork could not load. Reload the page to try again.'));
@@ -377,9 +378,14 @@ class GameScene extends Phaser.Scene {
       for (const frame of frames) texture.add(frame.key, 0, frame.x, frame.y, frame.w, frame.h);
     }
     character = new CharacterAnimation(atlas, tuning.character);
-    this.world = new WorldRenderer(this);
-    this.palette = applyPixelComposition(this, this.world.composition);
-    this.crt = attachCrt(this, notify, clearNotice);
+    try {
+      this.world = new WorldRenderer(this);
+      this.palette = applyPixelComposition(this, this.world.composition, 'ForkPalette', () => this.world.characterLighting);
+      this.crt = attachCrt(this, notify, clearNotice);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'Character lighting could not initialize. Reload the page to try again.');
+      return;
+    }
     const canvas = this.game.canvas;
     canvas.setAttribute('aria-label', 'Forking Hell pixel game. Keyboard controls are described below.');
     const resize = (): void => {
@@ -475,7 +481,7 @@ class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (!this.world || !character) return;
+    if (!this.world || !character || !errorPanel.hidden) return;
     this.frameTimes.push(delta);
     if (this.frameTimes.length > 240) this.frameTimes.shift();
     if (this.activeSimulation !== simulation) {
@@ -520,11 +526,15 @@ class GameScene extends Phaser.Scene {
     simulation.events.length = 0;
     const showingGame = started || tutorial !== null;
     this.palette.strength = simulation.config.effects.paletteStrength;
-    this.world.draw(simulation, {
+    try { this.world.draw(simulation, {
       started: showingGame, reducedMotion, best, touch, hitFlash: character.hitFlash,
       delta: tutorial?.finished || incoming ? 0 : Math.min(0.1, delta / 1000), effectDelta: incoming ? 0 : delta / 1000,
       lesson: tutorial ? { number: tutorial.lesson + 1, total: LESSONS.length, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
-    }, character.frame, character.clip, character.index);
+    }, character.frame, character.clip, character.index); }
+    catch (error) {
+      showError(error instanceof Error ? error.message : 'Character/world rendering failed. Reload the page to try again.');
+      return;
+    }
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
     const { scale, dpr } = this.presentation;
     keycaps.style.left = `${Math.round((tutorial ? WIDTH * .06 : placement.x) * scale) / dpr}px`;

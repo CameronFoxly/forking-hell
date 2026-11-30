@@ -67,6 +67,11 @@ export function mountTuningPanel(read: () => Tuning, apply: (next: Tuning, resta
       note.textContent = 'Crawlers, shooters and jumpers spawn. Legacy spinner/gate values are preserved in imported and exported presets.';
       details.append(note);
     }
+    if (section === 'characterLighting') {
+      const note = document.createElement('p'); note.className = 'tuning-note';
+      note.textContent = 'The active teal path lights the authored mask over normal, damage and Copilot colors. Max is the grounded mix; Min is the distant mix. Higher power fades sooner.';
+      details.append(note);
+    }
     for (const [key, field] of Object.entries(fields)) {
       if (section === 'enemies' && ['spinSpeed', 'gateSpeed', 'spinnerHeight', 'spinnerBob'].includes(key)) continue;
       const row = document.createElement('div'); row.className = 'tuning-field';
@@ -120,7 +125,7 @@ export function mountTuningPanel(read: () => Tuning, apply: (next: Tuning, resta
   document.getElementById('tuning-export')!.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(tuningDocument(read()), null, 2) + '\n'], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = url; link.download = 'forking-hell-tuning-v4.json'; link.click();
+    link.href = url; link.download = 'forking-hell-tuning-v5.json'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     report('Exported complete effective settings. Unapplied edits are not included.');
   });
@@ -136,9 +141,10 @@ export function mountTuningPanel(read: () => Tuning, apply: (next: Tuning, resta
       const parsed = parseTuning(document);
       if (request === fileRequest) {
         accept(parsed);
-        if (document.version === 1) report(`Migrated version 1: shared timing became equal lift/collapse durations; CRT and motion are off; jump effects and jumpers use defaults. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
-        else if (document.version === 2) report(`Migrated version 2: added jump-effect and jumper defaults; existing values are unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
-        else if (document.version === 3) report(`Migrated version 3: added jumper defaults; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        if (document.version === 1) report(`Migrated version 1: shared timing became equal lift/collapse durations; CRT and motion are off; jump effects, jumpers and character lighting use defaults. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 2) report(`Migrated version 2: added jump-effect, jumper and character-lighting defaults; existing values are unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 3) report(`Migrated version 3: added jumper and character-lighting defaults; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 4) report(`Migrated version 4: added character-lighting defaults; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
       }
     } catch (error) {
       if (request === fileRequest) report(error instanceof Error ? error.message : 'Could not read tuning JSON.', true);

@@ -78,7 +78,7 @@ test('restart-required edits remain atomic while the viewport cannot start a run
 test('legacy timing import announces migration and preserves both durations', async ({ page }) => {
   await start(page); await page.locator('#tuning-toggle').click();
   const values: Record<string, unknown> = structuredClone(DEFAULTS);
-  delete values.coins; delete values.crt; delete values.motion; delete values.jumpers;
+  delete values.coins; delete values.crt; delete values.motion; delete values.jumpers; delete values.characterLighting;
   for (const section of JUMP_EFFECT_SECTIONS) delete values[section];
   values.branches = { length: 24, height: 58, transition: .8, holdDelay: 0 };
   await page.locator('#tuning-file').setInputFiles({
@@ -96,7 +96,7 @@ test('legacy timing import announces migration and preserves both durations', as
 test('complete v2 import preserves existing values, announces new effects, and Reset restores all groups', async ({ page }) => {
   await start(page); await page.locator('#tuning-toggle').click();
   const values: Record<string, unknown> = structuredClone(DEFAULTS);
-  delete values.jumpers;
+  delete values.jumpers; delete values.characterLighting;
   for (const section of JUMP_EFFECT_SECTIONS) delete values[section];
   values.character = { ...DEFAULTS.character, speed: DEFAULTS.character.speed + 1 };
   await page.locator('#tuning-file').setInputFiles({
@@ -110,7 +110,7 @@ test('complete v2 import preserves existing values, announces new effects, and R
   expect(await current(page)).toEqual(DEFAULTS);
 });
 
-test('jumper controls share atomic restart, v4 export/reset and lossless v3 migration', async ({ page }) => {
+test('jumper controls share atomic restart, current export/reset and lossless v3 migration', async ({ page }) => {
   await start(page); await page.locator('#tuning-toggle').click();
   await page.getByText('Jumpers', { exact: true }).click();
   for (const [key, value] of Object.entries({ jiggleDuration: 1.2, height: 70, distance: 64 })) {
@@ -127,20 +127,20 @@ test('jumper controls share atomic restart, v4 export/reset and lossless v3 migr
   const download = page.waitForEvent('download'); await page.locator('#tuning-export').click();
   const exported = await download, stream = await exported.createReadStream();
   const parts: Buffer[] = []; for await (const part of stream!) parts.push(Buffer.from(part));
-  expect(exported.suggestedFilename()).toBe('forking-hell-tuning-v4.json');
+  expect(exported.suggestedFilename()).toBe('forking-hell-tuning-v5.json');
   expect(JSON.parse(Buffer.concat(parts).toString())).toEqual(tuningDocument(tuned));
   await page.locator('#tuning-reset').click();
   expect(await current(page)).toEqual(tuned);
   await page.locator('#tuning-apply').click();
   expect(await current(page)).toEqual(DEFAULTS);
   const values: Record<string, unknown> = structuredClone(tuned);
-  delete values.jumpers;
+  delete values.jumpers; delete values.characterLighting;
   await page.locator('#tuning-file').setInputFiles({
     name: 'v3.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ format: 'forking-hell-tuning', version: 3, values })),
   });
   await expect(page.locator('#tuning-status')).toContainText('Migrated version 3');
-  expect(await current(page)).toEqual({ ...values, jumpers: DEFAULTS.jumpers });
+  expect(await current(page)).toEqual({ ...values, jumpers: DEFAULTS.jumpers, characterLighting: DEFAULTS.characterLighting });
 });
 
 test('native touch tap and hold measure half/full jump height and cancel releases ownership', async ({ page, context }, info) => {
