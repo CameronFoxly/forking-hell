@@ -27,7 +27,7 @@ describe('one fresh-press air jump', () => {
         game.step(n < hold ? held : idle);
         peak = Math.max(peak, game.playerWorldY - origin);
       }
-      expect(game.events.filter(event => event === 'jump')).toHaveLength(2);
+      expect(game.events.filter(event => event === 'jump' || event === 'air-jump')).toEqual(['jump', 'air-jump']);
       expect(Math.abs(peak - height / (hold === 1 ? 2 : 1))).toBeLessThan(hold === 1 || hold === 1000 ? .15 : height);
       peaks.push(peak);
     }
@@ -43,13 +43,13 @@ describe('one fresh-press air jump', () => {
     expect(game.player.grounded).toBe(false);
     expect(game.airJumpAvailable).toBe(false);
     game.step(); game.step(held);
-    expect(game.events.filter(event => event === 'jump')).toHaveLength(2);
+    expect(game.events.filter(event => event === 'jump' || event === 'air-jump')).toEqual(['jump', 'air-jump']);
     ticks(game, 180, held);
     expect(game.player.grounded).toBe(true);
     expect(game.airJumpAvailable).toBe(true);
-    expect(game.events.filter(event => event === 'jump')).toHaveLength(2);
+    expect(game.events.filter(event => event === 'jump' || event === 'air-jump')).toEqual(['jump', 'air-jump']);
     game.step(); game.step(held);
-    expect(game.events.filter(event => event === 'jump')).toHaveLength(3);
+    expect(game.events.filter(event => event === 'jump' || event === 'air-jump')).toEqual(['jump', 'air-jump', 'jump']);
     expect(game.airJumpAvailable).toBe(true);
   });
 
@@ -63,7 +63,7 @@ describe('one fresh-press air jump', () => {
     game.setPaused(true); ticks(game, 60, held);
     expect(game.airJumpAvailable).toBe(false);
     game.setPaused(false); game.step(held);
-    expect(game.events.filter(event => event === 'jump')).toHaveLength(2);
+    expect(game.events.filter(event => event === 'jump' || event === 'air-jump')).toEqual(['jump', 'air-jump']);
   });
 });
 

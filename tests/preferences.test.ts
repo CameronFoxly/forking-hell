@@ -5,24 +5,24 @@ describe('local preferences', () => {
   it('roundtrips independent audio, reduced motion and personal best settings', () => {
     let value: string | null = null;
     const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; } };
-    const settings = { sound: false, reducedMotion: true, bestCoins: 420 };
+    const settings = { sound: false, soundtrackEnabled: true, reducedMotion: true, bestCoins: 420 };
     savePreferences(storage, settings);
     expect(loadPreferences(storage, false)).toEqual(settings);
   });
   it('uses reduced motion on first visit and surfaces malformed or unavailable storage to the UI', () => {
-    expect(loadPreferences({ getItem: () => null }, true).reducedMotion).toBe(true);
+    expect(loadPreferences({ getItem: () => null }, true)).toEqual({ sound: true, soundtrackEnabled: false, reducedMotion: true, bestCoins: 0 });
     expect(() => loadPreferences({ getItem: () => '{broken' }, false)).toThrow();
-    expect(() => savePreferences({ setItem: () => { throw new Error('Quota exceeded'); } }, { sound: true, reducedMotion: false, bestCoins: 0 })).toThrow('Quota exceeded');
+    expect(() => savePreferences({ setItem: () => { throw new Error('Quota exceeded'); } }, { sound: true, soundtrackEnabled: false, reducedMotion: false, bestCoins: 0 })).toThrow('Quota exceeded');
   });
   it('does not reinterpret the old mixed score as a coin record or discard unrelated preferences', () => {
     const old = { best: 98765, sound: false, music: true, reducedMotion: true };
     expect(loadPreferences({ getItem: () => JSON.stringify(old) }, false)).toEqual({
-      bestCoins: 0, sound: false, reducedMotion: true,
+      bestCoins: 0, sound: false, soundtrackEnabled: false, reducedMotion: true,
     });
     expect(loadPreferences({ getItem: () => JSON.stringify({ ...old, bestCoins: 12 }) }, false).bestCoins).toBe(12);
     let saved = '';
     savePreferences({ setItem: (_key, value) => { saved = value; } },
       loadPreferences({ getItem: () => JSON.stringify({ ...old, bestCoins: 12, ambient: true }) }, false));
-    expect(JSON.parse(saved)).toEqual({ bestCoins: 12, sound: false, reducedMotion: true });
+    expect(JSON.parse(saved)).toEqual({ bestCoins: 12, sound: false, soundtrackEnabled: false, reducedMotion: true });
   });
 });

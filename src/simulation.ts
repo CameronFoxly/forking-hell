@@ -49,7 +49,7 @@ export type JumpParticleKind = 'first' | 'second' | 'trail';
 export type JumpParticle = { id: number; kind: JumpParticleKind; x: number; y: number; vx: number; vy: number; bornAt: number; life: number; size: number };
 export const MAX_JUMP_PARTICLES = 128;
 export type Transition = { kind: 'branch' | 'merge'; age: number; from: number };
-export type GameEvent = 'jump' | 'land' | 'branch' | 'branch-limit' | 'stage' | 'merge' | 'destroy' | 'combo' | 'pickup' | 'coin' | 'hit' | 'over';
+export type GameEvent = 'jump' | 'air-jump' | 'land' | 'branch' | 'branch-limit' | 'stage' | 'merge-start' | 'merge' | 'destroy' | 'combo' | 'pickup' | 'coin' | 'hit' | 'over';
 export type Player = { x: number; y: number; vy: number; grounded: boolean; health: number; invulnerable: number; facing: -1 | 1 };
 
 const EMPTY_INPUT: Input = { move: 0, jump: false, branch: false, merge: false };
@@ -444,6 +444,7 @@ export class Simulation {
     this.branchLimitAt = -Infinity;
     this.departingSwitchBodies.clear();
     this.transition = { kind: 'merge', age: 0, from: this.depth };
+    this.events.push('merge-start');
     return true;
   }
 
@@ -901,7 +902,7 @@ export class Simulation {
       this.player.grounded = false;
       if (!reducedEffects) this.emitJumpParticles(airborne ? 'second' : 'first',
         airborne ? this.config.doubleJumpBurst.count : this.config.jumpBurst.count, this.player.x, oldWorldY);
-      this.events.push('jump');
+      this.events.push(airborne ? 'air-jump' : 'jump');
       this.tutorial.jumped = true;
     }
     if (this.jumpFlight && !input.jump && !this.jumpFlight.released) {

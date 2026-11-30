@@ -225,6 +225,11 @@ test('legacy ambient settings cannot create audio in gameplay or tutorial and re
       document.documentElement.dataset.audioVoices = String(Number(document.documentElement.dataset.audioVoices ?? 0) + 1);
       return create.call(this);
     };
+    const bufferSource = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function () {
+      document.documentElement.dataset.audioVoices = String(Number(document.documentElement.dataset.audioVoices ?? 0) + 1);
+      return bufferSource.call(this);
+    };
   });
   for (const action of ['#start', '#tutorial-start']) {
     await page.goto('/'); await page.locator(action).click();
@@ -234,10 +239,11 @@ test('legacy ambient settings cannot create audio in gameplay or tutorial and re
   }
   await page.locator('#tutorial-pause').click();
   await expect(page.locator('#sound')).not.toBeChecked();
+  await expect(page.locator('#music')).not.toBeChecked();
   await expect(page.locator('#reduced')).toBeChecked();
   await page.locator('#sound').check();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!)))
-    .toEqual({ sound: true, reducedMotion: true, bestCoins: 17 });
+    .toEqual({ sound: true, soundtrackEnabled: false, reducedMotion: true, bestCoins: 17 });
 });
 
 test('blocked local storage reports the limitation but still starts', async ({ page }) => {

@@ -146,7 +146,7 @@ test('floating coin copies reunite on merge and share one contact-to-HUD reward'
   expect(await page.evaluate(() => window.forkingHell.snapshot().gameOver)).toBe(false);
 });
 
-test('contact plinks and conclusive arrivals have independent bounds and honor sound, pause and reset', async ({ page }) => {
+test('metallic contacts and deposit arrivals have independent bounds and honor sound, pause and reset', async ({ page }) => {
   await page.goto('/'); await page.locator('#start').click();
   const result = await page.evaluate(async () => {
     const source = '/src/audio.ts';
@@ -185,25 +185,25 @@ test('contact plinks and conclusive arrivals have independent bounds and honor s
       audio.sound = true; audio.setPaused(true);
       const pausedAt = created; audio.play('pickup'); audio.play('coin');
       const paused = created === pausedAt;
-      audio.resetCoins();
+      audio.reset();
       await new Promise(resolve => setTimeout(resolve, 200));
       return { startup, first, types, envelopes, peak, remaining: active.size, muted, paused, errors };
     } finally {
       audio.destroy(); AudioContext.prototype.createOscillator = create;
     }
   });
-  expect(result.first).toBe(3);
+  expect(result.first).toBe(8);
   expect(result.startup).toBe(0);
-  expect(result.types).toEqual(['triangle', 'triangle', 'sine']);
-  expect(result.envelopes[0]).toBeCloseTo(.105, 1);
-  for (const duration of result.envelopes.slice(1)) expect(duration).toBeCloseTo(.22, 1);
-  expect(result.peak).toBeLessThanOrEqual(12);
+  expect(result.types).toEqual(['sine', 'sine', 'sine', 'sine', 'triangle', 'sine', 'sine', 'sine']);
+  expect(Math.max(...result.envelopes.slice(0, 4))).toBeLessThan(.18);
+  expect(Math.max(...result.envelopes.slice(4))).toBeGreaterThan(.3);
+  expect(result.peak).toBeLessThanOrEqual(32);
   expect(result.remaining).toBe(0);
   expect(result.muted).toBe(true); expect(result.paused).toBe(true);
   expect(result.errors).toEqual([]);
 });
 
-test('real player contact produces an audible plink before the stronger HUD resolution', async ({ page }) => {
+test('real player contact produces an audible metallic cue before the stronger HUD deposit', async ({ page }) => {
   await page.addInitScript(() => {
     window.pickupAudioProbe = { cues: [], sinks: new Map() };
     const NativeContext = AudioContext;
@@ -223,22 +223,21 @@ test('real player contact produces an audible plink before the stronger HUD reso
       return Reflect.apply(connect, this, destination instanceof AudioParam ? [destination, output] : [destination, output, input]);
     }
     AudioNode.prototype.connect = isolatedConnect;
-    const create = AudioContext.prototype.createOscillator;
-    AudioContext.prototype.createOscillator = function () {
-      const tone = create.call(this), set = tone.frequency.setValueAtTime.bind(tone.frequency);
-      tone.frequency.setValueAtTime = (value: number, at: number) => {
-        const pickup = value === 1568;
-        if (pickup || [1, 1.125, 1.25, 1.5, 1.667].some(pitch => value === 659.25 * pitch)) {
-          window.pickupAudioProbe.cues.push({
-            kind: pickup ? 'pickup' : 'coin', at: performance.now() / 1000, count: window.forkingHell.coinCollection().count,
-          });
-        }
-        return set(value, at);
-      };
-      return tone;
+  });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const path = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === '/src/audio.ts')!.name;
+    const { AudioEngine }: typeof import('../src/audio') = await import(path);
+    const play = AudioEngine.prototype.play;
+    AudioEngine.prototype.play = function (...args) {
+      const [kind] = args;
+      if (kind === 'pickup' || kind === 'coin') window.pickupAudioProbe.cues.push({
+        kind, at: performance.now() / 1000, count: window.forkingHell.coinCollection().count,
+      });
+      play.apply(this, args);
     };
   });
-  await page.goto('/'); await page.locator('#start').click();
+  await page.locator('#start').click();
   await page.evaluate(async () => {
     const probe = window.pickupAudioProbe, mixer = new AudioContext(), destination = mixer.createMediaStreamDestination();
     for (const [context, sink] of probe.sinks) {

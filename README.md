@@ -8,6 +8,8 @@ An endless pixel-art platformer where you guide an Octocat along a git graph, co
 
 No installation or account needed. Choose **Enter the graph** to start a run, or **Tutorial** for optional guided lessons. In-game keycaps and touch buttons show the controls; the tutorial explains how to play.
 
+The pause menu controls **Sound effects** and **Music** independently. Music is off by default; enable it for an original, seamless exploring chiptune soundtrack.
+
 ## Tune
 
 Open **Tune** to adjust the game. Most changes apply live; enemy and branch changes require **Apply & start new run**, replacing the current run. While a restart-required edit is pending, the whole draft waits together.

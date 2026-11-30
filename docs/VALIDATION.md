@@ -1,6 +1,20 @@
 # Validation
 
-## Current source: smaller, higher keyboard hints
+## Current source: redesigned effects and opt-in chiptune music
+
+All 178 unit tests, the strict TypeScript/production build and 32 focused browser cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation. This is not a full historical browser-suite or physical-device audition claim.
+
+Accepted first/air jumps schedule identical voice/envelope shapes with every frequency multiplied by exactly 1.0594630943592953 for the second jump. Real gameplay records both launches, a clean rising fork without a landing impact, metallic contact and later HUD deposit, one accepted stage power-up, the merge bend and its completion thud. Separate simulation checks cover merge timing at 0.12/0.5 seconds, pause and cancellation. The recording ends after the final deposit's release, rather than cutting its tail.
+
+Decoded isolated contact audio exceeds 0.012 short-window RMS; the deposit carries more than twice its energy. Contact remains once per origin and credit remains arrival-only. Independent cue budgets, sound-off, pause/reset and delayed-node cleanup pass. A deliberate 32-iteration rapid-pickup/action synthesis stress over the soundtrack peaks at -10.3 dBFS after mono downmix, with no clipped samples; this stress is not presented as ordinary gameplay.
+
+Fresh and legacy preferences leave Music off. Explicit opt-in persists separately from effects, reduced motion and best coins. Reversing movement does not recreate or reverse the source. Pause/resume preserves position; restart, repeated tutorial entry/replay/exit, and disabling/destroying during deferred composition cannot leave stacked or late-playing sources. Keyboard navigation includes Music, and a canvas-width-based compact pause layout keeps all settings/actions inside the 480-pixel touch presentation.
+
+The original "Curious branches" loop has 32 bars at 112 BPM: four eight-bar question/answer/bridge/return sections with lead, arpeggio, bass and restrained percussion. At 48 kHz it has exactly 3,291,429 frames (68.5714375 seconds). Release tails wrap across that boundary in the source buffer. Its raw peak is 0.06227 before the 0.65 music gain; the boundary step is 0.000431 versus a nearby maximum step of 0.004942. The approximately 72-second isolated recording crosses a full native loop handoff: 10ms RMS windows around the seam remain above 0.0073, and two-second passages one loop apart correlate at 0.956 after lossy Opus/AAC encoding. No gap or source restart occurs. Decoded soundtrack mono peak is -24.9 dBFS.
+
+Session `sound-design-review/` contains the production `effects.mp4` and full-loop `music.mp4`, desktop/compact menu PNGs, accepted-cue/frequency traces, seam/headroom measurements and browser results. Both review videos are nonblank, changing 960x540 H.264/AAC at 30 fps. Every automated AudioDestination connection is redirected to an isolated MediaStream sink, with Chromium additionally muted; no background speakers or the user's tuning browser were used. Subjective listening on physical speakers/headphones remains a review step. Local only; no public release, ZIP update or leaderboard work.
+
+## Smaller, higher keyboard hints: `df7c772`
 
 The existing key cluster now renders uniformly at 68% of its previous size, with its opening anchor near 6% from the left and 23% from the top. On 960/1,920-pixel canvases, gameplay keys measure 40.8/81.6 CSS pixels instead of 60/120; the square cluster measures 133.28/266.56 pixels. Its bounds are approximately x5.94-19.82%, y22.78-47.55%, with the lower shadow ending near 48%. The tutorial uses the same scale/anchor and its slightly tighter existing spacing; even its longest caption's backing remains clear of the cluster. Nothing stretches to fill the reference rectangle's width.
 

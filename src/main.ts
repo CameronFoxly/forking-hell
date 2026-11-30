@@ -49,12 +49,14 @@ const consumedMenuKeys = new Set<string>();
 const pauseButton = element<HTMLButtonElement>('pause');
 const reducedInput = element<HTMLInputElement>('reduced');
 const soundInput = element<HTMLInputElement>('sound');
+const musicInput = element<HTMLInputElement>('music');
 const audio = new AudioEngine(notify);
 let storageAvailable = true;
 try {
   const saved = loadPreferences(window.localStorage, reducedMotion);
   reducedMotion = saved.reducedMotion; best = saved.bestCoins;
   audio.sound = saved.sound;
+  audio.music = saved.soundtrackEnabled;
 } catch (error) {
   storageAvailable = false;
   notify(`Local saves are unavailable. This run still works, but settings and coin records will not persist. ${error instanceof Error ? error.message : ''}`);
@@ -96,7 +98,7 @@ function dismissNotice(): void {
 }
 function persist(): void {
   if (!storageAvailable) return;
-  const preferences: Preferences = { reducedMotion, bestCoins: best, sound: audio.sound };
+  const preferences: Preferences = { reducedMotion, bestCoins: best, sound: audio.sound, soundtrackEnabled: audio.music };
   try { savePreferences(window.localStorage, preferences); }
   catch {
     storageAvailable = false;
@@ -105,8 +107,10 @@ function persist(): void {
 }
 reducedInput.checked = reducedMotion;
 soundInput.checked = audio.sound;
+musicInput.checked = audio.music;
 reducedInput.addEventListener('change', () => { reducedMotion = reducedInput.checked; persist(); });
 soundInput.addEventListener('change', () => { audio.sound = soundInput.checked; persist(); });
+musicInput.addEventListener('change', () => { audio.music = musicInput.checked; persist(); void audio.unlock(); });
 element('dismiss-notice').addEventListener('click', dismissNotice);
 for (const control of document.querySelectorAll<HTMLElement>('button, input, a[href]')) control.tabIndex = 0;
 
@@ -126,6 +130,7 @@ function resume(): void {
   if (tutorial) tutorial.setPaused(false);
   else simulation.setPaused(false);
   audio.setPaused(false);
+  void audio.unlock();
   document.body.dataset.state = tutorial ? 'tutorial' : 'playing';
   panel.hidden = true;
   if (tutorial) focusMenu();
@@ -457,7 +462,7 @@ class GameScene extends Phaser.Scene {
     if (this.frameTimes.length > 240) this.frameTimes.shift();
     if (this.activeSimulation !== simulation) {
       this.activeSimulation = simulation; this.accumulator = 0;
-      audio.resetCoins();
+      audio.reset();
       character.reset(); character.settings = simulation.config.character;
     }
     if ((started || tutorial) && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
@@ -477,7 +482,7 @@ class GameScene extends Phaser.Scene {
           simulation.step(input, STEP, reducedMotion);
         }
         for (const event of simulation.events.slice(firstEvent)) {
-          if (event === 'jump') character.jumped();
+          if (event === 'jump' || event === 'air-jump') character.jumped();
           if (event === 'land') character.landed();
           if (event === 'hit') character.hit();
         }
@@ -488,7 +493,7 @@ class GameScene extends Phaser.Scene {
     if (tutorial) controls.showDemonstration(simulation.paused ? null : tutorial.input);
     for (const event of simulation.events) {
       if (event === 'branch-limit' && simulation.branchLimitActive) status.textContent = BRANCH_LIMIT_MESSAGE;
-      audio.play(event, simulation.mergeCombo, simulation.config.audio);
+      if (event !== 'over') audio.play(event, simulation.mergeCombo, simulation.config.audio, simulation.config.branches.collapseDuration);
     }
     if (!simulation.branchLimitActive && status.textContent === BRANCH_LIMIT_MESSAGE) status.textContent = '';
     simulation.events.length = 0;
@@ -519,7 +524,7 @@ class GameScene extends Phaser.Scene {
     if (started && simulation.gameOver && element('game-over').hidden) {
       best = Math.max(best, simulation.coinCount);
       persist();
-      audio.setPaused(true);
+      audio.finish();
       document.body.dataset.state = 'over';
       element('game-over').hidden = false;
       element('coins-total').textContent = String(simulation.coinCount);
