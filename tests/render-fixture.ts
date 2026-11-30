@@ -7,11 +7,19 @@ import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 import { attachCrt } from '../src/crt';
 import type { Tuning } from '../src/tuning';
 import { COIN_HUD } from '../src/coin-flight';
+import { starsInView } from '../src/starfield';
 
 type ProbeResult = { native: string; filtered: string; screen: string; left: number; top: number; x: number; y: number; pitch: number; filter: number[] };
 type JunctionResult = { image: string; left: number; top: number; forks: { x: number; y: number; end: number }[]; supports: number[]; depth: number; danger: boolean; converted: boolean };
 type CrawlerFrame = { phase: string; image: string; left: number; top: number; time: number; x: number; y: number; anchor: { x: number; y: number } | null; covered: string[] };
+type BackgroundView = { zoom: number; x: number; y: number; scale: number; depth: number; mobile: boolean; crt: boolean };
+type BackgroundResult = {
+  native: string; screen: string; left: number; top: number; width: number; height: number;
+  x: number; y: number; pitch: number; stars: ReturnType<typeof starsInView>;
+};
 declare global { interface Window {
+  backgroundProbe: (view: BackgroundView) => Promise<BackgroundResult>;
+  backgroundSweep: (frames: number, direction?: number) => Promise<{ drawMs: number[]; frameMs: number[] }>;
   renderProbe: (zoom: number, pan: number, scale: number) => Promise<ProbeResult>;
   junctionProbe: (staged: boolean, merges: number, pan: number) => Promise<JunctionResult>;
   tweenProbe: (kind: 'branch' | 'merge', progress: number, nested: boolean | 'backtracked', zoom: number) => Promise<{ image: string; left: number; top: number; points: number[][]; end: number[]; foot: number[]; worldY: number }>;
@@ -44,6 +52,55 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.backgroundProbe = async view => {
+      simulation = new Simulation(42);
+      for (let depth = 0; depth < view.depth; depth++) {
+        simulation.player.x = 120 + depth * 52;
+        simulation.branch(['0:0', '0:1']);
+        while (simulation.transition) simulation.step();
+      }
+      if (view.depth) simulation.stage('0:0');
+      simulation.player.x = 330; simulation.paused = true;
+      this.scale.resize(480 * view.scale, 270 * view.scale);
+      world.resize(view.scale, view.mobile ? 3 : 1); draw();
+      world.camera.zoom = view.zoom; world.camera.centerX = view.x; world.camera.centerY = view.y;
+      draw();
+      const canvas = this.game.canvas;
+      canvas.style.width = `${canvas.width / (view.mobile ? 3 : 1)}px`;
+      canvas.style.height = `${canvas.height / (view.mobile ? 3 : 1)}px`;
+      const box = canvas.getBoundingClientRect();
+      crt.update({ ...simulation.config.crt, enabled: Number(view.crt) }, {
+        width: canvas.width, height: canvas.height, cssWidth: box.width, cssHeight: box.height,
+        worldPixelPitch: world.presentation.scaleX, mobile: view.mobile, reducedMotion: false, started: true,
+      });
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const native = await new Promise<string>((resolve, reject) => {
+        world.composition.snapshot(image => image instanceof HTMLImageElement ? resolve(image.src) : reject(new Error('Background snapshot failed')));
+      });
+      return {
+        native, screen: canvas.toDataURL(), left: world.sourceLeft, top: world.sourceTop,
+        width: world.composition.width, height: world.composition.height,
+        x: world.presentation.x, y: world.presentation.y, pitch: world.presentation.scaleX,
+        stars: starsInView({
+          left: world.sourceLeft, right: world.sourceLeft + world.composition.width,
+          bottom: world.sourceTop - world.composition.height, top: world.sourceTop,
+          centerX: world.camera.centerX, centerY: world.camera.centerY,
+        }),
+      };
+    };
+    window.backgroundSweep = async (frames, direction = 1) => {
+      const drawMs: number[] = [], frameMs: number[] = [];
+      const x = world.camera.centerX, y = world.camera.centerY;
+      let previous = performance.now();
+      for (let index = 0; index < frames; index++) {
+        world.camera.centerX = x + index * 2 * direction;
+        world.camera.centerY = y + index * .5 * direction;
+        const start = performance.now(); draw(); drawMs.push(performance.now() - start);
+        await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+        const now = performance.now(); frameMs.push(now - previous); previous = now;
+      }
+      return { drawMs, frameMs };
+    };
     window.switchPaletteProbe = async (scale, mobile, enabled) => {
       const hazards = [180, 300].map((x, index) => ({ id: `0:${index}`, kind: 'patrol' as const, x, phase: 0, period: 3.6 }));
       simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : hazards,

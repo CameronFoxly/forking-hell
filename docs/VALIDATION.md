@@ -1,6 +1,16 @@
 # Validation
 
-## Current source: clearer pickups, forgiving hits and a gentler opening
+## Current source: three-layer background stars
+
+Four focused star-field unit tests, strict TypeScript/production build and all 12 rendering cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation. Coverage includes native one-texel stars, final physical samples, two-axis parallax, reversal, target growth, negative/distant coordinates, deterministic cell boundaries and existing character/junction rendering. At the deliberately extreme 0.3 zoom and 1x output, individual world texels can fall between physical samples; no larger or blurred replacement pixels are introduced. Render-target growth admits the same GPU sample-edge ties as the existing world-pixel tests, while native pixels and stable physical samples remain identical.
+
+Matched default-CRT desktop, touch and eight-branch/0.3-zoom screenshots preserve opaque foreground palette pixels and the HUD. Changes under translucent inactive copies/links follow the replaced background, not altered foreground geometry. The sparse field uses the existing two dim background purples; all playable rails, branch connectors, stage links, labels and entities remain.
+
+In isolated 180-frame camera sweeps, mean draw preparation changed from 0.353 to 0.307 ms desktop, 0.489 to 0.421 ms touch, and 0.830 to 0.692 ms deep zoom. Whole-frame means were 27.63 to 28.02 ms, 45.85 to 46.51 ms, and 32.20 to 33.31 ms respectively: the small differences do not establish a throughput improvement, and these headless-browser/CRT measurements are not a 60-fps or physical-phone claim. The field adds no render target or shader pass and has bounded visible-cell work.
+
+Session `starfield-review/` holds matched before/after PNGs, measurements, source-pixel comparisons, browser results and the silent 30fps H.264 `parallax.mp4`. Its controlled production-renderer camera sweep moves horizontally/vertically, holds, then reverses; held and restored views are identical. Automated audio is isolated, the user's active tuning browser is untouched, and no public deployment or ZIP update is included.
+
+## Clearer pickups, forgiving hits and a gentler opening: `2677c9b`
 
 **167 unit tests and the strict TypeScript/production build pass.** All 52 focused browser cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation; the four predictive-pressure cases also pass after updating their measured bounds to the smaller hurtbox. This is not a full historical browser-suite or physical-device claim.
 

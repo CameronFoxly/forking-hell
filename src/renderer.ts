@@ -6,6 +6,7 @@ import type { CharacterFrame, Clip, HitFlash } from './character';
 import { CameraRig } from './camera';
 import { MotionFringes } from './motion-fringes';
 import { connectorFringe, platformFringe } from './motion-geometry';
+import { starsInView } from './starfield';
 
 export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
@@ -225,14 +226,12 @@ export class WorldRenderer {
     const depths = new Set<number>([game.currentDepth]);
     for (let depth = lowest; depth <= highest; depth++) depths.add(depth);
     g.fillStyle(C.ink).fillRect(this.sourceLeft, -this.sourceTop, worldWidth, worldHeight);
-    for (let x = Math.floor(this.sourceLeft / 48) * 48; x < this.sourceLeft + worldWidth; x += 48) {
-      for (let y = Math.floor(-this.sourceTop / 32) * 32; y < -this.sourceTop + worldHeight; y += 32) g.fillStyle(C.deep).fillRect(x, y, 1, 1);
-    }
-    for (let i = 0; i < 8; i++) {
-      const x = this.sourceLeft + ((i * 157 - Math.floor(this.cameraX / 8)) % worldWidth + worldWidth) % worldWidth;
-      const y = -this.sourceTop + 180 + ((i * 51) % 150);
-      g.lineStyle(1, C.deep).lineBetween(x, y, x + 45, y).lineBetween(x + 45, y, x + 65, y - 20);
-      g.fillStyle(C.shadow).fillRect(x + 64, y - 21, 3, 3);
+    for (const star of starsInView({
+      left: this.sourceLeft, right: this.sourceLeft + worldWidth,
+      bottom: this.sourceTop - worldHeight, top: this.sourceTop,
+      centerX: this.camera.centerX, centerY: this.camera.centerY,
+    })) {
+      g.fillStyle(star.layer === 2 ? C.shadow : C.deep).fillRect(star.x, -star.y, 1, 1);
     }
 
     const hazards = game.nearby(this.cameraX - 45, right + 45);

@@ -1,5 +1,78 @@
 import { test, expect } from './browser-fixture';
 
+test('three-layer stars remain single world texels through pan, reversal and deep zoom', async ({ page }, info) => {
+  test.skip(Boolean(process.env.PREVIEW_URL), 'Test-only deterministic renderer fixture is not distributed.');
+  await page.goto('/tests/render-fixture.html');
+  await page.waitForFunction(() => Boolean(window.backgroundProbe));
+  const results = await page.evaluate(async mobile => {
+    const pixels = async (url: string): Promise<ImageData> => {
+      const image = new Image(); image.src = url; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height);
+    };
+    const color = (image: ImageData, x: number, y: number): number => {
+      const index = (y * image.width + x) * 4;
+      return (image.data[index]! << 16) | (image.data[index + 1]! << 8) | image.data[index + 2]!;
+    };
+    const results = [];
+    for (const scale of [1, 3]) {
+      const view = { zoom: .88, x: 240.2, y: 80.7, scale, depth: 1, mobile, crt: false };
+      const initial = await window.backgroundProbe(view);
+      for (const zoom of [.88, .48, .3]) {
+        const depth = zoom === .3 ? 8 : 1;
+        const probe = await window.backgroundProbe({ ...view, zoom, depth, y: depth === 8 ? 300.7 : view.y });
+        const native = await pixels(probe.native), screen = await pixels(probe.screen);
+        let checked = 0, displayed = 0, wrong = 0, enlarged = 0;
+        for (const star of probe.stars) {
+          if (star.y < depth * 58 + 40 || probe.stars.some(other =>
+            other !== star && Math.abs(other.x - star.x) <= 2 && Math.abs(other.y - star.y) <= 2)) continue;
+          const x = star.x - probe.left, y = probe.top - star.y;
+          if (x < 1 || y < 1 || x >= native.width - 1 || y >= native.height - 1) continue;
+          const expected = star.layer === 2 ? 0x352558 : 0x221943;
+          if (color(native, x, y) !== expected) wrong++;
+          for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            if (color(native, x + dx!, y + dy!) !== 0x08060f) enlarged++;
+          }
+          checked++;
+          const left = Math.ceil(probe.x + x * probe.pitch - .5), top = Math.ceil(probe.y + y * probe.pitch - .5);
+          const right = Math.ceil(probe.x + (x + 1) * probe.pitch - .5), bottom = Math.ceil(probe.y + (y + 1) * probe.pitch - .5);
+          for (let py = Math.max(top, 34 * scale); py < Math.min(bottom, screen.height); py++) {
+            for (let px = Math.max(left, 0); px < Math.min(right, screen.width); px++) {
+              const sx = (px + .5 - probe.x) / probe.pitch, sy = (py + .5 - probe.y) / probe.pitch;
+              if (Math.abs(sx - Math.round(sx)) < 1 / 16 || Math.abs(sy - Math.round(sy)) < 1 / 16) continue;
+              if (color(screen, px, py) !== expected) wrong++;
+              displayed++;
+            }
+          }
+        }
+        results.push({ scale, zoom, checked, displayed, wrong, enlarged });
+      }
+      await window.backgroundProbe({ ...view, x: 1900, y: 600 });
+      const restored = await window.backgroundProbe(view);
+      const beforeNative = await pixels(initial.native), afterNative = await pixels(restored.native);
+      for (let y = 0; y < beforeNative.height; y++) for (let x = 0; x < beforeNative.width; x++) {
+        if (color(beforeNative, x, y) !== color(afterNative, x, y)) throw new Error('Camera reversal changed a native world pixel.');
+      }
+      const beforeScreen = await pixels(initial.screen), afterScreen = await pixels(restored.screen);
+      for (let y = 0; y < beforeScreen.height; y++) for (let x = 0; x < beforeScreen.width; x++) {
+        const sx = (x + .5 - initial.x) / initial.pitch, sy = (y + .5 - initial.y) / initial.pitch;
+        // Target growth can change GPU edge ties, not the underlying star or other display samples.
+        if (Math.abs(sx - Math.round(sx)) < 1 / 16 || Math.abs(sy - Math.round(sy)) < 1 / 16) continue;
+        if (color(beforeScreen, x, y) !== color(afterScreen, x, y)) throw new Error('Camera reversal changed a stable physical sample.');
+      }
+    }
+    return results;
+  }, info.project.name === 'touch');
+  for (const result of results) {
+    expect(result.checked, JSON.stringify(result)).toBeGreaterThan(10);
+    // A .3-physical-pixel texel can fall between every display sample in this sparse sky patch.
+    if (result.scale * result.zoom >= .48) expect(result.displayed, JSON.stringify(result)).toBeGreaterThan(3);
+    expect(result.wrong, JSON.stringify(result)).toBe(0);
+    expect(result.enlarged, JSON.stringify(result)).toBe(0);
+  }
+});
+
 test('world texels survive zoom and slow panning until the final physical display sample', async ({ page }) => {
   test.skip(Boolean(process.env.PREVIEW_URL), 'Test-only deterministic renderer fixture is not distributed.');
   await page.goto('/tests/render-fixture.html');
