@@ -62,8 +62,13 @@ describe('smaller hurtbox and scoped directional recoil', () => {
       const x = game.player.x, time = game.time;
       game.setPaused(true); ticks(game, 60);
       expect(game.player.x).toBe(x);
-      game.setPaused(false); ticks(game, 20);
-      expect(game.player.x - x).toBeCloseTo(side * 8.64);
+      game.setPaused(false); ticks(game, 1);
+      expect(game.player.x - x).toBeCloseTo(side * 4.4666667);
+      ticks(game, 6);
+      expect(Math.abs(game.player.x - x)).toBeGreaterThan(17);
+      expect(Math.abs(game.player.x - x)).toBeLessThan(17.28);
+      ticks(game, 1);
+      expect(game.player.x - x).toBeCloseTo(side * 17.28);
       expect(game.time).toBe(time); expect(game.direction).toBe(0);
       expect(game.player.health).toBe(2);
       expect(game.events.filter(event => event === 'hit')).toHaveLength(1);
@@ -97,7 +102,7 @@ describe('smaller hurtbox and scoped directional recoil', () => {
     game.player.x = body.x - 2;
     game.step(); ticks(game, 20);
     expect(game.player.health).toBe(1);
-    expect(game.player.x).toBeCloseTo(body.x - 2 - 8.64);
+    expect(game.player.x).toBeCloseTo(body.x - 2 - 17.28);
     expect(game.events.filter(event => event === 'hit')).toHaveLength(2);
   });
 
@@ -105,7 +110,7 @@ describe('smaller hurtbox and scoped directional recoil', () => {
     const game = bodyGame();
     game.player.x = body.x;
     game.step(); ticks(game, 20);
-    expect(game.player.x).toBeCloseTo(body.x - 8.64);
+    expect(game.player.x).toBeCloseTo(body.x - 17.28);
     const edge = bodyGame();
     const min = edge.mapStart + PLAYER_WIDTH / 2;
     const bounded = bodyGame([{ ...body, x: min + 3 }]);
@@ -124,7 +129,7 @@ describe('smaller hurtbox and scoped directional recoil', () => {
     while (ramp.transition) ramp.step();
     ramp.player.invulnerable = 0; ramp.player.x = 52;
     ramp.step(); ticks(ramp, 20);
-    expect(ramp.player.x).toBeCloseTo(52 - 8.64);
+    expect(ramp.player.x).toBeCloseTo(52 - 17.28);
     expect(ramp.player.grounded).toBe(true);
     expect(ramp.player.y).toBe(0);
     expect(ramp.playerWorldY).toBe(ramp.surfaceAt(ramp.depth, ramp.player.x).height);

@@ -279,7 +279,10 @@ describe('reversible hazards and stable projectile identities', () => {
     game.time = 0.9;
     game.player.x = 256;
     for (let i = 0; i < 8 && !game.gameOver; i++) {
+      // Re-enter after recoil; escaping the collider is legitimate avoidance.
+      game.player.x = 256;
       game.branch(); settle(game);
+      game.player.x = 256;
       game.merge(); settle(game);
     }
     expect(game.player.health).toBe(0);

@@ -57,7 +57,9 @@ describe('immutable per-fork encounter coverage', () => {
     it('uses the moving support height on a nested ramp and keeps an emitted stage burst at its contact origin', () => {
       const game = new Simulation(123), crawler = encounters(123, 0)[0]!;
       game.player.x = 224;
+      game.player.invulnerable = 1;
       for (let n = 0; n < 2; n++) { game.branch([crawler.id]); settle(game); }
+      game.player.invulnerable = 0;
       game.time = -crawler.period / 4;
       const target = game.switchPose(2, crawler);
       expect(target.y).toBe(game.surfaceAt(2, target.x).height + 15);

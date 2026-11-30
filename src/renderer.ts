@@ -429,9 +429,12 @@ export class WorldRenderer {
     for (let i = this.usedEnemies; i < this.enemies.length; i++) this.enemies[i]!.setVisible(false);
     g = this.hud.clear();
     const hitFlash = view.reducedMotion ? null : view.hitFlash ?? null;
+    const lowHealth = view.started && !game.gameOver && game.player.health === 1;
+    const warning = lowHealth && (view.reducedMotion || Math.floor(game.realTime * 2) % 2 === 0);
     this.animation = { clip, index, facing: game.player.facing, hitFlash };
     this.cat.setFrame(frame.key).setPosition(screenX(game.player.x), screenY(game.playerWorldY)).setFlipX(game.player.facing < 0);
     if (hitFlash) this.cat.setTint(hitFlash === 'white' ? C.white : C.danger).setTintMode(Phaser.TintModes.FILL);
+    else if (warning) this.cat.setTint(C.danger).setTintMode(Phaser.TintModes.MULTIPLY);
     else this.cat.clearTint();
     this.cat.setVisible(!!hitFlash || view.reducedMotion || game.player.invulnerable <= 0 || Math.floor(game.realTime * 8) % 2 === 0);
     if (hitFlash) this.motion.tracker.sample('player', game.player.x, game.playerWorldY);
@@ -449,6 +452,7 @@ export class WorldRenderer {
       g.fillStyle(C.ink).fillRect(0, 0, WIDTH, 34);
       text(g, 'LIFE', 12, 12, C.muted);
       for (let i = 0; i < 3; i++) {
+        if (i === 0 && lowHealth && !warning) continue;
         const x = 40 + i * 13;
         const color = i < game.player.health ? C.danger : C.shadow;
         g.fillStyle(color).fillRect(x, 12, 3, 5).fillRect(x + 4, 12, 3, 5).fillRect(x + 1, 14, 5, 5).fillRect(x + 2, 19, 3, 1).fillRect(x + 3, 20, 1, 1);
@@ -456,8 +460,8 @@ export class WorldRenderer {
       text(g, 'COINS', 100, 12, C.muted);
       this.coin(g, COIN_HUD.x, COIN_HUD.y);
       text(g, String(game.coinCount), 154, 12, game.coinImpacts.some(impact => game.realTime - impact.at < .08) ? C.white : C.gold);
-      text(g, view.lesson ? `DEMO ${view.lesson.number} / 5` : game.depth ? `FORK ${game.depth}` : 'MAIN', 252, 12, C.violet);
-      text(g, `${game.top.staged.size} STAGED`, 330, 12, C.cyan);
+      const highScore = `HIGH SCORE ${Math.max(view.best, view.lesson ? 0 : game.coinCount)}`;
+      text(g, highScore, WIDTH - 12 - textWidth(highScore) + 1, 12, C.pale);
       g.fillStyle(C.shadow).fillRect(12, 29, WIDTH - 24, 1);
       if (game.branchLimitActive) {
         const width = textWidth(BRANCH_LIMIT_MESSAGE), left = Math.round((WIDTH - width) / 2);
@@ -467,7 +471,7 @@ export class WorldRenderer {
       }
       if (!game.gameOver && view.lesson) {
         const center = WIDTH / 2, top = 50;
-        for (const [line, value] of [view.lesson.title, view.lesson.caption].entries()) {
+        for (const [line, value] of [`${view.lesson.number}/5 ${view.lesson.title}`, view.lesson.caption].entries()) {
           const width = textWidth(value);
           const left = Math.round(Math.max(14, Math.min(WIDTH - 14 - width, center - width / 2)));
           g.fillStyle(C.ink).fillRect(left - 4, top + line * 14 - 3, width + 8, 13);

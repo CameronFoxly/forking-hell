@@ -1,6 +1,22 @@
 # Validation
 
-## Current source: redesigned effects and opt-in chiptune music
+## Last-heart warning, personal-best HUD, Main menu, metallic coin pair and stronger recoil
+
+All 178 unit tests and the strict production build pass. The 48 selected browser cases pass across Chromium, Firefox, WebKit and DPR3 touch after making the pending-flight menu test observe and pause the actual transition in one browser frame; its prior cross-process actionability delay sometimes allowed legitimate arrival credit first. The corrected metallic pair also passes eight focused cases across all four profiles.
+
+Exactly one remaining health produces synchronized 500ms red-character/live-heart and 500ms normal-character/hidden-live-heart phases. Actual rendered pixels preserve sprite detail and transparency; hit silhouettes and protection visibility take precedence. Forward action time keeps warnings running while environmental time is frozen or reversed. Pause freezes the phase; reduced effects use a steady warning. Zero health and resets clear it. Real desktop/touch gameplay recordings reach one heart through accepted hits, escape, and show both unprotected warning phases while standing still.
+
+HIGH SCORE uses saved bestCoins or a larger current legitimate run total, never tutorial coins. Pixel measurements cover short and long values, saved/live records, tutorial isolation and coexistence with low health. The measured logical right edge is fixed; a terminal "1" has the font's one-column right side bearing. Current coins and life anchors are unchanged.
+
+Main menu preserves credited best coins but discards live flights, transitions and held inputs. Keyboard and touch navigation cover return to Tutorial and a fresh run, reload persistence, independent effects/music settings and zero active music sources on the title screen. The compact pause panel fits all three actions and settings.
+
+Contact and arrival now share the original metallic ca-link, not the later deposit chord: 1568/4217Hz partials followed by 2352/4093Hz at 32ms, transposed down one octave for contact. Envelope automation, relative partials and timbre are identical; arrival retains upward streak pitches. Real production contact precedes HUD credit and arrival audio; independent budgets and cleanup remain bounded through rapid pickups.
+
+Accepted body/projectile hits from either side use 288px/s initial recoil and 2400px/s² decay: 17.28px unobstructed travel over the unchanged 0.12s recovery, exactly twice the previous distance. Protected hits cannot stack recoil. Gates/support and exclusion from environmental time remain covered.
+
+Session `hud-gameplay-review/` contains real gameplay warning videos, both warning-phase images, desktop/touch pause/restart images, corrected isolated coin-pair video and event traces. Audio was routed exclusively to MediaStream destinations with browser speaker output muted; warning review MP4s are silent. No physical listening/device claim, public deployment or ZIP update.
+
+## Redesigned effects and opt-in chiptune music: `6cbcd193`
 
 All 178 unit tests, the strict TypeScript/production build and 32 focused browser cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation. This is not a full historical browser-suite or physical-device audition claim.
 

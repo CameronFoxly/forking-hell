@@ -146,17 +146,33 @@ test('floating coin copies reunite on merge and share one contact-to-HUD reward'
   expect(await page.evaluate(() => window.forkingHell.snapshot().gameOver)).toBe(false);
 });
 
-test('metallic contacts and deposit arrivals have independent bounds and honor sound, pause and reset', async ({ page }) => {
+test('shared coin motif has octave-separated pitch, identical envelopes and independent bounded cleanup', async ({ page }) => {
   await page.goto('/'); await page.locator('#start').click();
   const result = await page.evaluate(async () => {
     const source = '/src/audio.ts';
     const { AudioEngine }: typeof import('../src/audio') = await import(source);
     let created = 0, peak = 0;
     const durations: number[] = [], tones: OscillatorNode[] = [];
+    const frequencies: number[][] = [], gainEvents: { kind: string; value: number; at: number }[][] = [];
     const active = new Set<OscillatorNode>();
     const create = AudioContext.prototype.createOscillator;
+    const createGain = AudioContext.prototype.createGain;
+    AudioContext.prototype.createGain = function () {
+      const gain = createGain.call(this), events: typeof gainEvents[number] = [];
+      gainEvents.push(events);
+      for (const kind of ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime'] as const) {
+        const method = gain.gain[kind].bind(gain.gain);
+        gain.gain[kind] = (value, at) => { events.push({ kind, value, at }); return method(value, at); };
+      }
+      return gain;
+    };
     AudioContext.prototype.createOscillator = function () {
       const tone = create.call(this), start = tone.start.bind(tone), stop = tone.stop.bind(tone), disconnect = tone.disconnect.bind(tone);
+      const values: number[] = []; frequencies.push(values);
+      for (const kind of ['setValueAtTime', 'exponentialRampToValueAtTime'] as const) {
+        const method = tone.frequency[kind].bind(tone.frequency);
+        tone.frequency[kind] = (value, at) => { values.push(value); return method(value, at); };
+      }
       const context = this;
       created++;
       tones.push(tone);
@@ -176,6 +192,9 @@ test('metallic contacts and deposit arrivals have independent bounds and honor s
       const first = created;
       const types = tones.map(tone => tone.type);
       const envelopes = [...durations];
+      const pitches = frequencies.map(values => [...values]);
+      const gains = gainEvents.filter(events => events.length).map(events =>
+        events.map(event => ({ ...event, at: event.at - events[0]!.at })));
       for (let n = 0; n < 8; n++) {
         await new Promise(resolve => setTimeout(resolve, 50));
         audio.play('pickup'); audio.play('coin');
@@ -187,23 +206,32 @@ test('metallic contacts and deposit arrivals have independent bounds and honor s
       const paused = created === pausedAt;
       audio.reset();
       await new Promise(resolve => setTimeout(resolve, 200));
-      return { startup, first, types, envelopes, peak, remaining: active.size, muted, paused, errors };
+      return { startup, first, types, envelopes, pitches, gains, peak, remaining: active.size, muted, paused, errors };
     } finally {
-      audio.destroy(); AudioContext.prototype.createOscillator = create;
+      audio.destroy(); AudioContext.prototype.createOscillator = create; AudioContext.prototype.createGain = createGain;
     }
   });
   expect(result.first).toBe(8);
   expect(result.startup).toBe(0);
-  expect(result.types).toEqual(['sine', 'sine', 'sine', 'sine', 'triangle', 'sine', 'sine', 'sine']);
-  expect(Math.max(...result.envelopes.slice(0, 4))).toBeLessThan(.18);
-  expect(Math.max(...result.envelopes.slice(4))).toBeGreaterThan(.3);
+  expect(result.types.slice(0, 4)).toEqual(result.types.slice(4));
+  expect(result.types.every(type => type === 'sine')).toBe(true);
+  expect(result.pitches.slice(4)).toEqual([[1568], [4217], [2352], [4093]]);
+  for (let i = 0; i < 4; i++) {
+    expect(result.envelopes[i]).toBeCloseTo(result.envelopes[i + 4]!, 2);
+    expect(result.pitches[i]!.map(value => value * 2)).toEqual(result.pitches[i + 4]);
+    for (let n = 0; n < result.gains[i]!.length; n++) {
+      const contact = result.gains[i]![n]!, arrival = result.gains[i + 4]![n]!;
+      expect(contact.kind).toBe(arrival.kind); expect(contact.value).toBe(arrival.value);
+      expect(contact.at).toBeCloseTo(arrival.at, 8);
+    }
+  }
   expect(result.peak).toBeLessThanOrEqual(32);
   expect(result.remaining).toBe(0);
   expect(result.muted).toBe(true); expect(result.paused).toBe(true);
   expect(result.errors).toEqual([]);
 });
 
-test('real player contact produces an audible metallic cue before the stronger HUD deposit', async ({ page }) => {
+test('real player contact and HUD arrival play the shared motif at their separate credit times', async ({ page }) => {
   await page.addInitScript(() => {
     window.pickupAudioProbe = { cues: [], sinks: new Map() };
     const NativeContext = AudioContext;
@@ -287,6 +315,7 @@ test('real player contact produces an audible metallic cue before the stronger H
   expect(arrival!.at - contact!.at).toBeGreaterThan(.6);
   expect(probe.groups).toHaveLength(2);
   expect(probe.groups[0]!.peakRms).toBeGreaterThan(.012);
-  expect(probe.groups[1]!.power).toBeGreaterThan(probe.groups[0]!.power * 2);
+  expect(probe.groups[1]!.power / probe.groups[0]!.power).toBeGreaterThan(.7);
+  expect(probe.groups[1]!.power / probe.groups[0]!.power).toBeLessThan(1.4);
   expect(probe.peak).toBeLessThan(.1);
 });

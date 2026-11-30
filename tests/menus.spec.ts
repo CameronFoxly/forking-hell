@@ -187,7 +187,7 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
   await expect(page.locator('#sound')).not.toBeChecked();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Shift+Tab');
-  await expect(page.locator('#restart')).toBeFocused();
+  await expect(page.locator('#main-menu')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('#reduced')).toBeFocused();
   await page.keyboard.press('Escape');
@@ -219,4 +219,81 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
   expect(await page.evaluate(() => window.forkingHell.snapshot().x)).toBe(before.x);
   await page.keyboard.press('Escape'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.forkingHell.snapshot().coinCount)).toBe(0);
+});
+
+test('Main menu cancels pending runs, preserves earned best and supports tutorial return with music', async ({ page }, info) => {
+  test.setTimeout(60000);
+  await page.addInitScript(() => {
+    localStorage.setItem('forking-hell:v1', localStorage.getItem('forking-hell:v1') ??
+      JSON.stringify({ bestCoins: 0, sound: false, soundtrackEnabled: true, reducedMotion: false }));
+    Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
+    const create = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function () {
+      const source = create.call(this), start = source.start.bind(source), stop = source.stop.bind(source);
+      let active = false;
+      const count = (delta: number) => {
+        document.documentElement.dataset.musicActive = String(Number(document.documentElement.dataset.musicActive ?? 0) + delta);
+      };
+      source.start = (...args) => { active = true; count(1); start(...args); };
+      source.stop = (...args) => { if (active) { active = false; count(-1); } stop(...args); };
+      return source;
+    };
+  });
+  const music = () => page.evaluate(() => Number(document.documentElement.dataset.musicActive ?? 0));
+  const best = () => page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!).bestCoins as number);
+  const mainMenu = async () => {
+    if (info.project.name === 'touch') await page.locator('#main-menu').tap();
+    else await page.locator('#main-menu').click();
+    await expect(page.locator('#start')).toBeVisible(); await expect(page.locator('#start')).toBeFocused();
+    expect(await music()).toBe(0);
+    expect(await page.evaluate(() => window.forkingHell.snapshot())).toMatchObject({
+      started: false, health: 3, coinCount: 0, depth: 0, transition: null, branchLimit: false,
+    });
+    expect(await page.evaluate(() => window.forkingHell.coinCollection())).toMatchObject({ pending: 0, flights: [] });
+  };
+  await page.goto('/'); await page.locator('#start').click(); await expect.poll(music, { timeout: 15000 }).toBe(1);
+  await page.keyboard.down('KeyD');
+  await page.evaluate(() => new Promise<void>(resolve => {
+    let branching = false;
+    const sample = (): void => {
+      if (!branching && window.forkingHell.coinCollection().flights.length > 0) {
+        document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD', key: 'd', bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w', bubbles: true }));
+        branching = true;
+      }
+      if (branching && window.forkingHell.snapshot().transition) {
+        document.querySelector<HTMLButtonElement>('#pause')!.click();
+        document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w', bubbles: true }));
+        resolve();
+      } else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+  await page.keyboard.up('KeyD');
+  expect(await page.evaluate(() => window.forkingHell.snapshot().coinCount)).toBe(0);
+  expect((await page.evaluate(() => window.forkingHell.coinCollection())).flights.length).toBeGreaterThan(0);
+  await page.keyboard.down('KeyD');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#main-menu')).toBeFocused(); await page.keyboard.press('Enter');
+  await expect(page.locator('#start')).toBeFocused();
+  await page.keyboard.down('KeyD'); await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.forkingHell.snapshot().started)).toBe(false);
+  await page.keyboard.up('KeyD'); await page.waitForTimeout(800);
+  expect(await best()).toBe(0); expect(await music()).toBe(0);
+  expect(await page.evaluate(() => window.forkingHell.coinCollection())).toMatchObject({ pending: 0, flights: [] });
+  await page.locator('#tutorial-start').click(); await expect.poll(music).toBe(1);
+  for (let lesson = 0; lesson < 4; lesson++) await page.locator('#tutorial-next').click();
+  await page.waitForFunction(() => window.forkingHell.snapshot().coinCount > 0);
+  await page.locator('#tutorial-pause').click(); await mainMenu(); expect(await best()).toBe(0);
+  await page.locator('#start').click(); await expect.poll(music).toBe(1);
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => window.forkingHell.coinCollection().flights.length > 0);
+  await page.keyboard.up('KeyD');
+  await page.waitForFunction(() => window.forkingHell.snapshot().coinCount === 1);
+  await page.locator('#pause').click(); await mainMenu(); expect(await best()).toBe(1);
+  await page.reload(); await page.locator('#start').click(); await expect.poll(music, { timeout: 15000 }).toBe(1);
+  expect(await best()).toBe(1);
+  expect(await page.evaluate(() => window.forkingHell.snapshot())).toMatchObject({ health: 3, coinCount: 0, depth: 0, transition: null });
+  await page.locator('#pause').click();
+  await expect(page.locator('#music')).toBeChecked(); await expect(page.locator('#sound')).not.toBeChecked();
 });

@@ -125,25 +125,18 @@ export class AudioEngine {
     const now = this.context!.currentTime, pickup = kind === 'pickup';
     const previous = pickup ? this.lastPickupAt : this.lastCoinAt;
     if (now - previous < .035) return;
-    if (pickup) {
-      this.lastPickupAt = now;
-      this.emit(kind, [
-        { frequency: [[0, 1568]], duration: .065, level: .046 },
-        { frequency: [[0, 4217]], duration: .08, level: .012 },
-        { frequency: [[0, 2352]], delay: .032, duration: .13, level: .045 },
-        { frequency: [[0, 4093]], delay: .032, duration: .11, level: .014 },
-      ]);
-    } else {
+    if (pickup) this.lastPickupAt = now;
+    else {
       this.coinNote = now - this.lastCoinAt > .4 ? 0 : Math.min(4, this.coinNote + 1);
       this.lastCoinAt = now;
-      const pitch = [1, 1.125, 1.25, 1.5, 1.667][this.coinNote]!;
-      this.emit(kind, [
-        { frequency: [[0, 659.25 * pitch], [.045, 440 * pitch]], duration: .06, level: .025, type: 'triangle' },
-        { frequency: [[0, 1046.5 * pitch]], delay: .045, duration: .30, level: .060 },
-        { frequency: [[0, 1568 * pitch]], delay: .045, duration: .27, level: .027 },
-        { frequency: [[0, 2093 * pitch]], delay: .045, duration: .23, level: .015 },
-      ]);
     }
+    const pitch = pickup ? .5 : [1, 1.125, 1.25, 1.5, 1.667][this.coinNote]!;
+    this.emit(kind, [
+      { frequency: [[0, 1568 * pitch]], duration: .065, level: .046 },
+      { frequency: [[0, 4217 * pitch]], duration: .08, level: .012 },
+      { frequency: [[0, 2352 * pitch]], delay: .032, duration: .13, level: .045 },
+      { frequency: [[0, 4093 * pitch]], delay: .032, duration: .11, level: .014 },
+    ]);
   }
 
   play(event: GameEvent, mergeCount = 1, tuning = DEFAULTS.audio, collapseSeconds = DEFAULTS.branches.collapseDuration): void {

@@ -10,6 +10,8 @@ No installation or account needed. Choose **Enter the graph** to start a run, or
 
 The pause menu controls **Sound effects** and **Music** independently. Music is off by default; enable it for an original, seamless exploring chiptune soundtrack.
 
+Choose **Main menu** while paused to end the run and return to the title screen or Tutorial. Already-earned personal-best coins are saved; unfinished pickups are not credited.
+
 ## Tune
 
 Open **Tune** to adjust the game. Most changes apply live; enemy and branch changes require **Apply & start new run**, replacing the current run. While a restart-required edit is pending, the whole draft waits together.

@@ -47,6 +47,7 @@ const tutorialPanel = element('tutorial-panel');
 const heldMenuKeys = new Set<string>();
 const consumedMenuKeys = new Set<string>();
 const pauseButton = element<HTMLButtonElement>('pause');
+const mainMenuButton = element<HTMLButtonElement>('main-menu');
 const reducedInput = element<HTMLInputElement>('reduced');
 const soundInput = element<HTMLInputElement>('sound');
 const musicInput = element<HTMLInputElement>('music');
@@ -180,22 +181,32 @@ function enterTutorial(): void {
   describeLesson(); focusMenu();
   audio.setPaused(false); void audio.unlock();
 }
-function exitTutorial(finished = false): void {
+function returnToMenu(focusTarget: HTMLElement): void {
+  if (started && !tutorial) {
+    best = Math.max(best, simulation.coinCount);
+    persist();
+  }
   clearTutorialInput();
+  started = false;
   tutorial = null;
   simulation = new Simulation(undefined, tuning);
   character?.reset();
   tutorialPanel.hidden = true; panel.hidden = true;
   element('intro-actions').hidden = false;
+  startButton.hidden = false;
+  results.hidden = true;
   element<HTMLButtonElement>('tuning-toggle').disabled = false;
   element('restart').hidden = false;
   pauseButton.disabled = true;
   document.body.dataset.state = 'intro';
   delete document.body.dataset.tutorial;
-  audio.setPaused(true);
+  audio.setPaused(true); audio.reset();
   status.textContent = 'Ready to play. Choose Enter the graph or watch the tutorial again.';
-  if (viewportFits && errorPanel.hidden) (finished ? startButton : tutorialButton).focus({ preventScroll: true });
+  if (viewportFits && errorPanel.hidden) focusTarget.focus({ preventScroll: true });
   else focusMenu();
+}
+function exitTutorial(finished = false): void {
+  returnToMenu(finished ? startButton : tutorialButton);
 }
 function nextLesson(): void {
   if (!tutorial || simulation.paused || !viewportFits || !errorPanel.hidden) return;
@@ -228,6 +239,7 @@ element('tutorial-replay').addEventListener('click', event => { if (allowsButton
 element('tutorial-exit').addEventListener('click', event => { if (allowsButtonActivation(event)) exitTutorial(); });
 element('tutorial-pause').addEventListener('click', event => { if (allowsButtonActivation(event)) pause(); });
 element('restart').addEventListener('click', () => restart());
+mainMenuButton.addEventListener('click', event => { if (allowsButtonActivation(event)) returnToMenu(startButton); });
 element('again').addEventListener('click', () => restart());
 const tuningPanel = mountTuningPanel(() => tuning, (next, newRun) => {
   if (newRun && !ready) throw new Error('Wait for the game to load, or reload after an error, before applying a new run.');
@@ -261,7 +273,7 @@ document.addEventListener('keydown', event => {
   if (consumedMenuKeys.has(event.code) && !preservesNativeKey(event)) { consume(); return; }
   // Native button clicks can omit modifiers, including after modifier release.
   if (fresh && event.target instanceof HTMLElement &&
-      (event.target === startButton || event.target === tutorialButton || tutorialPanel.contains(event.target)) && ['Enter', ' '].includes(event.key)) {
+      (event.target === startButton || event.target === tutorialButton || event.target === mainMenuButton || tutorialPanel.contains(event.target)) && ['Enter', ' '].includes(event.key)) {
     blockedButtonActivation = preservesNativeKey(event) ? event : null;
   }
   if (event.defaultPrevented || preservesNativeKey(event)) return;
