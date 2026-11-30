@@ -1,5 +1,15 @@
 # Validation
 
+## Continuous, single-sentence tutorial
+
+The tutorial now has 17 focused steps in one continuous scene, with no shrinking of caption text. Each sentence stays within one rendered line at the authored logical width. The original movement/time, jump, fork, staging, merge, coin-copy and permanent-reward curriculum remains. Each demonstration plays once and holds; Next waits for completion rather than skipping prerequisites or silently fast-forwarding.
+
+All 178 unit tests and the strict production build pass. The 52-case focused browser selection has 49 applicable passing cases and three desktop-only skips for the touch portrait case. Two initial touch failures were test timing, not acceptance relaxations: coin pause now samples the live flight and pauses in the same animation frame; the expanded focus/viewport lifecycle gets a 60-second timeout instead of expiring at its final focus assertion. `tutorial-continuity-review/browser.log` preserves the first run, and `rerun.log` contains all eight passing confirmations of those two cases across four profiles.
+
+Every one of 16 consecutive boundaries has zero changed world/HUD pixels outside the changed instructional strip (logical rows 44-79), with exact simulation, projectile, coin/flight and camera equality and incoming frame zero. This passes on Chromium, Firefox, WebKit and DPR3 touch. Four representative rendered replay incoming frames are also pixel/state-identical per profile; unit tests restore and rerun every complete incoming simulation/animation snapshot deterministically, including shared spatial-index references. Pause/resume, held-jump continuity, Previous, fresh/repeated keys, final exit, reentry, saved tuning/score isolation, music lifecycle and proportional hints remain covered.
+
+Session `tutorial-continuity-review/` holds before/after desktop/touch layout images, all 16 captured end/start frame pairs per layout, exact comparison JSON and full real-control step-advance videos. Desktop is 29.50s and touch 35.07s, both silent 960x540 H.264 at 30fps. Their separate captures also confirm zero changed pixels at all boundaries and a final three-coin, full-health demo. Captions, hints and navigation fit the bounded desktop/touch review; no production preferences, user browser, deployment or ZIP was changed.
+
 ## Last-heart warning, personal-best HUD, Main menu, metallic coin pair and stronger recoil
 
 All 178 unit tests and the strict production build pass. The 48 selected browser cases pass across Chromium, Firefox, WebKit and DPR3 touch after making the pending-flight menu test observe and pause the actual transition in one browser frame; its prior cross-process actionability delay sometimes allowed legitimate arrival credit first. The corrected metallic pair also passes eight focused cases across all four profiles.

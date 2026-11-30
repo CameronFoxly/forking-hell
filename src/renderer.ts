@@ -12,7 +12,7 @@ import { starsInView } from './starfield';
 export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
   hitFlash?: HitFlash;
-  lesson?: { number: number; title: string; caption: string; finished: boolean };
+  lesson?: { number: number; total: number; title: string; caption: string; finished: boolean };
 };
 const floorY = 184;
 const WORLD_WIDTH = 1008, WORLD_HEIGHT = 572;
@@ -471,7 +471,7 @@ export class WorldRenderer {
       }
       if (!game.gameOver && view.lesson) {
         const center = WIDTH / 2, top = 50;
-        for (const [line, value] of [`${view.lesson.number}/5 ${view.lesson.title}`, view.lesson.caption].entries()) {
+        for (const [line, value] of [`${view.lesson.number}/${view.lesson.total} ${view.lesson.title}`, view.lesson.caption].entries()) {
           const width = textWidth(value);
           const left = Math.round(Math.max(14, Math.min(WIDTH - 14 - width, center - width / 2)));
           g.fillStyle(C.ink).fillRect(left - 4, top + line * 14 - 3, width + 8, 13);

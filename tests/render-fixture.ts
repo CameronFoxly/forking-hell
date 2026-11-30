@@ -72,7 +72,7 @@ class Probe extends Phaser.Scene {
       world.draw(simulation, {
         started: true, reducedMotion: view.reduced ?? false, best: view.best ?? 0, touch: false, delta: 0,
         hitFlash: view.hitFlash,
-        lesson: view.lesson ? { number: 5, title: 'COLLECT YOUR REWARD', caption: 'TOUCH COINS TO COLLECT THEM.', finished: false } : undefined,
+        lesson: view.lesson ? { number: 5, total: 5, title: 'COLLECT YOUR REWARD', caption: 'TOUCH COINS TO COLLECT THEM.', finished: false } : undefined,
       }, frame, 'Idle', 0);
       const canvas = this.game.canvas, box = canvas.getBoundingClientRect();
       crt.update({ ...simulation.config.crt, enabled: Number(view.crt ?? false) }, {

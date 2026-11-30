@@ -1,9 +1,14 @@
 import { expect, test } from './browser-fixture';
 import type { Page } from '@playwright/test';
 import { DEFAULTS } from '../src/tuning';
+import { LESSONS } from '../src/tutorial';
 
 const demo = (page: Page) => page.evaluate(() => window.forkingHell.tutorial());
 const state = (page: Page) => page.evaluate(() => window.forkingHell.snapshot());
+async function next(page: Page): Promise<void> {
+  await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
+  await page.keyboard.press('ArrowRight');
+}
 async function open(page: Page): Promise<void> {
   await page.goto('/'); await page.locator('#tutorial-start').click();
   await expect(page.locator('#tutorial-next')).toBeFocused();
@@ -28,7 +33,7 @@ test('scripted inputs render a real shot, freeze/reverse it and jump over it bef
         const nextGap = shot.pose.x - state.x;
         if (gap > 0 && nextGap <= 0) result.jumpedAbove = state.y > shot.pose.y + 12;
         gap = nextGap;
-        if (demo.frame >= 75 && demo.frame < 120) result.frozen.push(shot.pose.x);
+        if (demo.lesson === 1) result.frozen.push(shot.pose.x);
         if (priorX !== null && shot.pose.x !== priorX) result.directions.push(Math.sign(shot.pose.x - priorX));
         priorX = shot.pose.x;
       }
@@ -37,8 +42,11 @@ test('scripted inputs render a real shot, freeze/reverse it and jump over it bef
         const actual = [...document.querySelectorAll<HTMLElement>('[data-keycap].pressed')].map(e => e.dataset.keycap!).sort();
         result.pressed.push([expected.join(), actual.join()]);
       }
-      if (demo.finished) resolve(result);
-      else requestAnimationFrame(sample);
+      if (demo.finished && demo.lesson === 4) resolve(result);
+      else {
+        if (demo.finished) document.querySelector<HTMLButtonElement>('#tutorial-next')!.click();
+        requestAnimationFrame(sample);
+      }
     };
     requestAnimationFrame(sample);
   }));
@@ -52,7 +60,7 @@ test('scripted inputs render a real shot, freeze/reverse it and jump over it bef
   expect(evidence.pressed.length).toBeGreaterThan(20);
   for (const [expected, actual] of evidence.pressed) expect(actual).toBe(expected);
   expect(errors).toEqual([]);
-  expect((await demo(page))!.lesson).toBe(0);
+  expect((await demo(page))!.lesson).toBe(4);
   const finished = await demo(page), finishedState = await state(page);
   await page.waitForTimeout(300);
   expect(await demo(page)).toEqual(finished);
@@ -61,24 +69,24 @@ test('scripted inputs render a real shot, freeze/reverse it and jump over it bef
   expect(await page.evaluate(() => window.forkingHell.diagnostics().worldPixelScales.every(n => n === 1))).toBe(true);
 });
 
-test('each lesson establishes its own prerequisites and finishes back at a clean intro', async ({ page }) => {
-  test.setTimeout(45000);
+test('one continuous curriculum finishes back at a clean isolated intro', async ({ page }) => {
+  test.setTimeout(90000);
   const preferences = { best: 765, reducedMotion: true, sound: false, music: false };
   await page.addInitScript(saved => localStorage.setItem('forking-hell:v1', JSON.stringify(saved)), preferences);
   await open(page);
-  for (let lesson = 1; lesson < 5; lesson++) {
-    await page.keyboard.press('ArrowRight');
+  for (let lesson = 0; lesson < LESSONS.length; lesson++) {
+    if (lesson) await next(page);
     await expect.poll(async () => (await demo(page))?.lesson).toBe(lesson);
-    if (lesson === 1) {
+    if (lesson === 5) {
       await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
-      expect((await state(page)).covered).toEqual(['0:0']);
-    } else if (lesson === 2) {
-      await page.waitForFunction(() => window.forkingHell.snapshot().staged.includes('0:0'));
+      expect(new Set((await state(page)).covered)).toEqual(new Set(['0:1', '0:0']));
+    } else if (lesson === 7) {
+      await page.waitForFunction(() => window.forkingHell.snapshot().staged.includes('0:1'));
       expect((await state(page)).converted).toBe(0);
-    } else if (lesson === 3) {
+    } else if (lesson === 10) {
       await page.waitForFunction(() => window.forkingHell.snapshot().converted === 1);
       expect((await state(page)).health).toBe(3);
-    } else {
+    } else if (lesson === 14) {
       await page.waitForFunction(() => window.forkingHell.snapshot().coinCount === 3);
       expect((await state(page)).coinCount).toBe(3);
     }
@@ -118,6 +126,7 @@ test('Tutorial activation and fresh-key advancement preserve native navigation a
   await page.keyboard.press('Shift+Tab'); await expect(page.locator('#tutorial-exit')).toBeFocused();
   await page.keyboard.press('ArrowDown'); await expect(page.locator('#tutorial-next')).toBeFocused();
   for (let index = 0; index < 4; index++) {
+    await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
     await page.keyboard.down('ArrowRight'); await page.keyboard.down('ArrowRight'); await page.keyboard.down('ArrowRight');
     expect((await demo(page))!.lesson).toBe(index + 1);
     await page.keyboard.up('ArrowRight');
@@ -138,22 +147,21 @@ test('Tutorial activation and fresh-key advancement preserve native navigation a
 
 test('Left replays, early Left goes back, pointer controls match, and paused time does not consume the window', async ({ page, isMobile }) => {
   await open(page);
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(() => window.forkingHell.tutorial()!.elapsed > 1.1);
-  await page.keyboard.down('ArrowLeft'); await page.keyboard.down('ArrowLeft');
-  expect((await demo(page))!.lesson).toBe(2);
-  expect((await demo(page))!.elapsed).toBeLessThan(1);
-  await page.keyboard.up('ArrowLeft');
+  await next(page); await next(page);
   const replayBox = (await page.locator('#tutorial-replay').boundingBox())!;
   await page.locator('#tutorial-pause').focus();
-  await page.keyboard.press('ArrowLeft');
-  expect((await demo(page))!.lesson).toBe(1);
+  await page.waitForFunction(() => window.forkingHell.tutorial()!.finished);
+  await page.keyboard.down('ArrowLeft'); await page.keyboard.down('ArrowLeft');
+  await page.keyboard.up('ArrowLeft');
   await page.keyboard.press('Enter');
+  expect((await demo(page))!.lesson).toBe(2);
   const elapsed = (await demo(page))!.elapsed;
   expect(elapsed).toBeLessThan(1);
   await page.waitForTimeout(1100);
   expect((await demo(page))!.elapsed).toBe(elapsed);
   await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowLeft');
+  expect((await demo(page))!.lesson).toBe(1);
   // Dispatch a fresh native pointer immediately, without spending the one-second
   // window waiting for the test runner's multi-frame actionability checks.
   if (isMobile) await page.touchscreen.tap(replayBox.x + replayBox.width / 2, replayBox.y + replayBox.height / 2);
@@ -161,7 +169,7 @@ test('Left replays, early Left goes back, pointer controls match, and paused tim
   expect((await demo(page))!.lesson).toBe(0);
   await page.keyboard.press('ArrowLeft');
   expect((await demo(page))!.lesson).toBe(0);
-  await page.waitForFunction(() => window.forkingHell.tutorial()!.elapsed > 1.1);
+  await page.waitForFunction(() => window.forkingHell.tutorial()!.finished);
   if (isMobile) await page.locator('#tutorial-replay').tap(); else await page.locator('#tutorial-replay').click();
   expect((await demo(page))!.elapsed).toBeLessThan(1);
 });
@@ -178,49 +186,66 @@ test('disposable browser audio never connects to an output destination', async (
   expect(peak).toBe(0);
 });
 
-test('lesson captions stay screen-centered and camera framing is identical across Next, Replay, Previous and holds', async ({ page }) => {
-  test.setTimeout(40000);
+test('every consecutive rendered boundary is identical outside caption UI, including replay incoming frames', async ({ page }, info) => {
+  test.setTimeout(120000);
   await open(page);
-  const camera = await page.evaluate(() => {
-    const view = window.forkingHell.diagnostics();
-    return [view.zoom, ...view.cameraOrigin];
-  });
-  const still = async (): Promise<void> => {
-    await page.waitForTimeout(80);
-    expect(await page.evaluate(() => {
-      const view = window.forkingHell.diagnostics();
-      return [view.zoom, ...view.cameraOrigin];
-    })).toEqual(camera);
-  };
-  const titlePixels = (): Promise<number[]> => page.evaluate(() => {
+  const result = await page.evaluate(() => new Promise<{
+    boundaries: { lesson: number; pixels: number; state: boolean; initialFrame: number }[];
+    replays: { lesson: number; pixels: number; state: boolean }[];
+  }>(resolve => {
     const canvas = document.querySelector('canvas')!, gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')!;
     const scale = window.forkingHell.diagnostics().physicalPixelScale;
-    const pixels = new Uint8Array(480 * 12 * scale * scale * 4);
-    gl.readPixels(0, canvas.height - 59 * scale, 480 * scale, 12 * scale, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    const white = [];
-    for (let i = 0; i < pixels.length; i += 4) if (pixels[i]! > 180 && pixels[i + 1]! > 180 && pixels[i + 2]! > 180) white.push(i / 4);
-    return white;
-  });
-  const title = await titlePixels();
-  expect(title.length).toBeGreaterThan(30);
-  const scale = await page.evaluate(() => window.forkingHell.diagnostics().physicalPixelScale);
-  const columns = title.map(pixel => pixel % (480 * scale) / scale);
-  expect(Math.abs((Math.min(...columns) + Math.max(...columns)) / 2 - 240)).toBeLessThan(3);
-  await page.waitForFunction(() => window.forkingHell.tutorial()!.frame > 48);
-  await still(); expect(await titlePixels()).toEqual(title);
-  await page.keyboard.press('ArrowRight'); await still();
-  await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
-  await still(); await page.keyboard.press('ArrowRight'); await still();
-  await page.waitForFunction(() => window.forkingHell.tutorial()!.finished); await still();
-  await page.keyboard.press('ArrowRight'); await still();
-  await page.keyboard.press('ArrowLeft'); await still();
-  expect((await demo(page))!.lesson).toBe(2);
-  await page.waitForFunction(() => window.forkingHell.tutorial()!.elapsed > 1.1);
-  await page.keyboard.press('ArrowLeft'); await still();
-  expect((await demo(page))!.lesson).toBe(2);
+    const capture = () => {
+      const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const view = window.forkingHell.diagnostics();
+      return { pixels, state: JSON.stringify([window.forkingHell.snapshot(), window.forkingHell.projectiles(),
+        window.forkingHell.coinCollection(), view.zoom, view.cameraOrigin]) };
+    };
+    const differences = (a: ReturnType<typeof capture>, b: ReturnType<typeof capture>) => {
+      let changed = 0;
+      for (let i = 0; i < a.pixels.length; i += 4) {
+        const row = (canvas.height - 1 - Math.floor(i / 4 / canvas.width)) / scale;
+        if (row >= 44 && row < 80) continue;
+        if (a.pixels[i] !== b.pixels[i] || a.pixels[i + 1] !== b.pixels[i + 1] || a.pixels[i + 2] !== b.pixels[i + 2]) changed++;
+      }
+      return { pixels: changed, state: a.state === b.state };
+    };
+    const result = { boundaries: [] as { lesson: number; pixels: number; state: boolean; initialFrame: number }[],
+      replays: [] as { lesson: number; pixels: number; state: boolean }[] };
+    const incoming = new Map<number, ReturnType<typeof capture>>(), replayed = new Set<number>();
+    let end: ReturnType<typeof capture> | null = null, replay = false;
+    const sample = (): void => {
+      const demo = window.forkingHell.tutorial()!;
+      if (end) {
+        const frame = capture();
+        if (replay) result.replays.push({ lesson: demo.lesson, ...differences(incoming.get(demo.lesson)!, frame) });
+        else result.boundaries.push({ lesson: demo.lesson, ...differences(end, frame), initialFrame: demo.frame });
+        incoming.set(demo.lesson, frame); end = null; replay = false;
+      }
+      if (demo.finished) {
+        if ([2, 7, 10, 14].includes(demo.lesson) && !replayed.has(demo.lesson)) {
+          replayed.add(demo.lesson); end = capture(); replay = true;
+          document.querySelector<HTMLButtonElement>('#tutorial-replay')!.click();
+        } else if (demo.lesson === demo.total - 1) { resolve(result); return; }
+        else {
+          end = capture();
+          document.querySelector<HTMLButtonElement>('#tutorial-next')!.click();
+        }
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+  await info.attach('boundary-comparisons.json', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
+  expect(result.boundaries).toHaveLength(LESSONS.length - 1);
+  for (const boundary of result.boundaries) expect(boundary).toMatchObject({ pixels: 0, state: true, initialFrame: 0 });
+  expect(result.replays).toHaveLength(4);
+  for (const replay of result.replays) expect(replay).toMatchObject({ pixels: 0, state: true });
 });
 
 test('tutorial focus loss, pause and viewport recovery freeze both clocks until explicit resume', async ({ page }) => {
+  test.setTimeout(60000);
   await open(page);
   await page.waitForFunction(() => window.forkingHell.tutorial()!.frame >= 40);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
@@ -233,11 +258,13 @@ test('tutorial focus loss, pause and viewport recovery freeze both clocks until 
   await expect(page.locator('#resume')).toBeFocused();
   await page.keyboard.press('Enter');
   await page.waitForFunction(frame => window.forkingHell.tutorial()!.frame > frame, frozen!.frame);
+  await next(page); await next(page); await next(page);
   await page.waitForFunction(() => window.forkingHell.tutorial()!.input.jump);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   const airborne = await state(page);
   expect(airborne.airJumpAvailable).toBe(true);
   await page.locator('#resume').click();
+  await next(page);
   await page.waitForFunction(() => window.forkingHell.snapshot().y === 0);
   expect((await state(page)).airJumpAvailable).toBe(true);
   expect((await state(page)).health).toBe(3);
@@ -273,6 +300,7 @@ test('touch next/exit controls remain reachable and demo entry does not change t
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
     for (let n = 0; n < repeat; n++) {
+      await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
       if (isMobile) await page.locator('#tutorial-next').tap(); else await page.locator('#tutorial-next').click();
     }
     expect((await demo(page))!.lesson).toBe(repeat);
@@ -300,6 +328,7 @@ test('portrait tutorial navigation stays outside the animated action with full t
       expect(box.y).toBeGreaterThan(canvas.y + canvas.height);
       expect(box.y + box.height).toBeLessThanOrEqual(game.y + game.height);
     }
+    await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
     await page.locator('#tutorial-next').tap();
   }
   expect((await demo(page))!.lesson).toBe(2);

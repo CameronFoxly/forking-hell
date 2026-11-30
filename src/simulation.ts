@@ -300,6 +300,12 @@ export class Simulation {
     this.ensurePathCoins(0, 0);
   }
 
+  clone(): Simulation {
+    const { encounterSource, pathCoinSource, ...state } = this;
+    // Clone the whole graph together so spatial indexes retain object identity.
+    return Object.assign(new Simulation(this.seed, this.config, encounterSource, pathCoinSource), structuredClone(state));
+  }
+
   get top(): Branch { return this.branches[this.branches.length - 1]!; }
   get depth(): number { return this.branches.length - 1; }
   get attackRange(): number { return this.config.enemies.shotLife * this.config.enemies.shotSpeed + 30; }

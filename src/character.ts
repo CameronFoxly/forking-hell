@@ -56,6 +56,11 @@ export class CharacterAnimation {
 
   constructor(readonly atlas: CharacterAtlas, public settings: Tuning['character'] = DEFAULTS.character) {}
   get frame(): CharacterFrame { return this.atlas[this.clip][this.index]!; }
+  snapshot() {
+    return { clip: this.clip, index: this.index, hitFlash: this.hitFlash, elapsed: this.elapsed,
+      firstDraw: this.firstDraw, launchAdvance: this.launchAdvance, landing: this.landing };
+  }
+  restore(state: ReturnType<CharacterAnimation['snapshot']>): void { Object.assign(this, state); }
   reset(): void { this.clip = 'Idle'; this.index = 0; this.elapsed = 0; this.firstDraw = false; this.launchAdvance = false; this.landing = null; this.hitFlash = null; }
   hit(): void { this.hitFlash = 'white'; }
   jumped(): void { this.enter('Jump_Up', true); this.firstDraw = true; this.landing = null; }

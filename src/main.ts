@@ -168,9 +168,9 @@ function describeLesson(): void {
 function enterTutorial(): void {
   if (!introReady()) return;
   clearTutorialInput();
-  tutorial = new TutorialDemo();
-  simulation = tutorial.game;
   character?.reset();
+  tutorial = new TutorialDemo(character ?? undefined);
+  simulation = tutorial.game;
   tutorialPanel.hidden = false;
   element('intro-actions').hidden = true;
   element<HTMLButtonElement>('tuning-toggle').disabled = true;
@@ -209,16 +209,16 @@ function exitTutorial(finished = false): void {
   returnToMenu(finished ? startButton : tutorialButton);
 }
 function nextLesson(): void {
-  if (!tutorial || simulation.paused || !viewportFits || !errorPanel.hidden) return;
+  if (!tutorial || !tutorial.finished || simulation.paused || !viewportFits || !errorPanel.hidden) return;
   clearTutorialInput();
   if (!tutorial.advance()) { exitTutorial(true); return; }
-  simulation = tutorial.game; character?.reset(); describeLesson();
+  simulation = tutorial.game; describeLesson();
 }
 function replayLesson(): void {
   if (!tutorial || simulation.paused || !viewportFits || !errorPanel.hidden) return;
   clearTutorialInput();
   tutorial.replay();
-  simulation = tutorial.game; character?.reset(); describeLesson();
+  simulation = tutorial.game; describeLesson();
 }
 installControlIcons();
 controls = new Controls(() => { void audio.unlock(); }, () => ready && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
@@ -456,7 +456,7 @@ class GameScene extends Phaser.Scene {
       }),
       tutorial: () => tutorial ? ({
         lesson: tutorial.lesson, finished: tutorial.finished, elapsed: tutorial.elapsed, frame: tutorial.frame, prepared: tutorial.prepared,
-        caption: tutorial.caption, input: { ...tutorial.input }, actionTime: simulation.realTime,
+        caption: tutorial.caption, input: { ...tutorial.input }, actionTime: simulation.realTime, total: LESSONS.length,
       }) : null,
       coinCollection: () => ({
         actionTime: simulation.realTime, count: simulation.coinCount, pending: simulation.pendingCoinCount,
@@ -475,9 +475,11 @@ class GameScene extends Phaser.Scene {
     if (this.activeSimulation !== simulation) {
       this.activeSimulation = simulation; this.accumulator = 0;
       audio.reset();
-      character.reset(); character.settings = simulation.config.character;
+      if (!tutorial) character.reset();
+      character.settings = simulation.config.character;
     }
-    if ((started || tutorial) && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
+    const incoming = tutorial?.presentIncoming ?? false;
+    if ((started || tutorial) && !incoming && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
       this.accumulator += Math.min(delta / 1000, 0.1);
       while (this.accumulator >= STEP) {
         const firstEvent = simulation.events.length;
@@ -493,7 +495,7 @@ class GameScene extends Phaser.Scene {
           if (input.branch) input.forkTargets = this.world.forkTargets(simulation);
           simulation.step(input, STEP, reducedMotion);
         }
-        for (const event of simulation.events.slice(firstEvent)) {
+        for (const event of tutorial ? [] : simulation.events.slice(firstEvent)) {
           if (event === 'jump' || event === 'air-jump') character.jumped();
           if (event === 'land') character.landed();
           if (event === 'hit') character.hit();
@@ -501,7 +503,7 @@ class GameScene extends Phaser.Scene {
         this.accumulator -= STEP;
       }
     } else this.accumulator = 0;
-    if (!simulation.paused && !simulation.gameOver && !tutorial?.finished) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
+    if (!tutorial && !simulation.paused && !simulation.gameOver) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
     if (tutorial) controls.showDemonstration(simulation.paused ? null : tutorial.input);
     for (const event of simulation.events) {
       if (event === 'branch-limit' && simulation.branchLimitActive) status.textContent = BRANCH_LIMIT_MESSAGE;
@@ -513,8 +515,8 @@ class GameScene extends Phaser.Scene {
     this.palette.strength = simulation.config.effects.paletteStrength;
     this.world.draw(simulation, {
       started: showingGame, reducedMotion, best, touch, hitFlash: character.hitFlash,
-      delta: tutorial?.finished ? 0 : Math.min(0.1, delta / 1000), effectDelta: delta / 1000,
-      lesson: tutorial ? { number: tutorial.lesson + 1, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
+      delta: tutorial?.finished || incoming ? 0 : Math.min(0.1, delta / 1000), effectDelta: incoming ? 0 : delta / 1000,
+      lesson: tutorial ? { number: tutorial.lesson + 1, total: LESSONS.length, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
     }, character.frame, character.clip, character.index);
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
     const { scale, dpr } = this.presentation;
@@ -532,7 +534,11 @@ class GameScene extends Phaser.Scene {
       active: this.crt.active, budgetBlocked: this.crt.budgetBlocked, reduced: reducedMotion,
       mobile: touch || canvas.width / this.presentation.dpr < 700, started,
     });
-    if (!simulation.paused && !tutorial?.finished) character.afterDraw();
+    if (!simulation.paused && !tutorial) character.afterDraw();
+    if (tutorial) {
+      tutorial.presentIncoming = false;
+      element('tutorial-next').setAttribute('aria-disabled', String(!tutorial.finished));
+    }
     if (started && simulation.gameOver && element('game-over').hidden) {
       best = Math.max(best, simulation.coinCount);
       persist();

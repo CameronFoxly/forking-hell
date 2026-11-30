@@ -5,7 +5,7 @@ declare global {
     forkingHell: {
       tutorial(): {
         lesson: number; finished: boolean; elapsed: number; frame: number; prepared: boolean; caption: string;
-        input: import('./simulation').Input; actionTime: number;
+        input: import('./simulation').Input; actionTime: number; total: number;
       } | null;
       snapshot(): {
         x: number; y: number; time: number; depth: number; health: number; mapStart: number;

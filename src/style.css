@@ -20,7 +20,7 @@ button {
 }
 button:hover { background: #352558; border-color: #a17be3; color: #f5ecff; }
 button:active, button.pressed { background: #352558; color: #75f6ec; box-shadow: inset 0 -3px #75f6ec; }
-button:disabled { opacity: .5; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
 [hidden] { display: none !important; }
 main { height: 100dvh; min-height: 320px; display: flex; flex-direction: column; }

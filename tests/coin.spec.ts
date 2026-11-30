@@ -12,8 +12,19 @@ declare global { interface Window {
 
 async function rewardLesson(page: Page): Promise<void> {
   await page.goto('/'); await page.locator('#tutorial-start').click();
-  for (let n = 0; n < 4; n++) await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(() => window.forkingHell.tutorial()?.lesson === 4 && window.forkingHell.tutorial()?.prepared);
+  for (let n = 0; n < 10; n++) {
+    await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
+    await page.keyboard.press('ArrowRight');
+  }
+  await page.evaluate(() => {
+    const advance = (): void => {
+      const demo = window.forkingHell.tutorial();
+      if (!demo || demo.lesson >= 14) return;
+      if (demo.finished) document.querySelector<HTMLButtonElement>('#tutorial-next')!.click();
+      requestAnimationFrame(advance);
+    };
+    requestAnimationFrame(advance);
+  });
 }
 
 test('real contact pickups fly to the HUD and count only on impact on desktop and touch', async ({ page }) => {
@@ -73,8 +84,15 @@ test('real contact pickups fly to the HUD and count only on impact on desktop an
 
 test('pause freezes a live pickup, and tutorial exit/restart cancel pending arrivals', async ({ page }) => {
   await rewardLesson(page);
-  await page.waitForFunction(() => window.forkingHell.coinCollection().flights.length > 0);
-  await page.locator('#tutorial-pause').click();
+  await page.evaluate(() => new Promise<void>(resolve => {
+    const sample = (): void => {
+      if (window.forkingHell.coinCollection().flights.length > 0) {
+        document.querySelector<HTMLButtonElement>('#tutorial-pause')!.click();
+        resolve();
+      } else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
   const before = await page.evaluate(() => window.forkingHell.coinCollection());
   expect(before.flights.length).toBeGreaterThan(0);
   await page.waitForTimeout(200);

@@ -222,7 +222,7 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
 });
 
 test('Main menu cancels pending runs, preserves earned best and supports tutorial return with music', async ({ page }, info) => {
-  test.setTimeout(60000);
+  test.setTimeout(90000);
   await page.addInitScript(() => {
     localStorage.setItem('forking-hell:v1', localStorage.getItem('forking-hell:v1') ??
       JSON.stringify({ bestCoins: 0, sound: false, soundtrackEnabled: true, reducedMotion: false }));
@@ -282,7 +282,10 @@ test('Main menu cancels pending runs, preserves earned best and supports tutoria
   expect(await best()).toBe(0); expect(await music()).toBe(0);
   expect(await page.evaluate(() => window.forkingHell.coinCollection())).toMatchObject({ pending: 0, flights: [] });
   await page.locator('#tutorial-start').click(); await expect.poll(music).toBe(1);
-  for (let lesson = 0; lesson < 4; lesson++) await page.locator('#tutorial-next').click();
+  for (let lesson = 0; lesson < 11; lesson++) {
+    await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
+    await page.keyboard.press('ArrowRight');
+  }
   await page.waitForFunction(() => window.forkingHell.snapshot().coinCount > 0);
   await page.locator('#tutorial-pause').click(); await mainMenu(); expect(await best()).toBe(0);
   await page.locator('#start').click(); await expect.poll(music).toBe(1);

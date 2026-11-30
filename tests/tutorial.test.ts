@@ -1,119 +1,111 @@
 import { describe, expect, it } from 'vitest';
 import { LESSONS, TutorialDemo } from '../src/tutorial';
-import { DEFAULTS } from '../src/tuning';
+import { CharacterAnimation, parseCharacterAtlas } from '../src/character';
+import atlas from '../public/assets/octocat.json';
 
-describe('scripted tutorial using real gameplay', () => {
-  it('moves one emitted shot forward, holds it, reverses it, then jumps safely across it', () => {
-    const demo = new TutorialDemo();
-    const positions = new Map<number, { id: string; x: number; playerX: number }>();
-    let crossedAbove = false, previousGap = Infinity;
-    for (let n = 0; n < demo.duration; n++) {
-      demo.step([demo.target]);
-      const shot = [...demo.game.shots.values()][0], pose = shot && demo.game.shotPose(shot);
-      if (pose) {
-        const gap = pose.x - demo.game.player.x;
-        if (previousGap > 0 && gap <= 0) crossedAbove = demo.game.playerWorldY > pose.y + 12;
-        previousGap = gap;
-        if ([69, 100, 123, 141].includes(demo.frame)) positions.set(demo.frame, { id: shot!.id, x: pose.x, playerX: demo.game.player.x });
-      }
-      expect(demo.game.player.health).toBe(3);
+const visible = ['0:0', '0:1'];
+const finish = (demo: TutorialDemo) => { while (!demo.finished) demo.step(visible); };
+const seek = (demo: TutorialDemo, lesson: number) => {
+  while (demo.lesson < lesson) { finish(demo); expect(demo.advance()).toBe(true); }
+};
+
+describe('continuous tutorial using real gameplay', () => {
+  it('uses one short sentence per step while preserving the original curriculum', () => {
+    for (const step of LESSONS) {
+      expect(step.description.match(/[.!?]/g)).toHaveLength(1);
+      expect(step.description.length).toBeLessThanOrEqual(60);
     }
-    expect(positions.size).toBe(4);
-    expect(positions.get(69)).toEqual(positions.get(100));
-    expect(positions.get(100)).toEqual(positions.get(123));
-    expect(positions.get(141)!.id).toBe(positions.get(69)!.id);
-    expect(positions.get(141)!.x).toBeGreaterThan(positions.get(123)!.x);
-    expect(positions.get(141)!.playerX).toBeLessThan(positions.get(123)!.playerX);
-    expect(crossedAbove).toBe(true);
+    expect(LESSONS.map(step => step.description).join(' ')).toMatch(/UNSTAGED|ONLY STAGED/);
+  });
+
+  it('advances, freezes and reverses the same shot, then jumps safely across it', () => {
+    const demo = new TutorialDemo();
+    finish(demo);
+    const shot = [...demo.game.shots.values()][0]!;
+    const before = demo.game.shotPose(shot);
+    demo.advance(); finish(demo);
+    expect(demo.game.shotPose(shot)).toEqual(before);
+    demo.advance(); finish(demo);
+    expect(demo.game.shotPose(shot)!.x).toBeGreaterThan(before!.x);
+    demo.advance();
+    let gap = Infinity, above = false;
+    while (!demo.finished) {
+      demo.step(visible);
+      const pose = demo.game.shotPose(shot)!;
+      const next = pose.x - demo.game.player.x;
+      if (gap > 0 && next <= 0) above = demo.game.playerWorldY > pose.y + 12;
+      gap = next;
+    }
+    expect(above).toBe(true);
+    demo.advance(); finish(demo);
     expect(demo.game.player.grounded).toBe(true);
+    expect(demo.game.player.health).toBe(3);
   });
 
-  it('plays each lesson once, holds its result, and replays with clean real transactions', () => {
-    const demo = new TutorialDemo();
+  it('preserves every full boundary and restores independent complete replay snapshots', () => {
+    const animation = new CharacterAnimation(parseCharacterAtlas(atlas, 130, 135));
+    const demo = new TutorialDemo(animation);
     for (let lesson = 0; lesson < LESSONS.length; lesson++) {
-      if (lesson) expect(demo.advance()).toBe(true);
-      for (let loop = 0; loop < 3; loop++) {
-        const start = demo.game;
-        for (let n = 0; n < demo.duration + 3; n++) {
-          demo.step([demo.target]);
-          expect(demo.game.player.health).toBe(3);
-          expect(demo.game.branches.length).toBeLessThanOrEqual(2);
-          expect(demo.game.shots.size).toBeLessThanOrEqual(1);
-        }
-        expect(demo.finished).toBe(true);
-        if (lesson >= 1 && lesson <= 2) expect(start.top.covered.has(demo.target)).toBe(true);
-        if (lesson === 2) expect(start.top.staged.has(demo.target)).toBe(true);
-        if (lesson >= 3) { expect(start.awarded.size).toBe(1); expect(start.isConverted(0, demo.target)).toBe(true); }
-        if (lesson === 4) expect(start.coinCount).toBe(3);
-        const held = [demo.frame, start.time, start.realTime, start.coinCount];
-        for (let n = 0; n < 180; n++) demo.step([demo.target]);
-        expect([demo.frame, start.time, start.realTime, start.coinCount]).toEqual(held);
-        demo.replay();
-        expect(demo.lesson).toBe(lesson);
-        expect(demo.frame).toBe(0);
-        expect(demo.game).not.toBe(start);
-      }
+      const incoming = demo.game.clone(), incomingFrame = animation.snapshot();
+      finish(demo);
+      const outgoing = demo.game.clone(), outgoingFrame = animation.snapshot(), sameGame = demo.game;
+      for (let n = 0; n < 180; n++) demo.step(visible);
+      expect(demo.game).toEqual(outgoing); expect(animation.snapshot()).toEqual(outgoingFrame);
+      demo.replay();
+      expect(demo.lesson).toBe(lesson); expect(demo.game).not.toBe(sameGame);
+      expect(demo.game).toEqual(incoming); expect(animation.snapshot()).toEqual(incomingFrame);
+      finish(demo);
+      expect(demo.game).toEqual(outgoing); expect(animation.snapshot()).toEqual(outgoingFrame);
+      const nextGame = demo.game;
+      expect(demo.advance()).toBe(lesson < LESSONS.length - 1);
+      expect(demo.game).toBe(nextGame);
+      expect(demo.game).toEqual(outgoing); expect(animation.snapshot()).toEqual(outgoingFrame);
     }
-    expect(demo.advance()).toBe(false);
-    expect(demo.game.config).toEqual(DEFAULTS);
+    expect(demo.game.coinCount).toBe(3);
+    expect(demo.game.awarded.size).toBe(1);
+    expect(demo.game.isConverted(0, demo.target)).toBe(true);
+    expect(demo.game.isConverted(0, '0:0')).toBe(false);
+    expect(demo.game.player.health).toBe(3);
   });
 
-  it('establishes each next lesson from any playback position and suspends both clocks on pause', () => {
-    for (const steps of [0, 1, 50, 180]) {
-      const demo = new TutorialDemo();
-      for (let lesson = 0; lesson < LESSONS.length; lesson++) {
-        if (lesson) demo.advance();
-        for (let n = 0; n < steps; n++) demo.step([demo.target], true);
-        demo.setPaused(true);
-        const before = [demo.frame, demo.game.realTime, demo.game.time];
-        for (let n = 0; n < 30; n++) demo.step([demo.target]);
-        expect([demo.frame, demo.game.realTime, demo.game.time]).toEqual(before);
-        demo.setPaused(false);
-        expect(demo.game.jumpParticles).toHaveLength(0);
-      }
-    }
-  });
-
-  it('uses active playback time for Replay versus Previous, including pause and the exact one-second boundary', () => {
+  it('does not skip unfinished steps and restores Previous from its true incoming state', () => {
     const demo = new TutorialDemo();
+    expect(demo.advance()).toBe(false);
+    finish(demo); demo.advance();
+    const second = demo.game.clone();
+    finish(demo); demo.advance(); demo.step(visible);
+    demo.replay();
+    expect(demo.lesson).toBe(1); expect(demo.game).toEqual(second);
+    finish(demo); demo.replay(); expect(demo.lesson).toBe(1);
     demo.replay(); expect(demo.lesson).toBe(0);
-    demo.advance(); demo.advance();
-    demo.step([demo.target]);
-    for (let n = 0; n < 59; n++) demo.step([demo.target]);
-    demo.setPaused(true);
-    for (let n = 0; n < 120; n++) demo.step([demo.target]);
-    demo.setPaused(false);
-    expect(demo.elapsed).toBeLessThan(1);
-    demo.replay(); expect(demo.lesson).toBe(1);
-    for (let n = 0; n < 60; n++) demo.step([demo.target]);
-    expect(demo.elapsed).toBe(1);
-    demo.replay(); expect(demo.lesson).toBe(1);
     demo.replay(); expect(demo.lesson).toBe(0);
   });
-  it('resumes a held scripted jump without creating an extra press or changing its trajectory', () => {
+
+  it('freezes both clocks and resumes held jumps without synthesizing another press', () => {
     const paused = new TutorialDemo(), reference = new TutorialDemo();
+    seek(paused, 3); seek(reference, 3);
     for (let frame = 0; frame < reference.duration; frame++) {
-      if (frame === 211) {
+      if (frame === 30) {
         expect(paused.input.jump).toBe(true);
         paused.setPaused(true);
-        for (let n = 0; n < 60; n++) paused.step([paused.target]);
+        const clocks = [paused.game.time, paused.game.realTime, paused.frame];
+        for (let n = 0; n < 120; n++) paused.step(visible);
+        expect([paused.game.time, paused.game.realTime, paused.frame]).toEqual(clocks);
         paused.setPaused(false);
       }
-      paused.step([paused.target]); reference.step([reference.target]);
+      paused.step(visible); reference.step(visible);
       expect(paused.game.player).toEqual(reference.game.player);
       expect(paused.game.events).toEqual(reference.game.events);
     }
     expect(paused.game.events.filter(event => event === 'jump')).toHaveLength(1);
   });
 
-  it('never invents visible coverage while preparing a lesson', () => {
+  it('uses displayed fork coverage rather than inventing prerequisites', () => {
     const demo = new TutorialDemo();
-    demo.advance(); demo.advance();
-    for (let n = 0; n < 10; n++) demo.step([]);
-    expect(demo.prepared).toBe(false);
-    expect(demo.game.depth).toBe(0);
-    demo.step([demo.target]);
-    expect(demo.prepared).toBe(true);
-    expect([...demo.game.top.covered]).toEqual([demo.target]);
+    seek(demo, 5);
+    while (!demo.finished) demo.step([], true);
+    expect(demo.game.depth).toBe(1);
+    expect([...demo.game.top.covered]).toEqual([]);
+    expect(demo.game.jumpParticles).toHaveLength(0);
   });
 });
