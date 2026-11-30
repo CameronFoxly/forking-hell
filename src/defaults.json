@@ -11,7 +11,7 @@
     "effects": { "particles": 9, "particleLife": 0.65, "particleSpread": 1, "shakeAmount": 2, "shakeDuration": 0.2, "shakeFrequency": 120, "paletteStrength": 1, "inactiveOpacity": 0.7, "highlightStrength": 0.65 },
     "jumpBurst": { "count": 6, "size": 2, "life": 0.28, "spread": 8, "speed": 26 },
     "doubleJumpBurst": { "count": 10, "size": 2, "life": 0.36, "spread": 12, "speed": 34 },
-    "jumpTrail": { "rate": 18, "size": 1, "life": 0.28, "spread": 2, "speed": 8 },
+    "jumpTrail": { "rate": 42, "size": 1, "life": 0.66, "spread": 7, "speed": 12 },
     "crt": { "enabled": 1, "opticalEnabled": 1, "opticalDesktop": 2, "opticalMobile": 1.25, "scanlinesEnabled": 0, "scanlineStrength": 0.16, "scanlinePeriod": 4.75, "glowEnabled": 1, "glowStrength": 0.65, "glowRadius": 2.25, "glowThreshold": 0.9, "curvatureEnabled": 1, "curvature": 0.02, "hudStrength": 1 },
     "motion": { "enabled": 1, "strength": 0.09, "exposureMs": 35, "maxWorldPixels": 3, "maxDesktopCss": 5, "maxMobileCss": 2 },
     "coins": { "popSpeed": 159, "spread": 48, "gravity": 640, "bounce": 0.42, "friction": 0.78, "shimmer": 0.65 },
