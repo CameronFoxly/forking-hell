@@ -40,9 +40,11 @@ Fresh Right advances; Left replays the current lesson, or goes to the previous l
 
 ## Branches, terrain and irreversible transactions
 
-Branches have stable instance IDs and sparse staged/converted sets. Encounter IDs identify lineage; reward keys combine the owner branch ID and encounter ID. Converted ancestry is cached by earliest active depth. Branching has no cost or arbitrary depth cap.
+Branches have stable instance IDs and sparse staged/converted sets. Encounter IDs identify lineage; reward keys combine the owner branch ID and encounter ID. Converted ancestry is cached by earliest active depth. Branching has no cost.
 
 The stack is iterative, not recursive object cloning. Each accepted fork copies an immutable `covered` set from the last displayed frame. The renderer records visible enemy bodies or switches on any rendered lane, testing their opaque art against the actual rounded/scaled presentation and final physical samples, excluding the opaque HUD. Chunk caches, render overscan, firing lookahead, decorative highlights and motion/glow fringes do not expand coverage. Camera motion or later regeneration never adds IDs to an existing fork.
+
+The simulation permits eight active forks above Main (nine total layers). A valid ninth attempt returns before changing branch identities, coverage, entities, coins or transition state. It emits one `branch-limit` feedback event and displays `8 branch limit` for 1.2 action seconds; attempts during that interval cannot restart the notice or pulse. Held input remains edge-triggered. Merging frees a slot, and accepted fork/merge, pause and new-simulation lifecycles clear the feedback. It is a quiet in-game pixel notice plus the existing accessible status, not a dismissible system-error notice.
 
 Only covered encounters become switches on the highest fork, at the ordinary 15-pixel height. Uncovered encounters remain normal dangerous bodies there, including firing shooters. Every unconverted lower copy remains active; main-only play never exposes switches. Shared `isSwitch`/`isOrdinaryActive` decisions drive drawing, staging, solid gates, contact and firing. Headless callers provide visible IDs explicitly with `branch(ids)` or `Input.forkTargets`; omitting them covers nothing rather than guessing a view.
 
@@ -102,7 +104,7 @@ Independent weights distribute spare space among internal gaps **and both chunk 
 
 Visible enemies are pooled. Rendering visits the camera's nearby branch lanes and spatially relevant coins/shots, with a fixed logical viewport. Coin simulation uses three local chunk queues, rotating at most 32 coins per chunk per step. Two collision passes inspect at most 16 neighbors per selected coin through branch/X cells. Thus at most 96 coins integrate and 3,072 neighbor entries are inspected per step, regardless of retained rewards. Resting floor coins skip integration; distant coins sleep and resume on return. Extremely large piles are time-sliced rather than silently deleted or granted a global reward cap.
 
-Exploration retains shot launch history, uncollected coins and permanent reward/branch state. This grows with explored content and branch copies. Infinite play on finite hardware is **not constant-memory**; 8/64/256-depth tests are stress cases, not caps. The benchmark reports retained growth separately from local query counts.
+Exploration retains shot launch history, uncollected coins and permanent reward/branch state. This grows with explored content and branch copies. Infinite play on finite hardware is **not constant-memory**, even with eight active forks. The benchmark exercises Main, four forks and the eight-fork limit, reporting retained growth separately from local query counts.
 
 ## Pixel composition and camera
 
@@ -119,6 +121,8 @@ Motion is independently disabled by reduced effects or pause. CRT uses explicit 
 The ink entry is `#08060f`, shared with Phaser clear color; outer DOM, fullscreen backdrop and letterbox surfaces are pure black. Original `#14102b` sprite ink explicitly maps to it before palette selection; foreground colors remain unchanged. Disabling optional effects restores exact palette-grid output.
 
 The physical output is 480x270 multiplied by an integer presentation scale derived from available space and DPR. HUD geometry is separate, in stable logical UI space; DOM text uses the original self-hosted Fork Pixel font. A world texel spans `camera.zoom * physicalPixelScale` physical display pixels. Below one physical pixel per texel, the display necessarily loses detail; this is distinct from an additional shader-induced resampling. Native world patches remain unchanged during zoom/pan. Final sampling admits GPU texture-coordinate edge ties, not blurred interpolation. A too-small viewport pauses and explains the limitation.
+
+Keyboard diagrams use 30-logical-pixel keys and scale by the fitted canvas presentation scale divided by DPR. Gameplay separately multiplies by the camera zoom relative to its opening anchor; tutorial hints remain screen-anchored. Positions snap to physical display pixels, so fullscreen, letterboxing and high-DPI resizing do not introduce a second display scale. Labels, glyphs and demonstrated pressed states share the transform. Touch gameplay keeps its independent touch controls.
 
 Graph support is the upper edge of a two-row bright band. The commit and connector centerline meet at `(forkX, -surfaceHeight + 1)` and terminate at `(forkX + rampLength, -childSurfaceHeight + 1)`. Per-column coverage samples the shared surface up to, but not beyond, the landing column; it does not extrapolate a high endpoint. Parent lanes remain continuous beneath main and nested ramps throughout the tween.
 

@@ -1,6 +1,18 @@
 # Validation
 
-## Current source: three-layer background stars
+## Current source: canvas-scaled hints and eight-fork limit
+
+All 173 unit tests, strict TypeScript/production build and 28 focused browser cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation. This is not a full historical browser-suite or physical-device claim.
+
+Gameplay and tutorial key cells now measure 60 CSS pixels on a 960-pixel-wide canvas and 120 on a 1,920-pixel canvas; previously both measured 32. The key/canvas ratio is 30/480, with a separate relative-camera factor in gameplay. Coverage includes actual fullscreen, equal-sized letterboxed canvases in different windows, high-DPI positioning, pan/backtracking and demonstrated pressed states. Physical-origin checks allow the browser's 1/64-CSS-pixel layout quantization. Touch gameplay keeps its independent controls.
+
+The simulation accepts eight forks above Main, rejects a ninth before any lineage/entity/reward/transition mutation, and permits another fork after merging down. Repeated direct calls and held input cannot extend or multiply the feedback. The pixel note reads `8 branch limit`, lasts 1.2 action seconds, and has a bounded two-world-pixel, 0.16-second shake. Reduced effects and zero shake amplitude suppress movement without suppressing the note. Pause/restart clear it. Existing impact-shake and shared-pixel connector checks still pass; the coin stress fixture retains 120 rewards using five targets across the legal eight forks instead of 40 forks.
+
+Real keyboard and touch-button captures show the accepted eighth fork, rejected ninth, note expiration, merge to seven and return to eight. Coin representations remain identical across the rejection. Captured shake offsets stay between -2 and 2, and the actual note is visible in desktop and touch output. The event-aligned browser sampler observes the short pulse rather than racing a separately dispatched keypress; tutorial pressed-state checks use the longer first-lesson movement beat.
+
+Session `hints-cap-review/` holds before/after gameplay/tutorial screenshots, measured dimensions, focused results and frame traces. Both review clips are decoded, nonblank, changing 30fps H.264/AAC: `cap.mp4` is 2.98 seconds at 960x540; `cap-mobile.mp4` is 4.60 seconds at 1440x810. Production audio is routed only to isolated MediaStream destinations with browser speaker output additionally muted. The user's active tuning browser is untouched. Local only; no public deployment, ZIP update or leaderboard work.
+
+## Three-layer background stars: `1480363`
 
 Four focused star-field unit tests, strict TypeScript/production build and all 12 rendering cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation. Coverage includes native one-texel stars, final physical samples, two-axis parallax, reversal, target growth, negative/distant coordinates, deterministic cell boundaries and existing character/junction rendering. At the deliberately extreme 0.3 zoom and 1x output, individual world texels can fall between physical samples; no larger or blurred replacement pixels are introduced. Render-target growth admits the same GPU sample-edge ties as the existing world-pixel tests, while native pixels and stable physical samples remain identical.
 

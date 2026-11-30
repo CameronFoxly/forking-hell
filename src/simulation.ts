@@ -8,6 +8,9 @@ import { interceptTime } from './intercept';
 export const STEP = 1 / 60;
 export const UNIT = 24;
 export const LANE = 58;
+export const MAX_BRANCHES = 8;
+export const BRANCH_LIMIT_MESSAGE = '8 branch limit';
+const BRANCH_LIMIT_NOTICE_TIME = 1.2;
 export const SPEED = DEFAULTS.character.speed;
 export const GRAVITY = DEFAULTS.physics.gravity;
 export const JUMP_HEIGHT = DEFAULTS.physics.jumpHeight;
@@ -46,7 +49,7 @@ export type JumpParticleKind = 'first' | 'second' | 'trail';
 export type JumpParticle = { id: number; kind: JumpParticleKind; x: number; y: number; vx: number; vy: number; bornAt: number; life: number; size: number };
 export const MAX_JUMP_PARTICLES = 128;
 export type Transition = { kind: 'branch' | 'merge'; age: number; from: number };
-export type GameEvent = 'jump' | 'land' | 'branch' | 'stage' | 'merge' | 'destroy' | 'combo' | 'pickup' | 'coin' | 'hit' | 'over';
+export type GameEvent = 'jump' | 'land' | 'branch' | 'branch-limit' | 'stage' | 'merge' | 'destroy' | 'combo' | 'pickup' | 'coin' | 'hit' | 'over';
 export type Player = { x: number; y: number; vy: number; grounded: boolean; health: number; invulnerable: number; facing: -1 | 1 };
 
 const EMPTY_INPUT: Input = { move: 0, jump: false, branch: false, merge: false };
@@ -281,6 +284,7 @@ export class Simulation {
   private mergeBlocked = false;
   private jumpFlight: { height: number; age: number; rise: number; holdWindow: number; released: boolean } | null = null;
   private shakeAt = -Infinity;
+  private branchLimitAt = -Infinity;
   private pushVelocity = 0;
   private airJumpReady = true;
   private nextJumpParticle = 0;
@@ -302,6 +306,8 @@ export class Simulation {
   get lane(): number { return this.config.branches.height; }
   get unit(): number { return this.config.branches.length; }
   get shakeAge(): number { return this.realTime - this.shakeAt; }
+  get branchLimitAge(): number { return this.realTime - this.branchLimitAt; }
+  get branchLimitActive(): boolean { return !this.paused && !this.gameOver && this.branchLimitAge < BRANCH_LIMIT_NOTICE_TIME; }
   get airJumpAvailable(): boolean { return this.airJumpReady; }
   get transitionDuration(): number { return this.transition?.kind === 'merge' ? this.config.branches.collapseDuration : this.config.branches.liftDuration; }
   pose(hazard: Encounter, time = this.time): ReturnType<typeof hazardPose> { return hazardPose(hazard, time, this.config.enemies, this.config.jumpers); }
@@ -370,6 +376,7 @@ export class Simulation {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+    this.branchLimitAt = -Infinity;
     this.direction = 0;
     this.held = { jump: false, branch: false, merge: false };
     this.endMergeHold();
@@ -385,6 +392,14 @@ export class Simulation {
 
   branch(visibleEncounters: readonly string[] = []): boolean {
     if (this.transition || this.gameOver || this.paused) return false;
+    if (this.depth >= MAX_BRANCHES) {
+      if (!this.branchLimitActive) {
+        this.branchLimitAt = this.realTime;
+        this.events.push('branch-limit');
+      }
+      return false;
+    }
+    this.branchLimitAt = -Infinity;
     this.endMergeHold();
     const source = this.top;
     for (const hazard of this.nearby(this.player.x - 18, this.player.x + 18)) {
@@ -426,6 +441,7 @@ export class Simulation {
 
   merge(): boolean {
     if (this.depth === 0 || this.transition || this.gameOver || this.paused) return false;
+    this.branchLimitAt = -Infinity;
     this.departingSwitchBodies.clear();
     this.transition = { kind: 'merge', age: 0, from: this.depth };
     return true;

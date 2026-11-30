@@ -1,5 +1,68 @@
 import { expect, test } from './browser-fixture';
 
+test('game and tutorial hints scale with actual canvas bounds, not viewport or DPR', async ({ page, isMobile }, info) => {
+  test.setTimeout(60000);
+  const measure = () => page.evaluate(() => {
+    const canvas = document.querySelector('canvas')!.getBoundingClientRect();
+    const diagram = document.getElementById('key-diagram')!.getBoundingClientRect();
+    const key = document.querySelector('[data-keycap="branch"]')!.getBoundingClientRect();
+    return {
+      canvas: canvas.width, key: key.width, left: (diagram.left - canvas.left) * devicePixelRatio,
+      top: (diagram.top - canvas.top) * devicePixelRatio, zoom: window.forkingHell.diagnostics().zoom,
+      layoutQuantum: devicePixelRatio / 32,
+    };
+  });
+  for (const mode of ['game', 'tutorial']) {
+    await page.goto('/');
+    await page.locator(mode === 'game' ? '#start' : '#tutorial-start').click();
+    const sizes = [];
+    const viewports = isMobile
+      ? [{ width: 850, height: 500 }, { width: 1300, height: 850 }, { width: 1500, height: 850 }]
+      : [{ width: 1000, height: 760 }, { width: 1960, height: 1360 }, { width: 2200, height: 1360 }];
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(100);
+      if (mode === 'game' && isMobile) {
+        await expect(page.locator('#key-diagram')).toBeHidden();
+        await expect(page.locator('#touch-controls')).toBeVisible();
+        continue;
+      }
+      const size = await measure(); sizes.push(size);
+      expect(size.key / size.canvas).toBeCloseTo(30 / 480, 4);
+      // Each DOMRect origin can round to a 1/64 CSS-pixel layout unit.
+      expect(Math.abs(size.left - Math.round(size.left))).toBeLessThan(size.layoutQuantum);
+      expect(Math.abs(size.top - Math.round(size.top))).toBeLessThan(size.layoutQuantum);
+    }
+    if (sizes.length) {
+      expect(sizes[1]!.canvas / sizes[0]!.canvas).toBeGreaterThan(1.7);
+      expect(sizes[1]!.key / sizes[0]!.key).toBeCloseTo(sizes[1]!.canvas / sizes[0]!.canvas, 4);
+      expect(sizes[2]!.canvas).toBe(sizes[1]!.canvas);
+      expect(sizes[2]!.key).toBe(sizes[1]!.key);
+    }
+    if (mode === 'game' && !isMobile) {
+      if (info.project.name === 'chromium') {
+        await page.locator('#fullscreen').click();
+        await page.waitForFunction(() => Boolean(document.fullscreenElement));
+        await page.waitForTimeout(100);
+        const full = await measure();
+        expect(full.key / full.canvas).toBeCloseTo(30 / 480, 4);
+        await page.locator('#fullscreen').click();
+        await page.waitForFunction(() => !document.fullscreenElement);
+      }
+      await page.locator('#game').focus();
+      await page.keyboard.press('KeyW');
+      await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
+      const zoomed = await measure();
+      expect(zoomed.key / zoomed.canvas).toBeCloseTo(30 / 480 * zoomed.zoom / .88, 4);
+    }
+    if (mode === 'tutorial') {
+      await page.locator('#tutorial-replay').click();
+      await expect(page.locator('#key-diagram .pressed').first()).toBeVisible({ timeout: 8000 });
+      await expect(page.locator('#tutorial-exit')).toBeVisible();
+    }
+  }
+});
+
 test('shared Git branch/merge glyphs retain hollow nodes and a solid left trunk at keycap and touch sizes', async ({ page }) => {
   await page.goto('/'); await page.locator('#tutorial-start').click();
   const results = await page.evaluate(async () => {
@@ -84,7 +147,9 @@ test('normal keycaps follow world pan and backtracking while tutorial captions/n
   await expect(page.locator('#tutorial-panel')).toBeHidden();
   await expect(page.locator('#status')).not.toContainText('JUMP, THEN');
   await page.reload(); await page.locator('#tutorial-start').click();
-  expect(await page.locator('#key-diagram').evaluate(node => (node as HTMLElement).style.left)).toBe('3%');
+  const tutorialLeft = await page.locator('#key-diagram').evaluate(node =>
+    parseFloat((node as HTMLElement).style.left) / document.querySelector('canvas')!.getBoundingClientRect().width);
+  expect(tutorialLeft).toBeCloseTo(.03, 2);
   await expect(page.locator('#tutorial-replay')).toBeVisible();
   await expect(page.locator('#tutorial-title')).toContainText('MOVE THROUGH TIME');
 });

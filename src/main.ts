@@ -6,7 +6,7 @@ import { installControlIcons } from './control-icons';
 import { attachCrt } from './crt';
 import { applyPixelComposition, fitCanvas, HEIGHT, WIDTH } from './pixel';
 import { WorldRenderer } from './renderer';
-import { Simulation, STEP } from './simulation';
+import { BRANCH_LIMIT_MESSAGE, Simulation, STEP } from './simulation';
 import { loadPreferences, savePreferences } from './preferences';
 import type { Preferences } from './preferences';
 import './style.css';
@@ -403,6 +403,7 @@ class GameScene extends Phaser.Scene {
         airJumpAvailable: simulation.airJumpAvailable,
         covered: [...simulation.top.covered],
         mapStart: simulation.mapStart,
+        branchLimit: simulation.branchLimitActive,
       }),
       diagnostics: () => ({
         engine: Phaser.VERSION, shaderPasses: this.palette.runs, logical: [WIDTH, HEIGHT],
@@ -413,6 +414,7 @@ class GameScene extends Phaser.Scene {
           id: hazard.id, kind: hazard.kind, ...simulation.pose(hazard),
         })),
         zoom: this.world.camera.zoom, cameraOrigin: [this.world.camera.originX, this.world.camera.originY],
+        shakePixels: this.world.shakePixels,
         worldPixelScales: this.world.pixelScales,
         highlightedCopies: this.world.highlightedCopies, tuning: tuningDocument(tuning),
         worldTarget: [this.world.composition.width, this.world.composition.height], filterResolution: this.palette.resolution,
@@ -484,7 +486,11 @@ class GameScene extends Phaser.Scene {
     } else this.accumulator = 0;
     if (!simulation.paused && !simulation.gameOver && !tutorial?.finished) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
     if (tutorial) controls.showDemonstration(simulation.paused ? null : tutorial.input);
-    for (const event of simulation.events) audio.play(event, simulation.mergeCombo, simulation.config.audio);
+    for (const event of simulation.events) {
+      if (event === 'branch-limit' && simulation.branchLimitActive) status.textContent = BRANCH_LIMIT_MESSAGE;
+      audio.play(event, simulation.mergeCombo, simulation.config.audio);
+    }
+    if (!simulation.branchLimitActive && status.textContent === BRANCH_LIMIT_MESSAGE) status.textContent = '';
     simulation.events.length = 0;
     const showingGame = started || tutorial !== null;
     this.palette.strength = simulation.config.effects.paletteStrength;
@@ -494,9 +500,10 @@ class GameScene extends Phaser.Scene {
       lesson: tutorial ? { number: tutorial.lesson + 1, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
     }, character.frame, character.clip, character.index);
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
-    keycaps.style.left = tutorial ? '3%' : `${placement.x / WIDTH * 100}%`;
-    keycaps.style.top = tutorial ? '31%' : `${placement.y / HEIGHT * 100}%`;
-    keycaps.style.transform = tutorial ? 'none' : `scale(${placement.scale})`;
+    const { scale, dpr } = this.presentation;
+    keycaps.style.left = `${Math.round((tutorial ? WIDTH * .03 : placement.x) * scale) / dpr}px`;
+    keycaps.style.top = `${Math.round((tutorial ? HEIGHT * .31 : placement.y) * scale) / dpr}px`;
+    keycaps.style.transform = `scale(${scale / dpr * (tutorial ? 1 : placement.scale)})`;
     const canvas = this.game.canvas;
     this.crt.update(simulation.config.crt, {
       width: canvas.width, height: canvas.height,

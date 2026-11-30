@@ -34,6 +34,8 @@ All coins require player contact; resting does not collect them. Contact gives a
 
 **Impact shake** shares `effects.shakeAmount`, `shakeDuration` and `shakeFrequency` between hits and completed merge landings. Each completed layer starts one bounded pixel-aligned pulse, including empty merges; target count does not multiply it. Releasing Merge stops future repeats but the accepted collapse still lands. Pause freezes the pulse, restart clears it, and reduced effects suppresses it. Shake affects presentation only, never support geometry, environmental time or motion-fringe velocity.
 
+Forks are capped at eight above Main. A rejected ninth attempt shows `8 branch limit` and reuses the shake settings with smaller ceilings of two world pixels and 0.16 seconds. Zero shake settings and reduced effects remain authoritative; an active hit/merge pulse takes priority rather than stacking. The cap notice is throttled and clears on pause or a successful merge/fork. There is no separate cap or hint-size control.
+
 ## CRT ranges and effective state
 
 Existing CRT values remain unchanged when v2 presets migrate. Normal-mode monitor controls span deliberately strong settings:

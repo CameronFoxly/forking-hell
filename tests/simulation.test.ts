@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATTACK_RANGE, encounters, firingTime, hazardPose, PLAYER_WIDTH, SHOT_LIFE, shotPosition, Simulation, SPEED, STEP, sweptHit, UNIT } from '../src/simulation';
+import { ATTACK_RANGE, encounters, firingTime, hazardPose, MAX_BRANCHES, PLAYER_WIDTH, SHOT_LIFE, shotPosition, Simulation, SPEED, STEP, sweptHit, UNIT } from '../src/simulation';
 import type { Encounter, Input } from '../src/simulation';
 import { firstShooter } from './encounter-fixtures';
 
@@ -331,7 +331,8 @@ describe('reversible hazards and stable projectile identities', () => {
     expect(game.shotsNear(40, 90, -20, 30).size).toBe(0);
   });
 
-  it.each([8, 64, 256])('supports depth %i without a gameplay cap or recursive stack traversal', depth => {
+  it('preserves conversion and coin rewards when merging all eight permitted forks', () => {
+    const depth = MAX_BRANCHES;
     const game = new Simulation(undefined, undefined, undefined, () => []);
     for (let i = 0; i < depth; i++) { game.branch(['0:0']); settle(game); }
     expect(game.depth).toBe(depth);

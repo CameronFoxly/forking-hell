@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { applyPixelComposition, COLORS as C, text, textWidth, WIDTH, HEIGHT } from './pixel';
 import { COIN_HUD, coinFlightPosition } from './coin-flight';
 import type { Simulation } from './simulation';
+import { BRANCH_LIMIT_MESSAGE } from './simulation';
 import type { CharacterFrame, Clip, HitFlash } from './character';
 import { CameraRig } from './camera';
 import { MotionFringes } from './motion-fringes';
@@ -36,6 +37,7 @@ export class WorldRenderer {
   private burstIds = new WeakMap<object, number>();
   private nextBurstId = 0;
   cameraX = 0;
+  shakePixels = 0;
   renderedHazards = 0;
   renderedShots = 0;
   highlightedCopies = 0;
@@ -203,7 +205,12 @@ export class WorldRenderer {
       this.presentation.resize(width, height);
     }
     const worldWidth = this.composition.width, worldHeight = this.composition.height;
-    const shake = !view.reducedMotion && game.shakeAge < effects.shakeDuration ? Math.round(Math.sin(game.shakeAge * effects.shakeFrequency) * effects.shakeAmount) : 0;
+    const impact = game.shakeAge < effects.shakeDuration;
+    const shakeAge = impact ? game.shakeAge : game.branchLimitAge;
+    const shakeDuration = impact ? effects.shakeDuration : Math.min(.16, effects.shakeDuration);
+    const shakeAmount = impact ? effects.shakeAmount : Math.min(2, effects.shakeAmount);
+    const shake = this.shakePixels = !view.reducedMotion && shakeAge < shakeDuration
+      ? Math.round(Math.sin(shakeAge * effects.shakeFrequency) * shakeAmount) : 0;
     this.cameraX = Math.floor(this.camera.left);
     this.sourceLeft = this.cameraX - 4;
     this.sourceTop = Math.ceil(this.camera.top) + 4;
@@ -452,6 +459,12 @@ export class WorldRenderer {
       text(g, view.lesson ? `DEMO ${view.lesson.number} / 5` : game.depth ? `FORK ${game.depth}` : 'MAIN', 252, 12, C.violet);
       text(g, `${game.top.staged.size} STAGED`, 330, 12, C.cyan);
       g.fillStyle(C.shadow).fillRect(12, 29, WIDTH - 24, 1);
+      if (game.branchLimitActive) {
+        const width = textWidth(BRANCH_LIMIT_MESSAGE), left = Math.round((WIDTH - width) / 2);
+        g.fillStyle(C.shadow).fillRect(left - 6, 40, width + 12, 19);
+        g.fillStyle(C.ink).fillRect(left - 5, 41, width + 10, 17);
+        text(g, BRANCH_LIMIT_MESSAGE, left, 46, C.pale);
+      }
       if (!game.gameOver && view.lesson) {
         const center = WIDTH / 2, top = 50;
         for (const [line, value] of [view.lesson.title, view.lesson.caption].entries()) {

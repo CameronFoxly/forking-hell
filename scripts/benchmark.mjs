@@ -3,16 +3,16 @@ import { arch, platform } from 'node:os';
 import { createServer } from 'vite';
 
 const loader = await createServer({ server: { middlewareMode: true, hmr: false } });
-const { Simulation, STEP, SPEED, CHUNK } = await loader.ssrLoadModule('/src/simulation.ts');
+const { Simulation, STEP, SPEED, CHUNK, MAX_BRANCHES } = await loader.ssrLoadModule('/src/simulation.ts');
 await loader.close();
 
 const input = { move: 0, jump: false, branch: false, merge: false };
 console.log(JSON.stringify({ platform: platform(), arch: arch(), node: process.version }));
-for (const depth of [8, 64, 256]) {
+for (const depth of [0, 4, MAX_BRANCHES]) {
   const game = new Simulation();
   game.player.invulnerable = 1e9;
   for (let n = 0; n < depth; n++) {
-    game.branch();
+    if (!game.branch()) throw new Error(`Benchmark fork ${n + 1} was rejected`);
     while (game.transition) { game.step(); game.events.length = 0; }
   }
   game.player.x = 490;

@@ -80,9 +80,10 @@ export class AudioEngine {
   }
 
   play(event: GameEvent, mergeCount = 1, tuning = DEFAULTS.audio): void {
+    if (event === 'branch-limit') return;
     if (!this.sound || this.suspended || !this.context || this.context.state !== 'running') return;
     if (event === 'coin' || event === 'pickup') { this.playCoin(event); return; }
-    const settings: Record<Exclude<GameEvent, 'pickup' | 'coin'>, [number, number, number]> = {
+    const settings: Record<Exclude<GameEvent, 'pickup' | 'coin' | 'branch-limit'>, [number, number, number]> = {
       jump: [220, 470, 0.1], land: [95, 65, 0.045], branch: [180, 640, 0.18], stage: [660, 990, 0.15],
       merge: [440, 110, 0.26], destroy: [600, 90, 0.08], combo: [660, 1320, 0.32], hit: [150, 44, 0.15], over: [220, 55, 0.45],
     };

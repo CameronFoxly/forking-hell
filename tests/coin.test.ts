@@ -11,15 +11,16 @@ const until = (game: Simulation, done: () => boolean, limit = 600) => {
   for (let n = 0; n < limit && !done(); n++) game.step();
   expect(done()).toBe(true);
 };
-function drops(depth = 1, collapseAll = true): Simulation {
-  const game = new Simulation(42, structuredClone(DEFAULTS), (_seed, chunk) => chunk === 0 ? [
-    { id: '0:0', kind: 'patrol', x: 232, phase: 0, period: 3.6 },
-    { id: '0:1', kind: 'patrol', x: 360, phase: 0, period: 3.6 },
-  ] : [], () => []);
+function drops(depth = 1, collapseAll = true, targetCount = 1): Simulation {
+  const targets = Array.from({ length: targetCount }, (_, index) => `0:${index}`);
+  const game = new Simulation(42, structuredClone(DEFAULTS), (_seed, chunk) => chunk === 0
+    ? Array.from({ length: Math.max(2, targetCount) }, (_, index) => ({
+      id: `0:${index}`, kind: 'patrol' as const, x: index === 1 ? 360 : 232 + index * 36, phase: 0, period: 3.6,
+    })) : [], () => []);
   for (let n = 0; n < depth; n++) {
-    game.branch(['0:0']); until(game, () => !game.transition);
+    game.branch(targets); until(game, () => !game.transition);
   }
-  game.stage('0:0');
+  for (const id of targets) game.stage(id);
   do {
     game.merge(); until(game, () => !game.transition);
   } while (collapseAll && game.depth);
@@ -116,7 +117,7 @@ describe('contact-only pickup and HUD arrival transactions', () => {
   });
 
   it('queues overlapping contacts without losing rewards and keeps flights and bursts bounded even offscreen', () => {
-    const game = drops(40);
+    const game = drops(8, true, 5);
     ticks(game, 480);
     touchCoins(game);
     game.player.x = 1_000_000;
