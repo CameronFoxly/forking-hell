@@ -2,6 +2,14 @@ import { expect, test } from './browser-fixture';
 import type { Page } from '@playwright/test';
 import { COIN_HUD } from '../src/coin-flight';
 
+declare global { interface Window {
+  pickupAudioProbe: {
+    cues: { kind: 'pickup' | 'coin'; at: number; count: number }[];
+    sinks: Map<AudioContext, MediaStreamAudioDestinationNode>;
+    recording?: { mixer: AudioContext; recorder: MediaRecorder; chunks: Blob[] };
+  };
+} }
+
 async function rewardLesson(page: Page): Promise<void> {
   await page.goto('/'); await page.locator('#tutorial-start').click();
   for (let n = 0; n < 4; n++) await page.keyboard.press('ArrowRight');
@@ -87,6 +95,10 @@ test('rendered pickup follows camera changes yet lands on the fixed coin icon', 
     expect(frame.endpoint).toEqual({ id: 'render-coin', ...COIN_HUD, alpha: 1 });
     expect(frame.changedGold).toHaveLength(4);
     for (const pixels of frame.changedGold) expect(pixels).toBeGreaterThan(5);
+    for (const pixels of frame.earlyPixels) expect(pixels.count).toBeGreaterThan(5);
+    const remaining = frame.earlyPixels.map(pixels => Math.abs(pixels.x - COIN_HUD.x));
+    expect(remaining[0]! - remaining[1]!).toBeGreaterThanOrEqual(.5);
+    expect(remaining[0]! - remaining[2]!).toBeGreaterThanOrEqual(2);
     expect(frame.hudGold).toBeGreaterThan(20);
     expect(frame.reducedTravel).toBe(0);
   }
@@ -159,33 +171,123 @@ test('contact plinks and conclusive arrivals have independent bounds and honor s
     const audio = new AudioEngine((message: string) => errors.push(message));
     try {
       await audio.unlock(); audio.setPaused(false);
-      const ambient = created;
+      const startup = created;
       for (let n = 0; n < 30; n++) { audio.play('pickup'); audio.play('coin'); }
-      const first = created - ambient;
-      const types = tones.slice(ambient).map(tone => tone.type);
+      const first = created;
+      const types = tones.map(tone => tone.type);
       const envelopes = [...durations];
       for (let n = 0; n < 8; n++) {
         await new Promise(resolve => setTimeout(resolve, 50));
         audio.play('pickup'); audio.play('coin');
       }
       audio.sound = false; const mutedAt = created;
-      audio.play('pickup'); audio.play('coin'); const muted = created === mutedAt && active.size === 3;
+      audio.play('pickup'); audio.play('coin'); const muted = created === mutedAt && active.size === 0;
       audio.sound = true; audio.setPaused(true);
       const pausedAt = created; audio.play('pickup'); audio.play('coin');
       const paused = created === pausedAt;
       audio.resetCoins();
       await new Promise(resolve => setTimeout(resolve, 200));
-      return { first, types, envelopes, peak: peak - 3, remaining: active.size - 3, muted, paused, errors };
+      return { startup, first, types, envelopes, peak, remaining: active.size, muted, paused, errors };
     } finally {
       audio.destroy(); AudioContext.prototype.createOscillator = create;
     }
   });
   expect(result.first).toBe(3);
-  expect(result.types).toEqual(['sine', 'triangle', 'sine']);
-  expect(result.envelopes[0]).toBeCloseTo(.055, 1);
+  expect(result.startup).toBe(0);
+  expect(result.types).toEqual(['triangle', 'triangle', 'sine']);
+  expect(result.envelopes[0]).toBeCloseTo(.105, 1);
   for (const duration of result.envelopes.slice(1)) expect(duration).toBeCloseTo(.22, 1);
   expect(result.peak).toBeLessThanOrEqual(12);
   expect(result.remaining).toBe(0);
   expect(result.muted).toBe(true); expect(result.paused).toBe(true);
   expect(result.errors).toEqual([]);
+});
+
+test('real player contact produces an audible plink before the stronger HUD resolution', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.pickupAudioProbe = { cues: [], sinks: new Map() };
+    const NativeContext = AudioContext;
+    window.AudioContext = class extends NativeContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        window.pickupAudioProbe.sinks.set(this, this.createMediaStreamDestination());
+      }
+    };
+    const connect = AudioNode.prototype.connect;
+    function isolatedConnect(this: AudioNode, destination: AudioNode, output?: number, input?: number): AudioNode;
+    function isolatedConnect(this: AudioNode, destination: AudioParam, output?: number): void;
+    function isolatedConnect(this: AudioNode, destination: AudioNode | AudioParam, output?: number, input?: number): AudioNode | void {
+      if (destination instanceof AudioDestinationNode && this.context instanceof AudioContext) {
+        destination = window.pickupAudioProbe.sinks.get(this.context)!;
+      }
+      return Reflect.apply(connect, this, destination instanceof AudioParam ? [destination, output] : [destination, output, input]);
+    }
+    AudioNode.prototype.connect = isolatedConnect;
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      const tone = create.call(this), set = tone.frequency.setValueAtTime.bind(tone.frequency);
+      tone.frequency.setValueAtTime = (value: number, at: number) => {
+        const pickup = value === 1568;
+        if (pickup || [1, 1.125, 1.25, 1.5, 1.667].some(pitch => value === 659.25 * pitch)) {
+          window.pickupAudioProbe.cues.push({
+            kind: pickup ? 'pickup' : 'coin', at: performance.now() / 1000, count: window.forkingHell.coinCollection().count,
+          });
+        }
+        return set(value, at);
+      };
+      return tone;
+    };
+  });
+  await page.goto('/'); await page.locator('#start').click();
+  await page.evaluate(async () => {
+    const probe = window.pickupAudioProbe, mixer = new AudioContext(), destination = mixer.createMediaStreamDestination();
+    for (const [context, sink] of probe.sinks) {
+      if (context !== mixer) mixer.createMediaStreamSource(sink.stream).connect(destination);
+    }
+    await mixer.resume();
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/mp4';
+    const recorder = new MediaRecorder(destination.stream, { mimeType }), chunks: Blob[] = [];
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    probe.recording = { mixer, recorder, chunks };
+    recorder.start();
+  });
+  await page.keyboard.down('ArrowRight');
+  await page.waitForFunction(() => window.forkingHell.coinCollection().flights.length > 0);
+  await page.keyboard.up('ArrowRight');
+  await page.waitForFunction(() => window.forkingHell.snapshot().coinCount === 1);
+  await page.waitForTimeout(300);
+  const probe = await page.evaluate(async () => {
+    const probe = window.pickupAudioProbe, { mixer, recorder, chunks } = probe.recording!;
+    await new Promise<void>(resolve => { recorder.onstop = () => resolve(); recorder.stop(); });
+    const audio = await mixer.decodeAudioData(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer());
+    const samples = audio.getChannelData(0), block = Math.round(audio.sampleRate * .01);
+    const groups: { start: number; end: number; peakRms: number; power: number }[] = [];
+    let peak = 0;
+    for (let offset = 0; offset < samples.length; offset += block) {
+      let power = 0;
+      const end = Math.min(offset + block, samples.length);
+      for (let index = offset; index < end; index++) {
+        power += samples[index]! ** 2; peak = Math.max(peak, Math.abs(samples[index]!));
+      }
+      const rms = Math.sqrt(power / (end - offset));
+      if (rms < .0004) continue;
+      const at = offset / audio.sampleRate;
+      let group = groups.at(-1);
+      if (!group || at - group.end > .08) {
+        group = { start: at, end: at, peakRms: 0, power: 0 }; groups.push(group);
+      }
+      group.end = end / audio.sampleRate;
+      group.peakRms = Math.max(group.peakRms, rms);
+      group.power += power / audio.sampleRate;
+    }
+    await mixer.close();
+    return { cues: probe.cues, groups, peak };
+  });
+  expect(probe.cues.map(cue => [cue.kind, cue.count])).toEqual([['pickup', 0], ['coin', 1]]);
+  const [contact, arrival] = probe.cues;
+  expect(arrival!.at - contact!.at).toBeGreaterThan(.6);
+  expect(probe.groups).toHaveLength(2);
+  expect(probe.groups[0]!.peakRms).toBeGreaterThan(.012);
+  expect(probe.groups[1]!.power).toBeGreaterThan(probe.groups[0]!.power * 2);
+  expect(probe.peak).toBeLessThan(.1);
 });

@@ -8,6 +8,21 @@ const raw = JSON.parse(readFileSync(new URL('../public/assets/octocat.json', imp
 const atlas = parseCharacterAtlas(raw, 130, 135);
 
 describe('sprite-tester character contract', () => {
+  it('holds white and red hit silhouettes for one presented frame each despite simulation catch-up', () => {
+    const animation = new CharacterAnimation(atlas);
+    animation.hit();
+    for (let n = 0; n < 6; n++) animation.update(.1, true, 0, 1);
+    expect(animation.hitFlash).toBe('white');
+    animation.afterDraw();
+    expect(animation.hitFlash).toBe('red');
+    expect(animation.hitFlash).toBe('red');
+    animation.update(.1, true, 0, 1);
+    expect(animation.hitFlash).toBe('red');
+    animation.afterDraw();
+    expect(animation.hitFlash).toBeNull();
+    animation.hit(); animation.reset();
+    expect(animation.hitFlash).toBeNull();
+  });
   it('uses named, untrimmed atlas clips and their durations rather than frameTags or alpha bounds', () => {
     expect(atlas.Walk[0]).toMatchObject({ x: 0, y: 27, w: 26, h: 27, duration: 60 });
     expect(atlas.Idle[0]!.duration).toBe(200);

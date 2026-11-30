@@ -35,10 +35,12 @@ function windowStats(start: number, end: number) {
 }
 
 describe('distance-based encounter progression', () => {
-  it('more than doubles early density while preserving irregular, progressively denser pressure', () => {
+  it('eases early density while preserving irregular progression and the later challenge', () => {
     const early = windowStats(0, 8), middle = windowStats(12, 20), late = windowStats(40, 48);
-    expect(early.density).toBeGreaterThan(1.703125 * 2);
-    expect(early.centerGap).toBeLessThan(274.37 * .5);
+    expect(early.density).toBeGreaterThan(2.6);
+    expect(early.density).toBeLessThan(3.5859375 * .9);
+    expect(early.centerGap).toBeGreaterThan(127.995 * 1.1);
+    expect(late.density).toBeGreaterThanOrEqual(4.71875 * .98);
     expect(middle.density).toBeGreaterThan(early.density * 1.15);
     expect(late.density).toBeGreaterThan(middle.density * 1.08);
     expect(middle.shooterShare).toBeGreaterThan(early.shooterShare);
@@ -55,10 +57,9 @@ describe('distance-based encounter progression', () => {
   it('uses only crawlers/shooters/jumpers and introduces the same fair early shooter after the opening crawler', () => {
     for (const seed of seeds) {
       const opening = encounters(seed, 0);
-      expect(opening.map(h => h.kind)).toEqual(['patrol', 'shooter', 'shooter']);
+      expect(opening.map(h => h.kind)).toEqual(['patrol', 'shooter']);
       expect(opening[0]!.x - radius(opening[0]!)).toBeGreaterThan(150);
       expect(opening[1]!.x).toBeLessThan(330);
-      expect(opening[2]!.x).toBeLessThan(400);
       expect(opening[1]!.x - opening[0]!.x - radius(opening[0]!) - radius(opening[1]!)).toBeGreaterThanOrEqual(40);
       for (let chunk = 0; chunk < 80; chunk++) {
         expect(encounters(seed, chunk).every(h => ['patrol', 'shooter', 'jumper'].includes(h.kind))).toBe(true);
@@ -66,7 +67,7 @@ describe('distance-based encounter progression', () => {
     }
     const fast = encounters(42, 0, { ...DEFAULTS.enemies, firingRate: 4 })[1]!;
     expect(fast.period).toBe(3.2 / 4);
-    expect(encounters(42, 0, { ...DEFAULTS.enemies, shotSpeed: 30 }).map(h => h.x)).toEqual([232, 322, 388]);
+    expect(encounters(42, 0, { ...DEFAULTS.enemies, shotSpeed: 30 }).map(h => h.x)).toEqual([232, 322]);
   });
   it.each([0, 24, 60])('preserves full motion-envelope clearance inside and across chunks at patrol radius %i', patrolRange => {
     const settings = { ...DEFAULTS.enemies, patrolRange };

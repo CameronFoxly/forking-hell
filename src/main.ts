@@ -49,13 +49,12 @@ const consumedMenuKeys = new Set<string>();
 const pauseButton = element<HTMLButtonElement>('pause');
 const reducedInput = element<HTMLInputElement>('reduced');
 const soundInput = element<HTMLInputElement>('sound');
-const musicInput = element<HTMLInputElement>('music');
 const audio = new AudioEngine(notify);
 let storageAvailable = true;
 try {
   const saved = loadPreferences(window.localStorage, reducedMotion);
   reducedMotion = saved.reducedMotion; best = saved.bestCoins;
-  audio.sound = saved.sound; audio.music = saved.music;
+  audio.sound = saved.sound;
 } catch (error) {
   storageAvailable = false;
   notify(`Local saves are unavailable. This run still works, but settings and coin records will not persist. ${error instanceof Error ? error.message : ''}`);
@@ -97,7 +96,7 @@ function dismissNotice(): void {
 }
 function persist(): void {
   if (!storageAvailable) return;
-  const preferences: Preferences = { reducedMotion, bestCoins: best, sound: audio.sound, music: audio.music };
+  const preferences: Preferences = { reducedMotion, bestCoins: best, sound: audio.sound };
   try { savePreferences(window.localStorage, preferences); }
   catch {
     storageAvailable = false;
@@ -105,10 +104,9 @@ function persist(): void {
   }
 }
 reducedInput.checked = reducedMotion;
-soundInput.checked = audio.sound; musicInput.checked = audio.music;
+soundInput.checked = audio.sound;
 reducedInput.addEventListener('change', () => { reducedMotion = reducedInput.checked; persist(); });
 soundInput.addEventListener('change', () => { audio.sound = soundInput.checked; persist(); });
-musicInput.addEventListener('change', () => { audio.music = musicInput.checked; audio.updateAmbient(); persist(); });
 element('dismiss-notice').addEventListener('click', dismissNotice);
 for (const control of document.querySelectorAll<HTMLElement>('button, input, a[href]')) control.tabIndex = 0;
 
@@ -479,6 +477,7 @@ class GameScene extends Phaser.Scene {
         for (const event of simulation.events.slice(firstEvent)) {
           if (event === 'jump') character.jumped();
           if (event === 'land') character.landed();
+          if (event === 'hit') character.hit();
         }
         this.accumulator -= STEP;
       }
@@ -490,7 +489,8 @@ class GameScene extends Phaser.Scene {
     const showingGame = started || tutorial !== null;
     this.palette.strength = simulation.config.effects.paletteStrength;
     this.world.draw(simulation, {
-      started: showingGame, reducedMotion, best, touch, delta: tutorial?.finished ? 0 : Math.min(0.1, delta / 1000), effectDelta: delta / 1000,
+      started: showingGame, reducedMotion, best, touch, hitFlash: character.hitFlash,
+      delta: tutorial?.finished ? 0 : Math.min(0.1, delta / 1000), effectDelta: delta / 1000,
       lesson: tutorial ? { number: tutorial.lesson + 1, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
     }, character.frame, character.clip, character.index);
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
@@ -508,7 +508,7 @@ class GameScene extends Phaser.Scene {
       active: this.crt.active, budgetBlocked: this.crt.budgetBlocked, reduced: reducedMotion,
       mobile: touch || canvas.width / this.presentation.dpr < 700, started,
     });
-    if (!simulation.paused && !simulation.gameOver && !tutorial?.finished) character.afterDraw();
+    if (!simulation.paused && !tutorial?.finished) character.afterDraw();
     if (started && simulation.gameOver && element('game-over').hidden) {
       best = Math.max(best, simulation.coinCount);
       persist();

@@ -1,6 +1,30 @@
 # Validation
 
-## Current source: shared coin value, predictive shots and safe switch exits
+## Current source: clearer pickups, forgiving hits and a gentler opening
+
+**167 unit tests and the strict TypeScript/production build pass.** All 52 focused browser cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation; the four predictive-pressure cases also pass after updating their measured bounds to the smaller hurtbox. This is not a full historical browser-suite or physical-device claim.
+
+The served game's contact event was working, but its 55ms sine envelope was too quiet. The new 105ms descending triangle plink has a sustained body; decoded production recordings measure about 9-10dB higher short-window contact RMS than the baseline. The unchanged 220ms arrival resolution carries roughly four times the contact cue's energy. Browser checks decode actual isolated audio recordings, rather than treating oscillator creation or nonzero samples as sufficient evidence. Contact remains immediate and once per origin, including queued flights; only arrival credits the count. Separate cue limits, mute/reset/pause and legacy preference preservation remain covered.
+
+The 0.7-second pull now blends a nonzero launch velocity into increasing cubic acceleration. Native rendered gold-pixel centroids move toward the HUD in the first fixed step across three pan/zoom/output-scale cases. The real desktop pickup travels 8.06 logical pixels over its first 50ms, versus 4.47 before, with intermediate coin pixels visible on desktop and the zoomed mobile branch. Reduced effects still use a non-travelling fade.
+
+The centered damage box shrank from 26x27 to 20x21, leaving art, pickup, movement and support dimensions unchanged. Body/projectile edge misses, definite hits, both directions, repeated protection, map/gate limits and ramp support are covered. A real hit shows white, danger-red, then the existing blink in successive rendered frames, with preserved transparent silhouette; catch-up cannot skip the first two frames. Reduced effects suppress them. The captured recoil is exactly 8.64 pixels away from the projectile while environmental time stays at 1.1; held right input can still advance world time while recoil briefly displaces the player left.
+
+The opening now has two enemies rather than three. Across the same 16 seeds:
+
+| Distance window | Before enemies/chunk | Now enemies/chunk | Before mean gap | Now mean gap |
+| --- | --- | --- | --- | --- |
+| 0-3,840 | 3.586 | 3.039 | 128.0 px | 151.6 px |
+| 5,760-9,600 | 4.234 | 4.109 | 112.9 px | 116.2 px |
+| 19,200-23,040 | 4.719 | 4.695 | 101.7 px | 102.1 px |
+
+Early density falls about 15%, while late density changes by only 0.5%. Every sliding triple still contains a shooter across chunk seams and tuned movement-envelope extremes. Predictive aim, timing variation and projectile speeds are unchanged. The tutorial remains authored separately.
+
+Ambient audio's control, continuous oscillators and preference plumbing are removed. Restoring historical `music: true` or `ambient: true` cannot create ambient sound in gameplay or tutorial; remaining preferences and the coin record survive. Keyboard settings navigation and reload/focus-loss behavior pass.
+
+Evidence is in session `pickup-feedback-review/`: baseline/current early frames and decoded audio, density JSON, all browser logs, `hit.json`, exact white/red/blink PNGs and the labeled `hit-frames.png`. The three H.264/AAC review clips are `after.mp4`, `after-mobile.mp4` and `hit.mp4`, all 30fps with nonblank changing decoded frames and unclipped audio. Local only; no deployment or ZIP update.
+
+## Shared coin value, predictive shots and safe switch exits: `5810c7a`
 
 **156 unit tests, strict TypeScript/production build and 44 distinct focused browser cases pass.** Browser evidence combines the initial run with targeted fixture corrections across Chromium, Firefox, WebKit and DPR3 Chromium touch emulation. This is not a physical-device or full historical browser-suite claim.
 
@@ -21,7 +45,7 @@ Forking directly from patrol, jumper and shooter switches previously lost health
 
 Four actual intermediate coin-flight frames and the HUD endpoint remain visible through camera pan/zoom and desktop/mobile output scales. Violet hollow switches, gold coins and cyan filled switches are distinguished in actual palette/CRT output at native and enlarged scales. The tutorial's first shot still moves forward, freezes, reverses and is jumped over without damage.
 
-Contact emits one immediate 55ms light plink per claimed origin; HUD arrival emits a separate, fuller 220ms rising cue and increments the count. Queue/overlap/reversal checks prevent retriggers. Browser synthesis checks verify independent throttles, bounded polyphony and mute/pause/reset cleanup. Captures trace the actual production oscillator starts and record both audible endpoints through isolated MediaStream destinations; background speakers remain disconnected. Measured contact RMS is about 0.0027-0.0028, versus 0.0175-0.0176 at arrival, with no clipping.
+Contact emitted one immediate 55ms light plink per claimed origin; HUD arrival emitted a separate, fuller 220ms rising cue and incremented the count. Queue/overlap/reversal checks prevented retriggers. Browser synthesis checks verified independent throttles, bounded polyphony and mute/pause/reset cleanup. Captures traced production oscillator starts and recorded both endpoints through isolated MediaStream destinations; background speakers remained disconnected. Measured contact RMS was about 0.0027-0.0028, versus 0.0175-0.0176 at arrival. The user still found contact inaudible; that quiet envelope is superseded above.
 
 Session evidence is in `coin-provenance-review/`: `before.json`, `after.json`, `after-mobile.json`, `pressure-before.json`, `pressure-after.json`, `gameplay.json`, pixel frames/palette captures, browser logs and `media.json`. All five MP4s contain H.264 video at 30 fps and AAC audio, with nonblank changing decoded frames: `after.mp4` (6.76s, 960x540), `after-mobile.mp4` (8.56s, 1440x810), `pressure-hit.mp4` (2.50s), `pressure-dodge.mp4` (2.51s), and `switch-exit.mp4` (1.37s). The last three are 960x540; overall peaks are -29.0 to -22.6 dBFS.
 

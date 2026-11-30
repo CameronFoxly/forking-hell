@@ -1,7 +1,7 @@
 import { expect, test } from './browser-fixture';
 import { DEFAULTS, tuningDocument } from '../src/tuning';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
-import { firingTime } from '../src/simulation';
+import { firingTime, PLAYER_HURT_HEIGHT, PLAYER_HURT_WIDTH } from '../src/simulation';
 
 test('a real full-speed upper runner meets the led first shot but can jump away from its committed course', async ({ page }) => {
   await page.addInitScript(() => {
@@ -12,7 +12,7 @@ test('a real full-speed upper runner meets the led first shot but can jump away 
     await page.keyboard.press('KeyW');
     await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
     expect(await page.evaluate(() => window.forkingHell.snapshot().covered)).toContain('0:1');
-    const observation = page.evaluate(height => new Promise<{ closest: number; health: number; births: number[]; aimCount: number }>(resolve => {
+    const observation = page.evaluate(({ height, halfWidth, halfHeight }) => new Promise<{ closest: number; health: number; births: number[]; aimCount: number }>(resolve => {
       let closest = Infinity;
       const aims = new Set<string>(), births = new Set<number>();
       const sample = (): void => {
@@ -20,13 +20,13 @@ test('a real full-speed upper runner meets the led first shot but can jump away 
         const shot = window.forkingHell.projectiles().shots.find(shot => shot.id === '0/0:1/0');
         if (shot) {
           births.add(shot.birth); aims.add(`${shot.vx}/${shot.vy}`);
-          closest = Math.min(closest, Math.max(Math.abs(state.x - shot.pose.x) / 15, Math.abs(state.y + height + 13.5 - shot.pose.y) / 15.5));
+          closest = Math.min(closest, Math.max(Math.abs(state.x - shot.pose.x) / halfWidth, Math.abs(state.y + height + 13.5 - shot.pose.y) / halfHeight));
         }
         if (state.time >= 1.65 || state.gameOver) resolve({ closest, health: state.health, births: [...births], aimCount: aims.size });
         else requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
-    }), DEFAULTS.branches.height);
+    }), { height: DEFAULTS.branches.height, halfWidth: PLAYER_HURT_WIDTH / 2 + 2, halfHeight: PLAYER_HURT_HEIGHT / 2 + 2 });
     await page.keyboard.down('ArrowRight');
     if (dodge) {
       await page.waitForFunction(() => window.forkingHell.snapshot().time >= .84);

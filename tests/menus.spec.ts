@@ -177,10 +177,6 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
   await page.keyboard.up('KeyD');
   await expect(page.locator('#resume')).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(page.locator('#music')).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(page.locator('#music')).toBeChecked();
-  await page.keyboard.press('ArrowUp');
   await expect(page.locator('#sound')).toBeFocused();
   await page.keyboard.press('Space');
   await expect(page.locator('#sound')).not.toBeChecked();

@@ -22,6 +22,7 @@ declare global { interface Window {
   crawlerProbe: (depth: number, staged: boolean) => Promise<CrawlerFrame[]>;
   coinFlightProbe: (zoom: number, pan: number, scale: number) => Promise<{
     endpoint: { id: string; x: number; y: number; alpha: number }; changedGold: number[]; hudGold: number; reducedTravel: number;
+    earlyPixels: { x: number; y: number; count: number }[];
   }>;
   switchPaletteProbe: (scale: number, mobile: boolean, enabled: boolean) => Promise<{ image: string; colors: number[] }>;
 } }
@@ -91,6 +92,19 @@ class Probe extends Phaser.Scene {
       const baseline = await capture();
       const flight = { id: 'render-coin', originId: 'render-coin', x: 232, y: 5, startedAt: 0, age: .35, duration: .7, reduced: false };
       simulation.coinFlights.push(flight);
+      const earlyPixels = [];
+      for (const age of [0, STEP, 3 * STEP]) {
+        flight.age = age;
+        const pixels = await capture(), position = world.coinFlightScreens[0]!;
+        let x = 0, y = 0, count = 0;
+        for (let py = Math.max(0, position.y - 6) * scale; py < Math.min(270, position.y + 6) * scale; py++) {
+          for (let px = Math.max(0, position.x - 6) * scale; px < Math.min(480, position.x + 6) * scale; px++) {
+            const index = ((270 * scale - 1 - py) * 480 * scale + px) * 4;
+            if (gold(pixels, index) && !gold(baseline, index)) { x += (px + .5) / scale; y += (py + .5) / scale; count++; }
+          }
+        }
+        earlyPixels.push({ x: x / count, y: y / count, count });
+      }
       const changedGold = [];
       for (const age of [.07, .28, .49, .66]) {
         flight.age = age;
@@ -111,7 +125,7 @@ class Probe extends Phaser.Scene {
       const first = { ...world.coinFlightScreens[0]! };
       flight.age = .2; await capture(true);
       const second = world.coinFlightScreens[0]!;
-      return { endpoint, changedGold, hudGold, reducedTravel: Math.hypot(first.x - second.x, first.y - second.y) };
+      return { endpoint, changedGold, hudGold, earlyPixels, reducedTravel: Math.hypot(first.x - second.x, first.y - second.y) };
     };
     window.crawlerProbe = async (depth, staged) => {
       simulation = new Simulation(123);

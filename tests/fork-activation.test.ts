@@ -61,6 +61,7 @@ describe('fork departure from newly reactivated switch enemies', () => {
   it('uses moving-body clearance, not a timer, and cannot re-arm after a horizontal exit and reversal', () => {
     const hazard = enemy('0:0'), game = source([hazard]);
     game.config.branches.liftDuration = 1.2; game.config.branches.liftEase = 1;
+    game.config.character.speed = 200;
     game.player.x = game.switchPose(1, hazard).x;
     game.branch([hazard.id]);
     for (let n = 0; n < 5; n++) game.step({ ...idle, move: 1 });
@@ -72,7 +73,7 @@ describe('fork departure from newly reactivated switch enemies', () => {
     for (let n = 0; n < 180 && Math.abs(game.player.x - game.pose(hazard).x) <= 22; n++) game.step({ ...idle, move: 1 });
     expect(Math.abs(game.player.x - game.pose(hazard).x)).toBeGreaterThan(22);
     expect(game.player.health).toBe(3); expect(game.transition).not.toBeNull();
-    game.step({ ...idle, move: -1 });
+    for (let n = 0; n < 4 && game.player.health === 3; n++) game.step({ ...idle, move: -1 });
     expect(game.player.health).toBe(2);
   });
 });

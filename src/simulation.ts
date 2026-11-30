@@ -13,6 +13,10 @@ export const GRAVITY = DEFAULTS.physics.gravity;
 export const JUMP_HEIGHT = DEFAULTS.physics.jumpHeight;
 export const PLAYER_WIDTH = 26;
 export const PLAYER_HEIGHT = 27;
+export const PLAYER_HURT_WIDTH = 20;
+export const PLAYER_HURT_HEIGHT = 21;
+const HIT_PUSH_SPEED = 144;
+const HIT_PUSH_DECAY = 1200;
 export const CHUNK = 480;
 export const SHOT_LIFE = 2.8;
 export const SHOT_SPEED = DEFAULTS.enemies.shotSpeed;
@@ -66,11 +70,10 @@ export function encounters(seed: number, chunk: number, settings = DEFAULTS.enem
   if (chunk === 0) return [
     { id: '0:0', kind: 'patrol', x: 232, phase: 0, period: 3.6 },
     { id: '0:1', kind: 'shooter', x: 298 + settings.patrolRange, phase: .6 / settings.firingRate, period: 3.2 / settings.firingRate },
-    { id: '0:2', kind: 'shooter', x: 364 + settings.patrolRange, phase: .84 / settings.firingRate, period: 3.2 / settings.firingRate },
   ];
   const random = (offset: number): number => hash(seed, chunk * 101 + offset) / 0x100000000;
   const progress = 1 - Math.exp(-chunk / 14);
-  const expectedCount = 3.2 + 1.7 * progress;
+  const expectedCount = 2.6 + 2.3 * progress;
   const count = Math.floor(expectedCount) + Number(random(70) < expectedCount % 1);
   const shooterShare = .05 + .28 * progress;
   const make = (i: number, kind: HazardKind): Encounter => {
@@ -206,22 +209,26 @@ export function shotPosition(shot: Shot, time: number, life = DEFAULTS.enemies.s
 }
 
 export function sweptHit(ax: number, ay: number, bx: number, by: number, halfWidth: number, halfHeight: number): boolean {
+  return sweptContact(ax, ay, bx, by, halfWidth, halfHeight) !== null;
+}
+
+function sweptContact(ax: number, ay: number, bx: number, by: number, halfWidth: number, halfHeight: number): number | null {
   let near = 0;
   let far = 1;
   for (const [a, b, radius] of [[ax, bx, halfWidth], [ay, by, halfHeight]]) {
     if (a === undefined || b === undefined || radius === undefined) continue;
     const delta = b - a;
     if (Math.abs(delta) < 1e-10) {
-      if (Math.abs(a) > radius) return false;
+      if (Math.abs(a) > radius) return null;
     } else {
       const t1 = (-radius - a) / delta;
       const t2 = (radius - a) / delta;
       near = Math.max(near, Math.min(t1, t2));
       far = Math.min(far, Math.max(t1, t2));
-      if (near > far) return false;
+      if (near > far) return null;
     }
   }
-  return true;
+  return near;
 }
 
 export class Simulation {
@@ -274,6 +281,7 @@ export class Simulation {
   private mergeBlocked = false;
   private jumpFlight: { height: number; age: number; rise: number; holdWindow: number; released: boolean } | null = null;
   private shakeAt = -Infinity;
+  private pushVelocity = 0;
   private airJumpReady = true;
   private nextJumpParticle = 0;
   private trailCarry = 0;
@@ -705,15 +713,17 @@ export class Simulation {
     return coins;
   }
 
-  private hurt(): void {
+  private hurt(direction: number): void {
     if (this.player.invulnerable > 0) return;
     this.player.health--;
     this.player.invulnerable = this.config.physics.hitProtection;
+    this.pushVelocity = (Math.sign(direction) || -this.player.facing) * HIT_PUSH_SPEED;
     this.shakeAt = this.realTime;
     this.bursts.push({ x: this.player.x, branchId: this.branches[this.currentDepth]!.id, age: 0, kind: 'hit' });
     this.events.push('hit');
     if (this.player.health <= 0) {
       this.gameOver = true;
+      this.pushVelocity = 0;
       this.departingSwitchBodies.clear();
       this.direction = 0;
       this.events.push('over');
@@ -903,7 +913,6 @@ export class Simulation {
     const move = Math.sign(input.move);
     this.axis = move;
     if (move !== 0) this.player.facing = move < 0 ? -1 : 1;
-    this.player.x = Math.max(this.mapStart + PLAYER_WIDTH / 2, oldX + move * this.config.character.speed * dt);
     let physicalDepth = this.currentDepth;
     const hazards = this.nearby(oldX - this.attackRange - 60, oldX + this.attackRange + 60);
     const grounds = [new Map<number, Float64Array>(), new Map<number, Float64Array>()];
@@ -919,29 +928,38 @@ export class Simulation {
       }
       return heights[depth]!;
     };
-    const proposedGround = this.surfaceAt(this.depth, this.player.x).height;
-    const proposedFoot = this.player.grounded ? proposedGround : Math.max(proposedGround, verticalPosition);
-    for (const hazard of hazards) {
-      if (hazard.kind !== 'gate') continue;
-      const pose = this.pose(hazard, oldTime);
-      if (!pose.active) continue;
-      const left = pose.x - 26;
-      const right = pose.x + 26;
-      const edge = oldX <= left && this.player.x > left ? left :
-        oldX >= right && this.player.x < right ? right : null;
-      if (edge === null) continue;
-      const ratio = (edge - oldX) / (this.player.x - oldX);
-      const foot = oldWorldY + (proposedFoot - oldWorldY) * ratio;
-      for (let depth = 0; depth <= this.depth; depth++) {
-        if (hazard.x < this.branches[depth]!.forkX || !this.isOrdinaryActive(depth, hazard)) continue;
-        if (this.departingSwitchBodies.has(`${this.branches[depth]!.id}/${hazard.id}`)) continue;
-        const beforeFloor = heightAt(depth, hazard.x, true);
-        const floor = beforeFloor + (heightAt(depth, hazard.x) - beforeFloor) * ratio;
-        if (foot < floor + 29 && foot + PLAYER_HEIGHT > floor) {
-          this.player.x = edge;
-          break;
+    const movePlayer = (from: number, to: number, fromFoot: number, previous: boolean): number => {
+      let x = Math.max(this.mapStart + PLAYER_WIDTH / 2, to);
+      const proposedGround = this.surfaceAt(this.depth, x).height;
+      const proposedFoot = this.player.grounded ? proposedGround : Math.max(proposedGround, verticalPosition);
+      for (const hazard of hazards) {
+        if (hazard.kind !== 'gate') continue;
+        const pose = this.pose(hazard, oldTime);
+        if (!pose.active) continue;
+        const left = pose.x - 26, right = pose.x + 26;
+        const edge = from <= left && x > left ? left : from >= right && x < right ? right : null;
+        if (edge === null) continue;
+        const ratio = (edge - from) / (x - from);
+        const foot = fromFoot + (proposedFoot - fromFoot) * ratio;
+        for (let depth = 0; depth <= this.depth; depth++) {
+          if (hazard.x < this.branches[depth]!.forkX || !this.isOrdinaryActive(depth, hazard)) continue;
+          if (this.departingSwitchBodies.has(`${this.branches[depth]!.id}/${hazard.id}`)) continue;
+          const beforeFloor = heightAt(depth, hazard.x, previous);
+          const floor = beforeFloor + (heightAt(depth, hazard.x) - beforeFloor) * ratio;
+          if (foot < floor + 29 && foot + PLAYER_HEIGHT > floor) { x = edge; break; }
         }
       }
+      return x;
+    };
+    this.player.x = movePlayer(oldX, oldX + move * this.config.character.speed * dt, oldWorldY, true);
+    const displacement = this.player.x - oldX;
+    if (this.pushVelocity) {
+      const remaining = Math.max(0, Math.abs(this.pushVelocity) - HIT_PUSH_DECAY * dt) * Math.sign(this.pushVelocity);
+      const pushTime = Math.min(dt, Math.abs(this.pushVelocity) / HIT_PUSH_DECAY);
+      const ground = this.surfaceAt(this.depth, this.player.x).height;
+      this.player.x = movePlayer(this.player.x, this.player.x + (this.pushVelocity + remaining) * pushTime / 2,
+        this.player.grounded ? ground : Math.max(ground, verticalPosition), false);
+      this.pushVelocity = remaining;
     }
     const ground = this.surfaceAt(this.depth, this.player.x);
     physicalDepth = ground.depth;
@@ -955,7 +973,7 @@ export class Simulation {
       }
     }
     if (!wasGrounded && this.player.grounded) this.events.push('land');
-    const displacement = this.player.x - oldX;
+    // Only collision-resolved input movement drives environmental time, never recoil.
     this.time += displacement / this.config.character.speed;
     this.direction = Math.sign(displacement);
     this.maxX = Math.max(this.maxX, this.player.x);
@@ -982,11 +1000,12 @@ export class Simulation {
       for (let depth = 0; depth <= this.depth; depth++) {
         if (hazard.x < this.branches[depth]!.forkX || !this.isOrdinaryActive(depth, hazard)) continue;
         if (this.departingSwitchBodies.has(`${this.branches[depth]!.id}/${hazard.id}`)) continue;
-        if (sweptHit(
+        const contact = sweptContact(
           oldX - before.x, oldWorldY + PLAYER_HEIGHT / 2 - heightAt(depth, before.x, true) - before.y - h / 2,
           this.player.x - after.x, this.playerWorldY + PLAYER_HEIGHT / 2 - heightAt(depth, after.x) - after.y - h / 2,
-          hazard.kind === 'gate' ? 26 : 22, PLAYER_HEIGHT / 2 + h / 2,
-        )) this.hurt();
+          PLAYER_HURT_WIDTH / 2 + (hazard.kind === 'gate' ? 13 : 9), PLAYER_HURT_HEIGHT / 2 + h / 2,
+        );
+        if (contact !== null) this.hurt((oldX - before.x) * (1 - contact) + (this.player.x - after.x) * contact);
       }
     }
 
@@ -1024,12 +1043,15 @@ export class Simulation {
       const endX = shot.x + shot.vx * (endTime - shot.birth);
       const startY = shot.y + shot.vy * (startTime - shot.birth);
       const endY = shot.y + shot.vy * (endTime - shot.birth);
-      if (sweptHit(
-        oldX + (this.player.x - oldX) * startRatio - startX,
+      const relativeStartX = oldX + (this.player.x - oldX) * startRatio - startX;
+      const relativeEndX = oldX + (this.player.x - oldX) * endRatio - endX;
+      const contact = sweptContact(
+        relativeStartX,
         oldWorldY + (worldY - oldWorldY) * startRatio + PLAYER_HEIGHT / 2 - startY,
-        oldX + (this.player.x - oldX) * endRatio - endX,
-        oldWorldY + (worldY - oldWorldY) * endRatio + PLAYER_HEIGHT / 2 - endY, PLAYER_WIDTH / 2 + 2, PLAYER_HEIGHT / 2 + 2,
-      )) this.hurt();
+        relativeEndX,
+        oldWorldY + (worldY - oldWorldY) * endRatio + PLAYER_HEIGHT / 2 - endY, PLAYER_HURT_WIDTH / 2 + 2, PLAYER_HURT_HEIGHT / 2 + 2,
+      );
+      if (contact !== null) this.hurt(relativeStartX * (1 - contact) + relativeEndX * contact || shot.vx * this.direction);
     }
     for (const shot of this.orphanedShots) if (this.time <= shot.birth || !shotPosition(shot, this.time, this.config.enemies.shotLife)) this.retireShot(shot);
     for (const coin of this.coinsNear(this.player.x - 14, this.player.x + 14)) {

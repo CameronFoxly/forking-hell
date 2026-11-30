@@ -169,4 +169,24 @@ describe('contact-only pickup and HUD arrival transactions', () => {
       expect(a.x).toBeGreaterThanOrEqual(5); expect(a.x).toBeLessThanOrEqual(475);
     }
   });
+
+  it('pulls toward the HUD in the first frames without teleporting or overshooting close origins', () => {
+    const flight = { id: 'a', originId: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false };
+    for (const origin of [{ x: 235, y: 174 }, { x: 70, y: 39 }, { x: 475, y: 265 }]) {
+      const positions = [0, STEP, 3 * STEP, .175, .35, .525, .7].map(age => coinFlightPosition({ ...flight, age }, origin));
+      expect(positions[0]).toEqual({ ...origin, alpha: 1 });
+      const remaining = positions.map(position => Math.abs(position.x - COIN_HUD.x));
+      expect(remaining[0]! - remaining[1]!).toBeGreaterThanOrEqual(1);
+      expect(remaining[0]! - remaining[2]!).toBeGreaterThanOrEqual(2);
+      const quarters = [0, 3, 4, 5, 6].map(index => positions[index]!);
+      const distance = quarters.slice(1).map((position, index) =>
+        Math.hypot(position.x - quarters[index]!.x, position.y - quarters[index]!.y));
+      for (let n = 1; n < distance.length; n++) expect(distance[n]).toBeGreaterThan(distance[n - 1]!);
+      for (let step = 0; step <= 42; step++) {
+        const position = coinFlightPosition({ ...flight, age: step * STEP }, origin);
+        expect(position.y).toBeGreaterThanOrEqual(COIN_HUD.y);
+        expect(position.y).toBeLessThanOrEqual(origin.y);
+      }
+    }
+  });
 });

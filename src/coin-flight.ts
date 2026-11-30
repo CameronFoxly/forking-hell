@@ -10,10 +10,11 @@ export function coinFlightPosition(flight: CoinFlight, origin: { x: number; y: n
   const t = Math.min(1, Math.max(0, flight.age / flight.duration));
   const x = Math.max(5, Math.min(475, origin.x)), y = Math.max(39, Math.min(265, origin.y));
   if (reduced || flight.reduced) return { x, y, alpha: Math.max(0, 1 - t * 3) };
-  const pull = t ** 3;
+  const pull = .3 * t + .7 * t ** 3;
+  const arc = Math.min(18, (y - COIN_HUD.y) / 8);
   return {
     x: Math.round(x + (COIN_HUD.x - x) * pull),
-    y: Math.round(y + (COIN_HUD.y - y) * pull - Math.sin(t * Math.PI) * 18),
+    y: Math.round(y + (COIN_HUD.y - y) * pull - Math.sin(t * Math.PI) * arc),
     alpha: 1,
   };
 }

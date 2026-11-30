@@ -205,7 +205,6 @@ test('settings survive reload and focus loss pauses without resuming automatical
   await start(page);
   await page.keyboard.press('Escape');
   await page.locator('#sound').uncheck();
-  await page.locator('#music').check();
   await page.locator('#reduced').check();
   await page.reload();
   await page.locator('#start').click();
@@ -214,8 +213,31 @@ test('settings survive reload and focus loss pauses without resuming automatical
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   expect((await snapshot(page)).paused).toBe(true);
   await expect(page.locator('#sound')).not.toBeChecked();
-  await expect(page.locator('#music')).toBeChecked();
+  await expect(page.getByLabel('Ambient audio')).toHaveCount(0);
   await expect(page.locator('#reduced')).toBeChecked();
+});
+
+test('legacy ambient settings cannot create audio in gameplay or tutorial and retain remaining preferences', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('forking-hell:v1', JSON.stringify({ music: true, ambient: true, sound: false, reducedMotion: true, bestCoins: 17 }));
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      document.documentElement.dataset.audioVoices = String(Number(document.documentElement.dataset.audioVoices ?? 0) + 1);
+      return create.call(this);
+    };
+  });
+  for (const action of ['#start', '#tutorial-start']) {
+    await page.goto('/'); await page.locator(action).click();
+    await page.waitForTimeout(350);
+    expect(await page.evaluate(() => Number(document.documentElement.dataset.audioVoices ?? 0))).toBe(0);
+    await expect(page.getByLabel('Ambient audio')).toHaveCount(0);
+  }
+  await page.locator('#tutorial-pause').click();
+  await expect(page.locator('#sound')).not.toBeChecked();
+  await expect(page.locator('#reduced')).toBeChecked();
+  await page.locator('#sound').check();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!)))
+    .toEqual({ sound: true, reducedMotion: true, bestCoins: 17 });
 });
 
 test('blocked local storage reports the limitation but still starts', async ({ page }) => {

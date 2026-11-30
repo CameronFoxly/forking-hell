@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { interceptTime } from '../src/intercept';
-import { encounters, firingTime, PLAYER_HEIGHT, PLAYER_WIDTH, Simulation } from '../src/simulation';
+import { encounters, firingTime, PLAYER_HEIGHT, PLAYER_HURT_HEIGHT, PLAYER_HURT_WIDTH, Simulation } from '../src/simulation';
 import { DEFAULTS } from '../src/tuning';
 
 describe('fixed-velocity interception', () => {
@@ -66,8 +66,8 @@ describe('deterministic projectile pressure', () => {
         expect(Math.hypot(first.vx, first.vy)).toBeCloseTo(config.enemies.shotSpeed);
         const pose = game.shotPose(first);
         if (pose) closest = Math.min(closest, Math.max(
-          Math.abs(game.player.x - pose.x) / (PLAYER_WIDTH / 2 + 2),
-          Math.abs(game.playerWorldY + PLAYER_HEIGHT / 2 - pose.y) / (PLAYER_HEIGHT / 2 + 2),
+          Math.abs(game.player.x - pose.x) / (PLAYER_HURT_WIDTH / 2 + 2),
+          Math.abs(game.playerWorldY + PLAYER_HEIGHT / 2 - pose.y) / (PLAYER_HURT_HEIGHT / 2 + 2),
         ));
       }
       expect(closest <= 1, `${depth} layers x ${height}px; jumping=${dodge}`).toBe(!dodge);

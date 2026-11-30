@@ -2,13 +2,14 @@ import Phaser from 'phaser';
 import { applyPixelComposition, COLORS as C, text, textWidth, WIDTH, HEIGHT } from './pixel';
 import { COIN_HUD, coinFlightPosition } from './coin-flight';
 import type { Simulation } from './simulation';
-import type { CharacterFrame, Clip } from './character';
+import type { CharacterFrame, Clip, HitFlash } from './character';
 import { CameraRig } from './camera';
 import { MotionFringes } from './motion-fringes';
 import { connectorFringe, platformFringe } from './motion-geometry';
 
 export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
+  hitFlash?: HitFlash;
   lesson?: { number: number; title: string; caption: string; finished: boolean };
 };
 const floorY = 184;
@@ -47,7 +48,7 @@ export class WorldRenderer {
   private visibleEncounters = new Set<string>();
   private readonly enemyPixels: ImageData;
   private readonly frameBounds = new Map<string, Phaser.Geom.Rectangle>();
-  animation: { clip: Clip; index: number; facing: number } = { clip: 'Idle', index: 0, facing: 1 };
+  animation: { clip: Clip; index: number; facing: number; hitFlash: HitFlash } = { clip: 'Idle', index: 0, facing: 1, hitFlash: null };
   get pixelScales(): number[] { return [this.cat.scaleX, ...this.enemies.slice(0, this.usedEnemies).map(enemy => enemy.scaleX)]; }
 
   constructor(private readonly scene: Phaser.Scene) {
@@ -421,10 +422,14 @@ export class WorldRenderer {
     }
     for (let i = this.usedEnemies; i < this.enemies.length; i++) this.enemies[i]!.setVisible(false);
     g = this.hud.clear();
-    this.animation = { clip, index, facing: game.player.facing };
+    const hitFlash = view.reducedMotion ? null : view.hitFlash ?? null;
+    this.animation = { clip, index, facing: game.player.facing, hitFlash };
     this.cat.setFrame(frame.key).setPosition(screenX(game.player.x), screenY(game.playerWorldY)).setFlipX(game.player.facing < 0);
-    this.cat.setVisible(view.reducedMotion || game.player.invulnerable <= 0 || Math.floor(game.realTime * 8) % 2 === 0);
-    this.motion.sprite('player', this.cat, game.player.x, game.playerWorldY);
+    if (hitFlash) this.cat.setTint(hitFlash === 'white' ? C.white : C.danger).setTintMode(Phaser.TintModes.FILL);
+    else this.cat.clearTint();
+    this.cat.setVisible(!!hitFlash || view.reducedMotion || game.player.invulnerable <= 0 || Math.floor(game.realTime * 8) % 2 === 0);
+    if (hitFlash) this.motion.tracker.sample('player', game.player.x, game.playerWorldY);
+    else this.motion.sprite('player', this.cat, game.player.x, game.playerWorldY);
     this.composition.clear().draw([this.g, ...this.enemies.slice(0, this.usedEnemies), ...(this.cat.visible ? [this.cat] : [])]);
     this.composition.render();
     this.presentation.clear().draw(this.composition);

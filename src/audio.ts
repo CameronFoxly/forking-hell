@@ -3,14 +3,11 @@ import { DEFAULTS } from './tuning';
 
 export class AudioEngine {
   private context: AudioContext | null = null;
-  private ambientGain: GainNode | null = null;
-  private voices: OscillatorNode[] = [];
   private coinVoices = new Set<{ kind: 'pickup' | 'coin'; tones: OscillatorNode[]; gain: GainNode }>();
   private lastPickupAt = -Infinity;
   private lastCoinAt = -Infinity;
   private coinNote = 0;
   private soundEnabled = true;
-  music = false;
   private suspended = true;
   private failed = false;
 
@@ -25,19 +22,8 @@ export class AudioEngine {
   async unlock(): Promise<void> {
     if (this.failed) return;
     try {
-      if (!this.context) {
-        this.context = new AudioContext();
-        this.ambientGain = this.context.createGain();
-        this.ambientGain.gain.value = 0;
-        this.ambientGain.connect(this.context.destination);
-        for (const frequency of [110, 164.81, 220.25]) {
-          const voice = this.context.createOscillator();
-          voice.type = 'sine'; voice.frequency.value = frequency;
-          voice.connect(this.ambientGain); voice.start(); this.voices.push(voice);
-        }
-      }
+      if (!this.context) this.context = new AudioContext();
       if (this.context.state === 'suspended') await this.context.resume();
-      this.updateAmbient();
     } catch (error) {
       this.failed = true;
       this.report(`Audio is unavailable; gameplay is unaffected. ${error instanceof Error ? error.message : ''}`);
@@ -47,7 +33,6 @@ export class AudioEngine {
   setPaused(paused: boolean): void {
     this.suspended = paused;
     if (paused) this.resetCoins();
-    this.updateAmbient();
   }
 
   resetCoins(): void {
@@ -69,19 +54,19 @@ export class AudioEngine {
       this.lastCoinAt = now;
     }
     const pitch = pickup ? 1 : [1, 1.125, 1.25, 1.5, 1.667][this.coinNote]!;
-    const duration = pickup ? .055 : .22;
+    const duration = pickup ? .105 : .22;
     const gain = context.createGain(), tones = Array.from({ length: pickup ? 1 : 2 }, () => context.createOscillator());
     const voice = { kind, tones, gain }; this.coinVoices.add(voice);
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(pickup ? .012 : .024, now + (pickup ? .002 : .006));
-    if (!pickup) gain.gain.linearRampToValueAtTime(.02, now + .11);
+    gain.gain.linearRampToValueAtTime(pickup ? .034 : .024, now + (pickup ? .003 : .006));
+    gain.gain.linearRampToValueAtTime(pickup ? .026 : .02, now + (pickup ? .045 : .11));
     gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
     gain.connect(context.destination);
     for (const [index, tone] of tones.entries()) {
-      tone.type = pickup || index ? 'sine' : 'triangle';
+      tone.type = index ? 'sine' : 'triangle';
       const overtone = pitch * (index ? 2 : 1);
       tone.frequency.setValueAtTime((pickup ? 1568 : 659.25) * overtone, now);
-      if (pickup) tone.frequency.exponentialRampToValueAtTime(1174.66, now + .035);
+      if (pickup) tone.frequency.exponentialRampToValueAtTime(1174.66, now + .07);
       else {
         tone.frequency.exponentialRampToValueAtTime(783.99 * overtone, now + .055);
         tone.frequency.exponentialRampToValueAtTime(1046.5 * overtone, now + .11);
@@ -92,11 +77,6 @@ export class AudioEngine {
       for (const tone of tones) tone.disconnect();
       gain.disconnect(); this.coinVoices.delete(voice);
     };
-  }
-
-  updateAmbient(): void {
-    if (!this.context || !this.ambientGain) return;
-    this.ambientGain.gain.setTargetAtTime(this.music && !this.suspended ? 0.012 : 0, this.context.currentTime, 0.12);
   }
 
   play(event: GameEvent, mergeCount = 1, tuning = DEFAULTS.audio): void {
@@ -125,8 +105,6 @@ export class AudioEngine {
 
   destroy(): void {
     this.resetCoins();
-    for (const voice of this.voices) { voice.stop(); voice.disconnect(); }
-    this.voices = [];
     void this.context?.close();
   }
 }

@@ -2,6 +2,7 @@ import { DEFAULTS } from './tuning';
 import type { Tuning } from './tuning';
 
 export type Clip = 'Idle' | 'Walk' | 'Jump_Up' | 'JumpDown' | 'Land';
+export type HitFlash = 'white' | 'red' | null;
 export type CharacterFrame = { key: string; x: number; y: number; w: number; h: number; duration: number };
 export type CharacterAtlas = Record<Clip, CharacterFrame[]>;
 const CLIPS: Clip[] = ['Idle', 'Walk', 'Jump_Up', 'JumpDown', 'Land'];
@@ -47,6 +48,7 @@ export function parseCharacterAtlas(data: unknown, width: number, height: number
 export class CharacterAnimation {
   clip: Clip = 'Idle';
   index = 0;
+  hitFlash: HitFlash = null;
   private elapsed = 0;
   private firstDraw = false;
   private launchAdvance = false;
@@ -54,7 +56,8 @@ export class CharacterAnimation {
 
   constructor(readonly atlas: CharacterAtlas, public settings: Tuning['character'] = DEFAULTS.character) {}
   get frame(): CharacterFrame { return this.atlas[this.clip][this.index]!; }
-  reset(): void { this.clip = 'Idle'; this.index = 0; this.elapsed = 0; this.firstDraw = false; this.launchAdvance = false; this.landing = null; }
+  reset(): void { this.clip = 'Idle'; this.index = 0; this.elapsed = 0; this.firstDraw = false; this.launchAdvance = false; this.landing = null; this.hitFlash = null; }
+  hit(): void { this.hitFlash = 'white'; }
   jumped(): void { this.enter('Jump_Up', true); this.firstDraw = true; this.landing = null; }
   landed(): void { this.enter('Land', true); this.firstDraw = true; this.landing = this.settings.landMs; }
 
@@ -77,6 +80,7 @@ export class CharacterAnimation {
   }
 
   afterDraw(): void {
+    this.hitFlash = this.hitFlash === 'white' ? 'red' : null;
     if (!this.firstDraw) return;
     this.firstDraw = false;
     this.launchAdvance = this.clip === 'Jump_Up';

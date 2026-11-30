@@ -10,7 +10,7 @@ declare global {
       snapshot(): {
         x: number; y: number; time: number; depth: number; health: number; mapStart: number;
         paused: boolean; staged: string[]; converted: number; coinCount: number; started: boolean; gameOver: boolean;
-        transition: 'branch' | 'merge' | null; animation: { clip: string; index: number; facing: number };
+        transition: 'branch' | 'merge' | null; animation: { clip: string; index: number; facing: number; hitFlash: import('./character').HitFlash };
         mergeCombo: number; airJumpAvailable: boolean; covered: string[];
       };
       coinCollection(): {
