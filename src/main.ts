@@ -501,9 +501,9 @@ class GameScene extends Phaser.Scene {
     }, character.frame, character.clip, character.index);
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
     const { scale, dpr } = this.presentation;
-    keycaps.style.left = `${Math.round((tutorial ? WIDTH * .03 : placement.x) * scale) / dpr}px`;
-    keycaps.style.top = `${Math.round((tutorial ? HEIGHT * .31 : placement.y) * scale) / dpr}px`;
-    keycaps.style.transform = `scale(${scale / dpr * (tutorial ? 1 : placement.scale)})`;
+    keycaps.style.left = `${Math.round((tutorial ? WIDTH * .06 : placement.x) * scale) / dpr}px`;
+    keycaps.style.top = `${Math.round((tutorial ? HEIGHT * .23 : placement.y) * scale) / dpr}px`;
+    keycaps.style.transform = `scale(${.68 * scale / dpr * (tutorial ? 1 : placement.scale)})`;
     const canvas = this.game.canvas;
     this.crt.update(simulation.config.crt, {
       width: canvas.width, height: canvas.height,

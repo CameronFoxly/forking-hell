@@ -40,7 +40,7 @@ kbd { color: #a17be3; font: inherit; margin-left: 10px; }
 #canvas-ui button, #canvas-ui input, #canvas-ui label { pointer-events: auto; }
 [data-icon] { display: inline-flex; width: 32px; height: 32px; vertical-align: middle; }
 [data-icon] svg { width: 100%; height: 100%; }
-#key-diagram { display: none; position: absolute; left: 3%; top: 31%; grid-template: repeat(3, 30px) / repeat(3, 30px); gap: 4px; color: #d5b0ff; transform-origin: top left; }
+#key-diagram { display: none; position: absolute; left: 6%; top: 23%; grid-template: repeat(3, 30px) / repeat(3, 30px); gap: 4px; color: #d5b0ff; transform-origin: top left; }
 body[data-state="playing"] #key-diagram { display: grid; }
 body[data-tuning="open"] #key-diagram { display: none; }
 .keycap { display: flex; align-items: center; justify-content: center; gap: 3px; border: 1px solid #a17be3; box-shadow: 0 2px #6951a6; background: #221943; }

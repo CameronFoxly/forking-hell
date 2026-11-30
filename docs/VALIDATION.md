@@ -1,6 +1,14 @@
 # Validation
 
-## Current source: canvas-scaled hints and eight-fork limit
+## Current source: smaller, higher keyboard hints
+
+The existing key cluster now renders uniformly at 68% of its previous size, with its opening anchor near 6% from the left and 23% from the top. On 960/1,920-pixel canvases, gameplay keys measure 40.8/81.6 CSS pixels instead of 60/120; the square cluster measures 133.28/266.56 pixels. Its bounds are approximately x5.94-19.82%, y22.78-47.55%, with the lower shadow ending near 48%. The tutorial uses the same scale/anchor and its slightly tighter existing spacing; even its longest caption's backing remains clear of the cluster. Nothing stretches to fill the reference rectangle's width.
+
+The strict build and 16 focused browser cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation. Checks now cover the target placement and natural proportions as well as canvas-relative sizing, fullscreen/letterboxing, camera-relative scaling, world pan/backtracking and demonstrated pressed states. Letterbox comparisons allow floating-point DOMRect differences below 0.00005 CSS pixels. No gameplay or eight-fork-limit behavior changed.
+
+Session `hint-refinement-review/` contains matched small/large gameplay and tutorial PNGs and measured before/after JSON. The annotated screenshot was inline-only in the coordinating conversation; placement uses that coordinator's measured rectangle (x120-523, y260-545 on a 2006x1130 image), not a claim of direct access to the image. All captures use disposable speaker-isolated browsers. Local only; no public deployment.
+
+## Canvas-scaled hints and eight-fork limit: `58b645e`
 
 All 173 unit tests, strict TypeScript/production build and 28 focused browser cases pass across Chromium, Firefox, WebKit and DPR3 touch emulation. This is not a full historical browser-suite or physical-device claim.
 

@@ -188,7 +188,7 @@ export class WorldRenderer {
     if (game !== this.previousGame) {
       if (!view.lesson || !this.tutorialCamera) this.camera.reset(game.config.camera);
       this.motion.reset(); this.previousGame = game;
-      this.keyOrigin = { x: this.camera.left + 480 * .03 / this.camera.zoom, y: this.camera.top - 270 * .31 / this.camera.zoom, zoom: this.camera.zoom };
+      this.keyOrigin = { x: this.camera.left + WIDTH * .06 / this.camera.zoom, y: this.camera.top - HEIGHT * .23 / this.camera.zoom, zoom: this.camera.zoom };
     }
     this.tutorialCamera = !!view.lesson;
     if (!view.lesson) this.camera.update(game.paused || game.gameOver ? 0 : view.delta, {

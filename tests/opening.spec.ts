@@ -10,6 +10,11 @@ test('game and tutorial hints scale with actual canvas bounds, not viewport or D
       canvas: canvas.width, key: key.width, left: (diagram.left - canvas.left) * devicePixelRatio,
       top: (diagram.top - canvas.top) * devicePixelRatio, zoom: window.forkingHell.diagnostics().zoom,
       layoutQuantum: devicePixelRatio / 32,
+      cluster: {
+        left: (diagram.left - canvas.left) / canvas.width, top: (diagram.top - canvas.top) / canvas.height,
+        right: (diagram.right - canvas.left) / canvas.width, bottom: (diagram.bottom - canvas.top) / canvas.height,
+        aspect: diagram.width / diagram.height,
+      },
     };
   });
   for (const mode of ['game', 'tutorial']) {
@@ -28,7 +33,14 @@ test('game and tutorial hints scale with actual canvas bounds, not viewport or D
         continue;
       }
       const size = await measure(); sizes.push(size);
-      expect(size.key / size.canvas).toBeCloseTo(30 / 480, 4);
+      expect(size.key / size.canvas).toBeCloseTo(20.4 / 480, 4);
+      expect(size.cluster.left).toBeGreaterThan(.059);
+      expect(size.cluster.left).toBeLessThan(.061);
+      expect(size.cluster.top).toBeGreaterThan(.225);
+      expect(size.cluster.top).toBeLessThan(.235);
+      expect(size.cluster.right).toBeLessThan(.201);
+      expect(size.cluster.bottom).toBeLessThan(.48);
+      expect(size.cluster.aspect).toBeCloseTo(1, 4);
       // Each DOMRect origin can round to a 1/64 CSS-pixel layout unit.
       expect(Math.abs(size.left - Math.round(size.left))).toBeLessThan(size.layoutQuantum);
       expect(Math.abs(size.top - Math.round(size.top))).toBeLessThan(size.layoutQuantum);
@@ -37,7 +49,7 @@ test('game and tutorial hints scale with actual canvas bounds, not viewport or D
       expect(sizes[1]!.canvas / sizes[0]!.canvas).toBeGreaterThan(1.7);
       expect(sizes[1]!.key / sizes[0]!.key).toBeCloseTo(sizes[1]!.canvas / sizes[0]!.canvas, 4);
       expect(sizes[2]!.canvas).toBe(sizes[1]!.canvas);
-      expect(sizes[2]!.key).toBe(sizes[1]!.key);
+      expect(sizes[2]!.key).toBeCloseTo(sizes[1]!.key, 4);
     }
     if (mode === 'game' && !isMobile) {
       if (info.project.name === 'chromium') {
@@ -45,7 +57,7 @@ test('game and tutorial hints scale with actual canvas bounds, not viewport or D
         await page.waitForFunction(() => Boolean(document.fullscreenElement));
         await page.waitForTimeout(100);
         const full = await measure();
-        expect(full.key / full.canvas).toBeCloseTo(30 / 480, 4);
+        expect(full.key / full.canvas).toBeCloseTo(20.4 / 480, 4);
         await page.locator('#fullscreen').click();
         await page.waitForFunction(() => !document.fullscreenElement);
       }
@@ -53,7 +65,7 @@ test('game and tutorial hints scale with actual canvas bounds, not viewport or D
       await page.keyboard.press('KeyW');
       await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
       const zoomed = await measure();
-      expect(zoomed.key / zoomed.canvas).toBeCloseTo(30 / 480 * zoomed.zoom / .88, 4);
+      expect(zoomed.key / zoomed.canvas).toBeCloseTo(20.4 / 480 * zoomed.zoom / .88, 4);
     }
     if (mode === 'tutorial') {
       await page.locator('#tutorial-replay').click();
@@ -149,7 +161,7 @@ test('normal keycaps follow world pan and backtracking while tutorial captions/n
   await page.reload(); await page.locator('#tutorial-start').click();
   const tutorialLeft = await page.locator('#key-diagram').evaluate(node =>
     parseFloat((node as HTMLElement).style.left) / document.querySelector('canvas')!.getBoundingClientRect().width);
-  expect(tutorialLeft).toBeCloseTo(.03, 2);
+  expect(tutorialLeft).toBeCloseTo(.06, 2);
   await expect(page.locator('#tutorial-replay')).toBeVisible();
   await expect(page.locator('#tutorial-title')).toContainText('MOVE THROUGH TIME');
 });
