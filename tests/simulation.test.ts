@@ -13,7 +13,7 @@ function gateScenario(): Simulation { return new Simulation(undefined, undefined
 
 describe('independent player and environmental clocks', () => {
   it('advances and reverses by actual controlled displacement, with live gravity while frozen', () => {
-    const game = new Simulation();
+    const game = new Simulation(undefined, undefined, undefined, () => []);
     run(game, 0.5, { move: 1 });
     expect(game.time).toBeCloseTo(0.5);
     run(game, 0.5, { move: -1 });
@@ -23,7 +23,7 @@ describe('independent player and environmental clocks', () => {
     run(game, 1);
     expect(game.player.y).toBe(0);
     expect(game.time).toBeCloseTo(0);
-    expect(game.distanceScore).toBe(Math.floor(game.config.character.speed * .5 / UNIT) * 5);
+    expect(game.coinCount).toBe(0);
   });
 
   it('freezes at a blocked left boundary and pauses both clocks', () => {
@@ -114,8 +114,8 @@ describe('branch and permanent transaction loop', () => {
     expect(game.branches[0]!.converted.size).toBe(0);
     game.merge(); settle(game);
     expect(game.branches[0]!.converted).toEqual(new Set(['0:0', '0:1']));
-    expect(game.destructionScore).toBe(300);
-    expect(game.coins.size).toBe(9);
+    expect(game.awarded.size).toBe(3);
+    expect([...game.coins.values()].filter(coin => coin.kind === 'drop')).toHaveLength(9);
     expect([...game.coins.values()].every(c => c.branchId === 0)).toBe(true);
   });
 
@@ -130,7 +130,7 @@ describe('branch and permanent transaction loop', () => {
     game.branch(); settle(game);
     expect(game.stage('0:0')).toBe(false);
     game.merge(); settle(game);
-    expect(game.destructionScore).toBe(100);
+    expect(game.awarded.size).toBe(1);
   });
 
   it('awards each branch copy, not a lineage-wide budget', () => {
@@ -138,13 +138,13 @@ describe('branch and permanent transaction loop', () => {
     game.branch(['0:0']); settle(game);
     game.branch(['0:0']); settle(game);
     game.stage('0:0'); game.merge(); settle(game);
-    expect(game.destructionScore).toBe(100);
+    expect(game.awarded.size).toBe(1);
     game.merge(); settle(game);
-    expect(game.destructionScore).toBe(200);
+    expect(game.awarded.size).toBe(2);
   });
 
   it('permanently collects coins with forward-only drop motion under frozen/reversed environment', () => {
-    const game = new Simulation();
+    const game = new Simulation(undefined, undefined, undefined, () => []);
     game.branch(['0:0']); settle(game);
     game.stage('0:0'); game.merge();
     expect(game.coins.size).toBe(0);
@@ -153,11 +153,11 @@ describe('branch and permanent transaction loop', () => {
     run(game, 1);
     expect(game.coinY(coin)).toBe(5);
     game.player.x = coin.x;
-    settle(game);
-    const score = game.coinScore;
+    run(game, 2);
+    const score = game.coinCount;
     expect(score).toBeGreaterThan(0);
     run(game, 0.2, { move: -1 }); run(game, 0.2, { move: 1 });
-    expect(game.coinScore).toBe(score);
+    expect(game.coinCount).toBe(score);
   });
 });
 
@@ -332,14 +332,14 @@ describe('reversible hazards and stable projectile identities', () => {
   });
 
   it.each([8, 64, 256])('supports depth %i without a gameplay cap or recursive stack traversal', depth => {
-    const game = new Simulation();
+    const game = new Simulation(undefined, undefined, undefined, () => []);
     for (let i = 0; i < depth; i++) { game.branch(['0:0']); settle(game); }
     expect(game.depth).toBe(depth);
     game.stage('0:0');
     for (let i = 0; i < depth; i++) { game.merge(); settle(game); }
     expect(game.depth).toBe(0);
-    expect(game.destructionScore).toBe(depth * 100);
-    expect(game.coins.size + game.coinScore / 25).toBe(depth * 3);
+    expect(game.awarded.size).toBe(depth);
+    expect(game.coins.size + game.coinFlights.length + game.coinCount).toBe(depth * 3);
     expect(game.coinPhysicsCount).toBeLessThanOrEqual(96);
     expect(game.coinPairChecks).toBeLessThanOrEqual(96 * 32);
   });

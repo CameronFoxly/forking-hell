@@ -58,7 +58,7 @@ test('opening map reaches the left edge, preserves player framing and blocks the
   expect(await page.evaluate(() => window.forkingHell.snapshot().time)).toBe(boundary.time);
   await page.keyboard.up('ArrowLeft');
   expect(boundary.mapStart).toBe(initial.state.mapStart);
-  expect(boundary.score).toBe(0);
+  expect(boundary.coinCount).toBe(0);
 });
 
 test('normal keycaps follow world pan and backtracking while tutorial captions/navigation stay separate', async ({ page, isMobile }) => {

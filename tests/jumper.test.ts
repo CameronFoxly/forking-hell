@@ -74,9 +74,8 @@ describe('environmental-time jumpers', () => {
     game.player.x = 160;
     for (let n = 0; n < 2; n++) { game.merge(); settle(game); }
     expect(game.awarded.size).toBe(2);
-    expect(game.destructionScore).toBe(200);
     expect(game.isConverted(0, jumper.id)).toBe(true);
-    expect(game.coins.size).toBe(6);
+    expect([...game.coins.values()].filter(coin => coin.kind === 'drop')).toHaveLength(6);
   });
 
   it.each([

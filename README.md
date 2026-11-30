@@ -2,7 +2,7 @@
 
 **Branch the path. Stage your commits. Merge to win!**
 
-An endless pixel-art platformer where you guide an Octocat along a git graph and control time with your movement.
+An endless pixel-art platformer where you guide an Octocat along a git graph, control time with your movement, and collect coins.
 
 ## [Play in your browser](https://cameronfoxly.github.io/forking-hell/)
 

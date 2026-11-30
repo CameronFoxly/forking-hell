@@ -79,8 +79,8 @@ test('each lesson establishes its own prerequisites and finishes back at a clean
       await page.waitForFunction(() => window.forkingHell.snapshot().converted === 1);
       expect((await state(page)).health).toBe(3);
     } else {
-      await page.waitForFunction(() => window.forkingHell.snapshot().coins === 75);
-      expect((await state(page)).score).toBeGreaterThanOrEqual(175);
+      await page.waitForFunction(() => window.forkingHell.snapshot().coinCount === 3);
+      expect((await state(page)).coinCount).toBe(3);
     }
     await page.waitForFunction(() => window.forkingHell.tutorial()!.finished);
     expect((await demo(page))!.lesson).toBe(lesson);
@@ -89,11 +89,11 @@ test('each lesson establishes its own prerequisites and finishes back at a clean
   await expect(page.locator('#start')).toBeFocused();
   await page.keyboard.down('ArrowRight'); await page.keyboard.up('ArrowRight');
   expect(await demo(page)).toBeNull();
-  expect(await state(page)).toMatchObject({ started: false, score: 0, depth: 0, health: 3, x: 64 });
+  expect(await state(page)).toMatchObject({ started: false, coinCount: 0, depth: 0, health: 3, x: 64 });
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!))).toEqual(preferences);
   expect(await page.evaluate(() => window.forkingHell.diagnostics().tuning.values)).toEqual(DEFAULTS);
   await page.keyboard.press('Enter');
-  expect(await state(page)).toMatchObject({ started: true, score: 0, depth: 0, health: 3, x: 64 });
+  expect(await state(page)).toMatchObject({ started: true, coinCount: 0, depth: 0, health: 3, x: 64 });
 });
 
 test('Tutorial activation and fresh-key advancement preserve native navigation and never leak held keys', async ({ page }) => {
@@ -281,7 +281,7 @@ test('touch next/exit controls remain reachable and demo entry does not change t
   }
   expect(await page.locator('canvas').count()).toBe(1);
   await page.locator('#start').click();
-  expect((await state(page)).score).toBe(0);
+  expect((await state(page)).coinCount).toBe(0);
   expect(await page.evaluate(() => window.forkingHell.diagnostics().tuning.values.character.speed)).toBe(140);
   await page.keyboard.press('Escape'); await page.locator('#restart').click();
   expect((await state(page)).depth).toBe(0);

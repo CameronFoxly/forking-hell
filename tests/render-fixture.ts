@@ -6,6 +6,7 @@ import { encounters, Simulation, STEP } from '../src/simulation';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 import { attachCrt } from '../src/crt';
 import type { Tuning } from '../src/tuning';
+import { COIN_HUD } from '../src/coin-flight';
 
 type ProbeResult = { native: string; filtered: string; screen: string; left: number; top: number; x: number; y: number; pitch: number; filter: number[] };
 type JunctionResult = { image: string; left: number; top: number; forks: { x: number; y: number; end: number }[]; supports: number[]; depth: number; danger: boolean; converted: boolean };
@@ -19,6 +20,9 @@ declare global { interface Window {
   shakeProbe: () => Promise<{ before: number; midair: number; landed: number; pulse: number; paused: number; reduced: number; expired: number; restarted: number; motion: number; time: number }>;
   forkViewProbe: (zoom: number, scale: number, side: string, offset: number, kind: 'shooter' | 'patrol' | 'jumper' | 'switch') => Promise<{ baseline: string; image: string; visible: boolean; covered: boolean; afterPan: boolean; rendered: number }>;
   crawlerProbe: (depth: number, staged: boolean) => Promise<CrawlerFrame[]>;
+  coinFlightProbe: (zoom: number, pan: number, scale: number) => Promise<{
+    endpoint: { id: string; x: number; y: number; alpha: number }; changedGold: number[]; hudGold: number; reducedTravel: number;
+  }>;
 } }
 class Probe extends Phaser.Scene {
   preload(): void {
@@ -38,6 +42,45 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.coinFlightProbe = async (zoom, pan, scale) => {
+      simulation = new Simulation(42);
+      simulation.paused = true;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      world.camera.zoom = zoom; world.camera.centerX = pan; world.camera.centerY = 80;
+      const capture = async (reducedMotion = false): Promise<Uint8Array> => {
+        world.draw(simulation, { started: true, reducedMotion, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
+        await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+        const canvas = this.game.canvas, gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')!;
+        const data = new Uint8Array(canvas.width * canvas.height * 4);
+        gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        return data;
+      };
+      const gold = (pixels: Uint8Array, i: number): boolean => pixels[i] === 255 && pixels[i + 1] === 211 && pixels[i + 2] === 148;
+      const baseline = await capture();
+      const flight = { id: 'render-coin', x: 232, y: 5, startedAt: 0, age: .35, duration: .7, reduced: false };
+      simulation.coinFlights.push(flight);
+      const changedGold = [];
+      for (const age of [.07, .28, .49, .66]) {
+        flight.age = age;
+        const travelling = await capture();
+        let visible = 0;
+        for (let i = 0; i < travelling.length; i += 4) if (gold(travelling, i) && !gold(baseline, i)) visible++;
+        changedGold.push(visible);
+      }
+      flight.age = .7;
+      const landed = await capture(), endpoint = { ...world.coinFlightScreens[0]! };
+      let hudGold = 0;
+      for (let y = (COIN_HUD.y - 5) * scale; y < (COIN_HUD.y + 5) * scale; y++) {
+        for (let x = (COIN_HUD.x - 5) * scale; x < (COIN_HUD.x + 5) * scale; x++) {
+          if (gold(landed, ((270 * scale - 1 - y) * 480 * scale + x) * 4)) hudGold++;
+        }
+      }
+      flight.age = .05; await capture(true);
+      const first = { ...world.coinFlightScreens[0]! };
+      flight.age = .2; await capture(true);
+      const second = world.coinFlightScreens[0]!;
+      return { endpoint, changedGold, hudGold, reducedTravel: Math.hypot(first.x - second.x, first.y - second.y) };
+    };
     window.crawlerProbe = async (depth, staged) => {
       simulation = new Simulation(123);
       const crawler = encounters(123, 0)[0]!;

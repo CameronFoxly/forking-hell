@@ -49,11 +49,11 @@ export const LESSONS = [
   },
   {
     title: 'COLLECT YOUR REWARD',
-    description: 'Walk through the coins for points. Moving left reverses world time, but collected coins and destroyed enemies stay permanent. You are ready to play.',
+    description: 'Coins are your goal. Walk through floating path coins or enemy drops to send them to the counter. Each arrival adds one coin. Forks copy uncollected coins; moving left never undoes a pickup.',
     beats: [
-      beat(36, 'THE ENEMY IS GONE. ITS COINS ARE YOUR REWARD.'),
-      beat(78, 'D / RIGHT: COLLECT COINS. WATCH THE SCORE.', { move: 1 }),
-      beat(30, 'A / LEFT: REWIND, BUT KEEP YOUR POINTS.', { move: -1 }),
+      beat(36, 'WALK THROUGH COINS TO PICK THEM UP.'),
+      beat(78, 'D / RIGHT: SEND COINS TO THE COUNTER.', { move: 1 }),
+      beat(30, 'A / LEFT: REWIND, BUT KEEP YOUR COINS.', { move: -1 }),
       beat(96, 'REWARDS STAY COLLECTED. YOU ARE READY TO PLAY.'),
     ],
   },
@@ -108,7 +108,7 @@ export class TutorialDemo {
       x: movement ? 326 : 232, phase: movement ? .2 : 0,
       period: movement ? 3.2 : 3.6,
     }] : [];
-    this.game = new Simulation(0xf04c, structuredClone(DEFAULTS), source);
+    this.game = new Simulation(0xf04c, structuredClone(DEFAULTS), source, () => []);
     if (this.lesson > 0) this.game.player.x = this.game.maxX = 128;
     this.frame = 0; this.input = idle(); this.prepared = this.lesson < 2;
   }
@@ -129,7 +129,6 @@ export class TutorialDemo {
     }
     if (this.lesson === 4) {
       step({ merge: true }); until(() => !this.game.transition);
-      for (let n = 0; n < 60; n++) step();
     }
     this.game.events.length = 0;
     this.prepared = true;

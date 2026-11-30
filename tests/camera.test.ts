@@ -19,7 +19,7 @@ describe('deadzone, look-ahead and branch framing', () => {
     }
     expect(game.mapStart).toBe(boundary);
     expect(game.time).toBe(time);
-    expect(game.score).toBe(0);
+    expect(game.coinCount).toBe(0);
     expect(camera.left).toBeGreaterThanOrEqual(boundary - 1e-8);
     expect(camera.x(game.player.x)).toBeGreaterThan(0);
   });

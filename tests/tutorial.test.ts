@@ -44,10 +44,10 @@ describe('scripted tutorial using real gameplay', () => {
         if (lesson >= 1 && lesson <= 2) expect(start.top.covered.has(demo.target)).toBe(true);
         if (lesson === 2) expect(start.top.staged.has(demo.target)).toBe(true);
         if (lesson >= 3) { expect(start.awarded.size).toBe(1); expect(start.isConverted(0, demo.target)).toBe(true); }
-        if (lesson === 4) expect(start.coinScore).toBe(75);
-        const held = [demo.frame, start.time, start.realTime, start.score];
+        if (lesson === 4) expect(start.coinCount).toBe(3);
+        const held = [demo.frame, start.time, start.realTime, start.coinCount];
         for (let n = 0; n < 180; n++) demo.step([demo.target]);
-        expect([demo.frame, start.time, start.realTime, start.score]).toEqual(held);
+        expect([demo.frame, start.time, start.realTime, start.coinCount]).toEqual(held);
         demo.replay();
         expect(demo.lesson).toBe(lesson);
         expect(demo.frame).toBe(0);

@@ -1,6 +1,32 @@
 # Validation
 
-## Current source: guided tutorial, opening graph and jumpers
+## Current source: visible coin pickups, forked coins and denser encounters
+
+**141 unit tests, strict TypeScript/production build and all 32 focused browser checks passed.** Browser coverage spans Chromium, Firefox, WebKit and DPR3 Chromium touch emulation, not physical devices or the full historical browser suite.
+
+Coins are now the sole objective: one physical coin adds one on HUD arrival. Tests cover untouched resting coins never auto-collecting, contact-only deduplicated launches, delayed/exactly-once arrival credit, bounded overlapping flights, pause/reversal, game-over cancellation and clean tutorial exit/restart. New `bestCoins` records ignore historical mixed scores while retaining sound/music/reduced-effects preferences. Actual results/restart/storage are exercised in all four browser profiles.
+
+Floating path coins have deterministic irregular reachable placement outside full enemy movement envelopes, signed-time bob/spin, and no drop gravity. Unit checks cover seed variation, frozen/exact reverse poses, recursive source-layer copying, preserved drop velocities, pending/flight exclusion, merge conservation, future sections on existing branches and no resurrection after cache eviction/backtracking. Real control-driven desktop/mobile captures show 10 source coins becoming 30 across three independently collectible branches.
+
+The missing-flight defect reproduced as **zero intermediate gold pixels despite working delayed count/audio**. Phaser 4 was queuing the pickup texture's drawing without submitting it. Explicit `draw(...).render()` fixes the actual render path, with no preference workaround. The final browser probes sample four intermediate ages at three pan/zoom/output-scale combinations in every profile, then the fixed HUD endpoint. Real pickups also check drawn coin pixels, arrival timing, health and increasing counts; reduced effects retain the non-travelling alternative.
+
+The final chime tests verify rate/polyphony bounds, mute, pause and reset. An initial WebKit assertion assumed `ended` events in a speaker-disconnected graph; it now observes explicit disconnection too. A nested-merge test also now waits for actual settlement rather than an already-positive path-coin count. No production behavior was weakened to satisfy those fixtures.
+
+Enemy frequency increases without changing movement, fire-rate or projectile-speed tuning. The opening is now crawler X232, shooters X322/X388. Across 16 seeds, the first eight chunks more than double their average encounter count:
+
+| Window | Before encounters/chunk | Now encounters/chunk | Before mean center gap | Now mean center gap | Now shooter share |
+| --- | --- | --- | --- | --- | --- |
+| 0-3,840 px | 1.70 | 3.59 | 274.4 px | 128.0 px | 53.6% |
+| 5,760-9,600 px | 2.54 | 4.23 | 187.8 px | 112.9 px | 58.3% |
+| 19,200-23,040 px | 3.22 | 4.72 | 148.1 px | 101.7 px | 63.2% |
+
+Every sliding triple includes a shooter across 16 seeds x 80 chunks, including seams and tuned movement-envelope extremes. Checks also cover reversed query order and chunk 100,000 without prior traversal. Full-envelope clearance remains at least 40 pixels; irregular counts and gap variation remain. Authored tutorial scenarios stay isolated from ambient path coins and the denser generator.
+
+A batched desktop/mobile visual review covers the coin-only HUD, recognizable intermediate flights, nested copies and denser opening. Session artifacts in `coin-review/` include the opening/nested screenshots, flight-sequence sheets, four intermediate frames plus impact per recording, `evidence.json`, and `browser-acceptance.log`. The H.264/AAC MP4s are 30 fps: `coin-pickup-desktop.mp4` (4.91 seconds, 960x540), `coin-forks-desktop.mp4` (5.68 seconds, 960x540), `coin-pickup-mobile.mp4` (6.34 seconds, 1440x810), and `coin-forks-mobile.mp4` (7.00 seconds, 1440x810). They contain the actual production chime, recorded through isolated MediaStream destinations with speakers disconnected and Chromium additionally muted; measured peaks are -31.2 to -26.4 dBFS, not silent or clipped.
+
+The local preview remains `http://127.0.0.1:4173/`. No public deployment or ZIP update is included.
+
+## Guided tutorial, opening graph and jumpers: `7f80dcc`
 
 **124 unit tests and strict TypeScript/production build passed.** The focused cross-browser acceptance covers 176 distinct applicable checks across Chromium, Firefox, WebKit and DPR3 Chromium touch emulation; 12 profile-specific cases are intentionally skipped. Suites cover tutorial, opening/icons, jumpers, keyboard menus, tuning, fork visibility, projectiles, native pixel rendering, double jump, black letterboxing and eased geometry. This is not a full-suite or physical-device claim.
 

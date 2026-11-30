@@ -163,7 +163,7 @@ test('game-over controls are keyboard-contained and held activation cannot resta
   await page.keyboard.down('Enter'); await page.keyboard.down('Enter'); await page.keyboard.up('Enter');
   await expect(page.locator('#game')).toBeFocused();
   expect(await page.evaluate(() => ({ starts: document.documentElement.dataset.starts, state: window.forkingHell.snapshot() })))
-    .toMatchObject({ starts: '2', state: { gameOver: false, x: 64, health: 3, score: 0 } });
+    .toMatchObject({ starts: '2', state: { gameOver: false, x: 64, health: 3, coinCount: 0 } });
 });
 
 test('keyboard-only menus preserve native editing and restore clean gameplay input', async ({ page }) => {
@@ -217,5 +217,5 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
   await page.waitForTimeout(80);
   expect(await page.evaluate(() => window.forkingHell.snapshot().x)).toBe(before.x);
   await page.keyboard.press('Escape'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => window.forkingHell.snapshot().score)).toBe(0);
+  expect(await page.evaluate(() => window.forkingHell.snapshot().coinCount)).toBe(0);
 });

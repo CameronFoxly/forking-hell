@@ -1,8 +1,8 @@
-export type Preferences = { reducedMotion: boolean; sound: boolean; music: boolean; best: number };
+export type Preferences = { reducedMotion: boolean; sound: boolean; music: boolean; bestCoins: number };
 const KEY = 'forking-hell:v1';
 
 export function loadPreferences(storage: Pick<Storage, 'getItem'>, reducedMotion: boolean): Preferences {
-  const fallback: Preferences = { reducedMotion, sound: true, music: false, best: 0 };
+  const fallback: Preferences = { reducedMotion, sound: true, music: false, bestCoins: 0 };
   const raw = storage.getItem(KEY);
   if (raw === null) return fallback;
   const value: unknown = JSON.parse(raw);
@@ -12,7 +12,7 @@ export function loadPreferences(storage: Pick<Storage, 'getItem'>, reducedMotion
     reducedMotion: typeof data.reducedMotion === 'boolean' ? data.reducedMotion : fallback.reducedMotion,
     sound: typeof data.sound === 'boolean' ? data.sound : true,
     music: typeof data.music === 'boolean' ? data.music : false,
-    best: typeof data.best === 'number' && Number.isSafeInteger(data.best) && data.best >= 0 ? data.best : 0,
+    bestCoins: typeof data.bestCoins === 'number' && Number.isSafeInteger(data.bestCoins) && data.bestCoins >= 0 ? data.bestCoins : 0,
   };
 }
 

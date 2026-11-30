@@ -35,39 +35,38 @@ function windowStats(start: number, end: number) {
 }
 
 describe('distance-based encounter progression', () => {
-  it('realizes a spacious, low-shooter opening and progressively denser, shooter-heavier windows', () => {
+  it('more than doubles early density while preserving irregular, progressively denser pressure', () => {
     const early = windowStats(0, 8), middle = windowStats(12, 20), late = windowStats(40, 48);
-    expect(early.density).toBeLessThan(1.9);
-    expect(early.shooterShare).toBeLessThan(.22);
-    expect(middle.density).toBeGreaterThan(early.density * 1.35);
-    expect(late.density).toBeGreaterThan(middle.density * 1.1);
-    expect(middle.shooterShare).toBeGreaterThan(early.shooterShare * 1.35);
-    expect(late.shooterShare).toBeGreaterThan(middle.shooterShare * 1.3);
-    expect(late.shooterShare).toBeGreaterThan(.38);
-    expect(early.centerGap).toBeGreaterThan(middle.centerGap * 1.25);
-    expect(middle.centerGap).toBeGreaterThan(late.centerGap * 1.1);
-    expect(early.edgeGap).toBeGreaterThan(late.edgeGap * 1.6);
+    expect(early.density).toBeGreaterThan(1.703125 * 2);
+    expect(early.centerGap).toBeLessThan(274.37 * .5);
+    expect(middle.density).toBeGreaterThan(early.density * 1.15);
+    expect(late.density).toBeGreaterThan(middle.density * 1.08);
+    expect(middle.shooterShare).toBeGreaterThan(early.shooterShare);
+    expect(late.shooterShare).toBeGreaterThan(middle.shooterShare);
+    expect(early.centerGap).toBeGreaterThan(middle.centerGap * 1.1);
+    expect(middle.centerGap).toBeGreaterThan(late.centerGap * 1.08);
+    expect(early.edgeGap).toBeGreaterThan(late.edgeGap * 1.3);
     for (const window of [early, middle, late]) {
       expect(window.counts.size).toBeGreaterThan(1);
-      expect(window.interquartileGap).toBeGreaterThan(50);
+      expect(window.interquartileGap).toBeGreaterThan(window.centerGap * .2);
     }
-    expect(seeds.filter(seed => encounters(seed, 1)[0]!.kind === 'shooter').length).toBeLessThan(4);
   });
 
   it('uses only crawlers/shooters/jumpers and introduces the same fair early shooter after the opening crawler', () => {
     for (const seed of seeds) {
       const opening = encounters(seed, 0);
-      expect(opening.map(h => h.kind)).toEqual(['patrol', 'shooter']);
+      expect(opening.map(h => h.kind)).toEqual(['patrol', 'shooter', 'shooter']);
       expect(opening[0]!.x - radius(opening[0]!)).toBeGreaterThan(150);
-      expect(opening[1]!.x).toBeLessThan(CHUNK);
-      expect(opening[1]!.x - opening[0]!.x - radius(opening[0]!) - radius(opening[1]!)).toBeGreaterThan(100);
+      expect(opening[1]!.x).toBeLessThan(330);
+      expect(opening[2]!.x).toBeLessThan(400);
+      expect(opening[1]!.x - opening[0]!.x - radius(opening[0]!) - radius(opening[1]!)).toBeGreaterThanOrEqual(40);
       for (let chunk = 0; chunk < 80; chunk++) {
         expect(encounters(seed, chunk).every(h => ['patrol', 'shooter', 'jumper'].includes(h.kind))).toBe(true);
       }
     }
     const fast = encounters(42, 0, { ...DEFAULTS.enemies, firingRate: 4 })[1]!;
     expect(fast.period).toBe(3.2 / 4);
-    expect(encounters(42, 0, { ...DEFAULTS.enemies, shotSpeed: 30 }).map(h => h.x)).toEqual([232, 424]);
+    expect(encounters(42, 0, { ...DEFAULTS.enemies, shotSpeed: 30 }).map(h => h.x)).toEqual([232, 322, 388]);
   });
   it.each([0, 24, 60])('preserves full motion-envelope clearance inside and across chunks at patrol radius %i', patrolRange => {
     const settings = { ...DEFAULTS.enemies, patrolRange };
@@ -76,7 +75,7 @@ describe('distance-based encounter progression', () => {
       for (let chunk = 0; chunk < 80; chunk++) {
         const list = encounters(seed, chunk, settings);
         expect(list.length).toBeGreaterThanOrEqual(1);
-        expect(list.length).toBeLessThanOrEqual(4);
+        expect(list.length).toBeLessThanOrEqual(5);
         for (const hazard of list) {
           expect(hazard.x - radius(hazard, patrolRange)).toBeGreaterThanOrEqual(chunk * CHUNK + 20);
           expect(hazard.x + radius(hazard, patrolRange)).toBeLessThanOrEqual((chunk + 1) * CHUNK - 20);
@@ -94,12 +93,29 @@ describe('distance-based encounter progression', () => {
     const enemies = { ...DEFAULTS.enemies, patrolRange: 60 }, jumpers = { ...DEFAULTS.jumpers, distance, height: 80 };
     for (const seed of seeds) {
       let previous: Encounter | undefined;
+      let nonShooters = 0;
       for (let chunk = 0; chunk < 80; chunk++) for (const hazard of encounters(seed, chunk, enemies, jumpers)) {
+        nonShooters = hazard.kind === 'shooter' ? 0 : nonShooters + 1;
+        expect(nonShooters).toBeLessThan(3);
         expect(hazard.x - hazardRadius(hazard, enemies, jumpers)).toBeGreaterThanOrEqual(chunk * CHUNK + 20);
         expect(hazard.x + hazardRadius(hazard, enemies, jumpers)).toBeLessThanOrEqual((chunk + 1) * CHUNK - 20);
         if (previous) expect(hazard.x - previous.x - hazardRadius(hazard, enemies, jumpers) - hazardRadius(previous, enemies, jumpers)).toBeGreaterThanOrEqual(40);
         previous = hazard;
       }
+    }
+  });
+
+  it('guarantees a shooter in every sliding triple, including seams and arbitrary query order', () => {
+    for (const patrolRange of [0, 24, 60]) for (const seed of seeds) {
+      const settings = { ...DEFAULTS.enemies, patrolRange };
+      const chunks = new Map<number, Encounter[]>();
+      for (let chunk = 79; chunk >= 0; chunk--) chunks.set(chunk, encounters(seed, chunk, settings));
+      const list = [...chunks.entries()].sort(([a], [b]) => a - b).flatMap(([, hazards]) => hazards);
+      for (let i = 2; i < list.length; i++) {
+        expect(list.slice(i - 2, i + 1).some(hazard => hazard.kind === 'shooter'), `${seed}: ${list[i]!.id}`).toBe(true);
+      }
+      encounters(seed, 100_000, settings);
+      for (const chunk of [1, 0, 79, 12, 40]) expect(encounters(seed, chunk, settings)).toEqual(chunks.get(chunk));
     }
   });
 

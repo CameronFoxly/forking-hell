@@ -5,6 +5,9 @@ export class AudioEngine {
   private context: AudioContext | null = null;
   private ambientGain: GainNode | null = null;
   private voices: OscillatorNode[] = [];
+  private coinVoices = new Set<{ tones: OscillatorNode[]; gain: GainNode }>();
+  private lastCoinAt = -Infinity;
+  private coinNote = 0;
   sound = true;
   music = false;
   private suspended = true;
@@ -34,7 +37,44 @@ export class AudioEngine {
     }
   }
 
-  setPaused(paused: boolean): void { this.suspended = paused; this.updateAmbient(); }
+  setPaused(paused: boolean): void {
+    this.suspended = paused;
+    if (paused) this.resetCoins();
+    this.updateAmbient();
+  }
+
+  resetCoins(): void {
+    for (const voice of this.coinVoices) {
+      for (const tone of voice.tones) { tone.onended = null; tone.stop(); tone.disconnect(); }
+      voice.gain.disconnect();
+    }
+    this.coinVoices.clear(); this.lastCoinAt = -Infinity; this.coinNote = 0;
+  }
+
+  private playCoin(): void {
+    const context = this.context!;
+    const now = context.currentTime;
+    if (now - this.lastCoinAt < .035 || this.coinVoices.size >= 4) return;
+    this.coinNote = now - this.lastCoinAt > .4 ? 0 : Math.min(4, this.coinNote + 1);
+    this.lastCoinAt = now;
+    const pitch = [1, 1.125, 1.25, 1.5, 1.667][this.coinNote]!;
+    const gain = context.createGain(), tones = [context.createOscillator(), context.createOscillator()];
+    const voice = { tones, gain }; this.coinVoices.add(voice);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(.018, now + .004);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .16);
+    gain.connect(context.destination);
+    for (const [index, tone] of tones.entries()) {
+      tone.type = index ? 'sine' : 'triangle';
+      tone.frequency.setValueAtTime(1046.5 * pitch * (index ? 2 : 1), now);
+      tone.frequency.exponentialRampToValueAtTime(1318.5 * pitch * (index ? 2 : 1), now + .025);
+      tone.connect(gain); tone.start(now); tone.stop(now + .16);
+    }
+    tones[0]!.onended = () => {
+      for (const tone of tones) tone.disconnect();
+      gain.disconnect(); this.coinVoices.delete(voice);
+    };
+  }
 
   updateAmbient(): void {
     if (!this.context || !this.ambientGain) return;
@@ -42,7 +82,8 @@ export class AudioEngine {
   }
 
   play(event: GameEvent, mergeCount = 1, tuning = DEFAULTS.audio): void {
-    if (!this.sound || !this.context || this.context.state !== 'running') return;
+    if (!this.sound || this.suspended || !this.context || this.context.state !== 'running') return;
+    if (event === 'coin') { this.playCoin(); return; }
     const settings: Record<GameEvent, [number, number, number]> = {
       jump: [220, 470, 0.1], land: [95, 65, 0.045], branch: [180, 640, 0.18], stage: [660, 990, 0.15],
       merge: [440, 110, 0.26], destroy: [600, 90, 0.08], combo: [660, 1320, 0.32], coin: [880, 1320, 0.07], hit: [150, 44, 0.15], over: [220, 55, 0.45],
@@ -65,6 +106,7 @@ export class AudioEngine {
   }
 
   destroy(): void {
+    this.resetCoins();
     for (const voice of this.voices) { voice.stop(); voice.disconnect(); }
     this.voices = [];
     void this.context?.close();

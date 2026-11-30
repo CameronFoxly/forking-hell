@@ -110,13 +110,17 @@ test('nested staging merges one level, awards each copy and survives restart wit
   expect((await snapshot(page)).depth).toBe(1);
   expect((await snapshot(page)).converted).toBe(1);
   expect((await snapshot(page)).staged).toContain('0:0');
-  await page.keyboard.press('KeyS'); await page.waitForTimeout(600);
+  await page.keyboard.press('KeyS');
+  await page.waitForFunction(() => {
+    const game = window.forkingHell.snapshot();
+    return game.depth === 0 && !game.transition && game.coinCount > 0;
+  });
   expect((await snapshot(page)).depth).toBe(0);
   expect((await snapshot(page)).converted).toBe(2);
-  expect((await snapshot(page)).coins).toBeGreaterThan(0);
+  expect((await snapshot(page)).coinCount).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
   await page.locator('#restart').click();
-  expect((await snapshot(page)).score).toBe(0);
+  expect((await snapshot(page)).coinCount).toBe(0);
   expect((await snapshot(page)).depth).toBe(0);
   expect(await page.locator('canvas').count()).toBe(1);
 });
@@ -148,7 +152,10 @@ test('a too-small window pauses rather than cropping the playable composition', 
   expect((await snapshot(page)).paused).toBe(true);
 });
 
-test('game over saves the score and a new run clears gameplay resources', async ({ page }) => {
+test('game over saves the coin record and a new run clears collected coins', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('forking-hell:v1', JSON.stringify({
+    best: 98765, sound: false, music: false, reducedMotion: false,
+  })));
   await start(page);
   // Release in the game frame, not after a cross-process wait that can overshoot the hazard.
   await page.evaluate(() => {
@@ -162,11 +169,14 @@ test('game over saves the score and a new run clears gameplay resources', async 
   await page.waitForFunction(() => window.forkingHell.snapshot().x >= 232);
   await page.keyboard.up('KeyD');
   await page.waitForFunction(() => window.forkingHell.snapshot().gameOver, undefined, { timeout: 7000 });
-  await expect(page.locator('#score-breakdown')).toContainText('destruction');
+  const coins = (await snapshot(page)).coinCount;
+  await expect(page.locator('#coins-total')).toHaveText(String(coins));
+  await expect(page.locator('#coins-best')).toHaveText(`Best: ${coins} coins`);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!).bestCoins)).toBe(coins);
   expect((await snapshot(page)).health).toBe(0);
   await page.locator('#again').click();
   expect((await snapshot(page)).health).toBe(3);
-  expect((await snapshot(page)).score).toBe(0);
+  expect((await snapshot(page)).coinCount).toBe(0);
   expect(await page.locator('canvas').count()).toBe(1);
 });
 

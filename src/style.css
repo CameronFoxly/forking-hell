@@ -78,7 +78,7 @@ body[data-tutorial] .tutorial-actions { pointer-events: auto; }
 .settings { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: #d5b0ff; }
 .settings label { min-height: 44px; display: flex; align-items: center; gap: 8px; }
 input { accent-color: var(--cyan); }
-#score-total { font-size: clamp(32px, 5vw, 72px); color: var(--cyan); font-variant-numeric: tabular-nums; }
+#coins-total { font-size: clamp(32px, 5vw, 72px); color: var(--cyan); font-variant-numeric: tabular-nums; }
 .bottom-bar {
   padding: 14px 24px max(16px, env(safe-area-inset-bottom)); display: flex;
   justify-content: space-between; gap: 20px; color: #a17be3; font-size: 12px;

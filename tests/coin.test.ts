@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { Simulation, STEP } from '../src/simulation';
+import { DEFAULTS } from '../src/tuning';
+import { COIN_HUD, coinFlightPosition, MAX_COIN_FLIGHTS } from '../src/coin-flight';
+
+const idle = { move: 0, jump: false, branch: false, merge: false };
+const ticks = (game: Simulation, n: number, move = 0, reduced = false) => {
+  for (let i = 0; i < n; i++) game.step({ ...idle, move }, STEP, reduced);
+};
+const until = (game: Simulation, done: () => boolean, limit = 600) => {
+  for (let n = 0; n < limit && !done(); n++) game.step();
+  expect(done()).toBe(true);
+};
+function drops(depth = 1, collapseAll = true): Simulation {
+  const game = new Simulation(42, structuredClone(DEFAULTS), (_seed, chunk) => chunk === 0 ? [
+    { id: '0:0', kind: 'patrol', x: 232, phase: 0, period: 3.6 },
+    { id: '0:1', kind: 'patrol', x: 360, phase: 0, period: 3.6 },
+  ] : [], () => []);
+  for (let n = 0; n < depth; n++) {
+    game.branch(['0:0']); until(game, () => !game.transition);
+  }
+  game.stage('0:0');
+  do {
+    game.merge(); until(game, () => !game.transition);
+  } while (collapseAll && game.depth);
+  return game;
+}
+
+function touchCoins(game: Simulation, reduced = false): void {
+  for (const coin of [...game.coins.values()]) {
+    if (coin.collected) continue;
+    game.player.x = coin.x;
+    game.player.y = Math.max(0, coin.y - 12);
+    game.player.vy = 0; game.player.grounded = game.player.y === 0;
+    ticks(game, 1, 0, reduced);
+  }
+}
+
+describe('contact-only pickup and HUD arrival transactions', () => {
+  it('leaves settled untouched coins on the map indefinitely, including offscreen and under reversed time', () => {
+    const game = drops();
+    ticks(game, 480);
+    expect([...game.coins.values()].every(coin => coin.y === 5 && coin.vx === 0 && coin.vy === 0)).toBe(true);
+    const coins = structuredClone([...game.coins.values()]);
+    ticks(game, 30, -1); ticks(game, 30, 1); ticks(game, 600);
+    game.player.x = 1_000_000; ticks(game, 600);
+    expect([...game.coins.values()]).toEqual(coins);
+    expect(game.coinFlights).toHaveLength(0); expect(game.pendingCoinCount).toBe(0);
+    expect(game.coinCount).toBe(0);
+    expect(game.events).not.toContain('coin');
+  });
+
+  it('launches once on contact but removes reward ownership and credits only on HUD arrival', () => {
+    const game = drops();
+    ticks(game, 480);
+    touchCoins(game);
+    const flight = game.coinFlights[0]!;
+    expect(flight).toBeDefined();
+    expect(game.coinCount).toBe(0);
+    expect(game.coins.has(flight.id)).toBe(false);
+    until(game, () => game.coinCount > 0);
+    expect(game.realTime - flight.startedAt).toBeCloseTo(flight.duration);
+    expect(game.coinCount).toBe(1);
+    expect(game.coinImpacts[0]!.id).toBe(flight.id);
+    until(game, () => game.coinCount === 3);
+    ticks(game, 300);
+    expect(game.events.filter(event => event === 'coin')).toHaveLength(3);
+    expect(game.coins.size).toBe(0); expect(game.coinFlights).toHaveLength(0);
+    expect(game.coinImpacts).toHaveLength(0);
+    expect(game.coinsNear(-1000, 1000)).toEqual([]);
+  });
+
+  it('also accepts airborne contact without awarding at launch', () => {
+    const game = drops(), coin = [...game.coins.values()][0]!;
+    ticks(game, 10);
+    game.player.x = coin.x; coin.y = 14; coin.vy = -40;
+    game.step();
+    expect(game.coinFlights.some(flight => flight.id === coin.id)).toBe(true);
+    expect(game.coinCount).toBe(0);
+    ticks(game, 44);
+    expect(game.coinCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('freezes flight on pause, continues under held/reversed world time, and never undoes credit', () => {
+    const game = drops();
+    ticks(game, 480); touchCoins(game);
+    game.setPaused(true);
+    const held = structuredClone([game.realTime, [...game.coins.values()], game.coinFlights, game.coinCount]);
+    ticks(game, 120, -1);
+    expect([game.realTime, [...game.coins.values()], game.coinFlights, game.coinCount]).toEqual(held);
+    game.setPaused(false);
+    ticks(game, 45, -1);
+    expect(game.time).toBeLessThan(0);
+    expect(game.coinCount).toBeGreaterThan(0);
+    until(game, () => game.coinCount === 3);
+    const score = game.coinCount;
+    ticks(game, 90, 1); ticks(game, 90, -1);
+    expect(game.coinCount).toBe(score);
+    expect(game.events.filter(event => event === 'coin')).toHaveLength(3);
+  });
+
+  it('keeps an airborne pickup independent of a disappearing branch and gives each copy one reward', () => {
+    const game = drops(2, false);
+    ticks(game, 480); touchCoins(game);
+    const flight = game.coinFlights[0]!, position = { x: flight.x, y: flight.y };
+    expect(flight.y).toBeGreaterThan(game.lane);
+    game.merge(); until(game, () => !game.transition);
+    game.player.x = 64; game.player.y = 0; game.player.grounded = true;
+    expect(game.depth).toBe(0);
+    expect({ x: flight.x, y: flight.y }).toEqual(position);
+    ticks(game, 480);
+    expect(game.coinCount).toBe(3);
+    touchCoins(game); until(game, () => game.coinCount === 6);
+    expect(game.awarded.size).toBe(2);
+    expect(game.events.filter(event => event === 'coin')).toHaveLength(6);
+  });
+
+  it('queues overlapping contacts without losing rewards and keeps flights and bursts bounded even offscreen', () => {
+    const game = drops(40);
+    ticks(game, 480);
+    touchCoins(game);
+    game.player.x = 1_000_000;
+    for (let n = 0; n < 2400 && game.coinCount < 120; n++) {
+      game.step();
+      expect(game.coinPhysicsCount).toBeLessThanOrEqual(96);
+      expect(game.coinPairChecks).toBeLessThanOrEqual(96 * 32);
+      expect(game.coinFlights.length).toBeLessThanOrEqual(MAX_COIN_FLIGHTS);
+      expect(game.coinImpacts.length).toBeLessThanOrEqual(6);
+      expect(game.coins.size + game.coinFlights.length + game.coinCount).toBe(120);
+    }
+    expect(game.coinCount).toBe(120);
+    expect(game.pendingCoinCount).toBe(0);
+    expect(game.events.filter(event => event === 'coin')).toHaveLength(120);
+  });
+
+  it('cancels unpaid arrivals on game over and starts a new simulation without stale flights', () => {
+    const game = drops();
+    ticks(game, 480); touchCoins(game);
+    game.player.x = 360; game.player.health = 1;
+    game.step();
+    expect(game.gameOver).toBe(true);
+    expect(game.coinFlights).toHaveLength(0); expect(game.coinImpacts).toHaveLength(0);
+    expect(game.pendingCoinCount).toBe(0);
+    ticks(game, 600);
+    expect(game.coinCount).toBe(0);
+    const fresh = drops();
+    expect(fresh.coinCount).toBe(0); expect(fresh.coinFlights).toHaveLength(0);
+  });
+
+  it('uses a brief non-travelling reduced-motion pickup, retaining arrival-time credit', () => {
+    const game = drops();
+    ticks(game, 480); touchCoins(game, true);
+    const flight = game.coinFlights[0]!;
+    expect(flight.reduced).toBe(true);
+    expect(game.coinCount).toBe(0);
+    expect(coinFlightPosition({ ...flight, age: .04 }, { x: 80, y: 180 }).x).toBe(80);
+    ticks(game, 12, 0, true);
+    expect(game.coinCount).toBeGreaterThan(0);
+  });
+
+  it('accelerates into the same fixed HUD target after camera pan/zoom or offscreen entry', () => {
+    const flight = { id: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false };
+    for (const origin of [{ x: 220, y: 220 }, { x: -10000, y: 400 }, { x: 700, y: -200 }]) {
+      const a = coinFlightPosition(flight, origin);
+      const b = coinFlightPosition({ ...flight, age: .35 }, origin);
+      const c = coinFlightPosition({ ...flight, age: .7 }, origin);
+      expect(c).toEqual({ ...COIN_HUD, alpha: 1 });
+      expect(Math.abs(b.x - a.x)).toBeLessThan(Math.abs(c.x - b.x));
+      expect(a.x).toBeGreaterThanOrEqual(5); expect(a.x).toBeLessThanOrEqual(475);
+    }
+  });
+});

@@ -121,28 +121,28 @@ describe('timing and migration', () => {
 
 describe('landing rewards and local coin physics', () => {
   it('bounces on a retained parent ramp and transfers coins crossing its foot onto main', () => {
-    const game = new Simulation();
+    const game = new Simulation(undefined, undefined, undefined, () => []);
     game.player.x = 240; game.branch(['0:0']); settle(game); game.branch(['0:0']); settle(game);
-    game.stage('0:0'); game.player.x = 320; game.merge(); settle(game);
+    game.stage('0:0'); game.player.x = 280; game.merge(); settle(game);
     expect(game.depth).toBe(1);
-    ticks(game, 360);
     const coins = [...game.coins.values()];
     expect(coins).toHaveLength(3);
+    for (let n = 0; n < 360; n++) game.step();
     expect(coins.every(coin => coin.y >= 5 && Number.isFinite(coin.vy))).toBe(true);
     const returned = coins.find(coin => coin.branchId === 0);
     expect(returned).toBeDefined();
     expect(returned!.x).toBeLessThan(game.top.forkX);
-    game.player.x = returned!.x; ticks(game, 2);
+    game.player.x = returned!.x; ticks(game, 60);
     expect(game.coins.has(returned!.id)).toBe(false);
-    expect(game.coinScore).toBeGreaterThan(0);
+    expect(game.coinCount).toBeGreaterThan(0);
   });
   it('converts once on geometric impact, not at merge start or midair, then bounces and separates copies', () => {
-    const game = new Simulation();
+    const game = new Simulation(undefined, undefined, undefined, () => []);
     for (let d = 0; d < 4; d++) { game.branch(['0:0']); settle(game); }
     game.stage('0:0');
     const receivingDepth = game.depth - 1;
     game.merge(); ticks(game, 10);
-    expect(game.destructionScore).toBe(0); expect(game.coins.size).toBe(0);
+    expect(game.awarded.size).toBe(0); expect(game.coins.size).toBe(0);
     for (let n = 0; n < 30 && !game.coins.size; n++) game.step();
     expect(game.coins.size).toBeGreaterThan(0);
     const target = game.pose(encounters(game.seed, 0)[0]!);
@@ -150,11 +150,12 @@ describe('landing rewards and local coin physics', () => {
     expect(game.events.filter(event => event === 'destroy')).toHaveLength(1);
     settle(game);
     ticks(game, 80, { ...idle, merge: true });
-    expect(game.depth).toBe(0); expect(game.destructionScore).toBe(400); expect(game.awarded.size).toBe(4);
+    expect(game.depth).toBe(0); expect(game.awarded.size).toBe(4);
     const before = [...game.coins.values()].map(coin => ({ ...coin }));
     game.setPaused(true); ticks(game, 60);
     expect([...game.coins.values()]).toEqual(before);
     game.setPaused(false); ticks(game, 180);
+    expect(game.coins.size + game.coinFlights.length + game.coinCount).toBe(12);
     const coins = [...game.coins.values()];
     expect(coins).toHaveLength(12);
     expect(new Set(coins.map(coin => Math.round(coin.x))).size).toBeGreaterThan(6);
@@ -163,10 +164,10 @@ describe('landing rewards and local coin physics', () => {
     }
     expect(game.coinPhysicsCount).toBeLessThanOrEqual(96);
     expect(game.coinPairChecks).toBeLessThanOrEqual(96 * 32);
-    game.player.x = coins[0]!.x; ticks(game, 30);
-    const score = game.coinScore; expect(score).toBeGreaterThan(0);
+    game.player.x = coins[0]!.x; ticks(game, 60);
+    const score = game.coinCount; expect(score).toBeGreaterThan(0);
     ticks(game, 20, { ...idle, move: -1 }); ticks(game, 20, { ...idle, move: 1 });
-    expect(game.coinScore).toBeGreaterThanOrEqual(score);
+    expect(game.coinCount).toBeGreaterThanOrEqual(score);
     expect(game.awarded.size).toBe(4);
   });
 });

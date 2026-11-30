@@ -121,7 +121,7 @@ describe('held merge and staged ancestry', () => {
     }
     expect(counts).toEqual([4]);
     expect(game.depth).toBe(0);
-    expect(game.destructionScore).toBe(500);
+    expect(game.awarded.size).toBe(5);
     expect(game.awarded.size).toBe(5);
     expect(game.time).toBe(0); expect(game.player.invulnerable).toBe(0);
     expect(game.events.filter(event => event === 'merge')).toHaveLength(4);

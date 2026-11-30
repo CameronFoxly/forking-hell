@@ -109,7 +109,7 @@ describe('immutable per-fork encounter coverage', () => {
     game.player.x = shooter.x - 90;
     game.merge(); settle(game);
     expect(game.isConverted(0, shooter.id)).toBe(true);
-    expect(game.destructionScore).toBe(200);
+    expect(game.awarded.size).toBe(2);
     expect(game.awarded.size).toBe(2);
   });
 

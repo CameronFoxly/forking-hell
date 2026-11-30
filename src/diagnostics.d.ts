@@ -8,10 +8,17 @@ declare global {
         input: import('./simulation').Input; actionTime: number;
       } | null;
       snapshot(): {
-        x: number; y: number; time: number; depth: number; health: number; score: number; mapStart: number;
-        paused: boolean; staged: string[]; converted: number; coins: number; started: boolean; gameOver: boolean;
+        x: number; y: number; time: number; depth: number; health: number; mapStart: number;
+        paused: boolean; staged: string[]; converted: number; coinCount: number; started: boolean; gameOver: boolean;
         transition: 'branch' | 'merge' | null; animation: { clip: string; index: number; facing: number };
         mergeCombo: number; airJumpAvailable: boolean; covered: string[];
+      };
+      coinCollection(): {
+        actionTime: number; count: number; pending: number;
+        world: import('./simulation').Coin[];
+        flights: import('./coin-flight').CoinFlight[];
+        screen: { id: string; x: number; y: number; alpha: number }[];
+        impacts: { id: string; at: number }[];
       };
       diagnostics(): {
         engine: string; shaderPasses: number; logical: number[]; physicalPixelScale: number; dpr: number;

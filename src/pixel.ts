@@ -35,8 +35,8 @@ class PaletteNode extends Phaser.Renderer.WebGL.RenderNodes.BaseFilterShader {
   runs = 0;
   resolution = [0, 0];
   strength = 1;
-  constructor(manager: Phaser.Renderer.WebGL.RenderNodes.RenderNodeManager) {
-    super('ForkPalette', manager, undefined, shader);
+  constructor(manager: Phaser.Renderer.WebGL.RenderNodes.RenderNodeManager, name: string) {
+    super(name, manager, undefined, shader);
   }
   setupUniforms(_controller: Phaser.Filters.Controller, context: Phaser.Renderer.WebGL.DrawingContext): void {
     this.runs++;
@@ -46,14 +46,14 @@ class PaletteNode extends Phaser.Renderer.WebGL.RenderNodes.BaseFilterShader {
   }
 }
 
-export function applyPixelComposition(scene: Phaser.Scene, world: Phaser.GameObjects.RenderTexture): PaletteNode {
+export function applyPixelComposition(scene: Phaser.Scene, world: Phaser.GameObjects.RenderTexture, name = 'ForkPalette'): PaletteNode {
   const renderer = scene.game.renderer;
   if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) throw new Error('WebGL is required for the shared pixel-composition shader.');
-  const node = new PaletteNode(renderer.renderNodes);
-  renderer.renderNodes.addNode('ForkPalette', node);
+  const node = new PaletteNode(renderer.renderNodes, name);
+  renderer.renderNodes.addNode(name, node);
   world.enableFilters();
   if (!world.filters) throw new Error('The native world pixel filter could not initialize.');
-  world.filters.internal.add(new Phaser.Filters.Controller(world.filterCamera, 'ForkPalette'));
+  world.filters.internal.add(new Phaser.Filters.Controller(world.filterCamera, name));
   return node;
 }
 

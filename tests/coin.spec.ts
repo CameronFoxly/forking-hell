@@ -1,0 +1,168 @@
+import { expect, test } from './browser-fixture';
+import type { Page } from '@playwright/test';
+import { COIN_HUD } from '../src/coin-flight';
+
+async function rewardLesson(page: Page): Promise<void> {
+  await page.goto('/'); await page.locator('#tutorial-start').click();
+  for (let n = 0; n < 4; n++) await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => window.forkingHell.tutorial()?.lesson === 4 && window.forkingHell.tutorial()?.prepared);
+}
+
+test('real contact pickups fly to the HUD and count only on impact on desktop and touch', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await rewardLesson(page);
+  const evidence = await page.evaluate(() => new Promise<{
+    launched: { id: string; height: number; gap: number }[];
+    arrivals: { age: number; duration: number; count: number; impacts: number }[];
+    goldFlightFrames: number; counts: number[]; health: number;
+  }>(resolve => {
+    const seen = new Map<string, ReturnType<typeof window.forkingHell.coinCollection>['flights'][number]>();
+    const arrived = new Set<string>();
+    const result = { launched: [] as { id: string; height: number; gap: number }[], arrivals: [] as { age: number; duration: number; count: number; impacts: number }[], goldFlightFrames: 0, counts: [] as number[], health: 0 };
+    let count = 0;
+    const sample = (): void => {
+      const state = window.forkingHell.coinCollection();
+      for (const flight of state.flights) {
+        if (!seen.has(flight.id)) {
+          result.launched.push({ id: flight.id, height: flight.y, gap: Math.abs(flight.x - window.forkingHell.snapshot().x) });
+        }
+        seen.set(flight.id, flight);
+      }
+      const rendered = state.screen.find(coin => coin.alpha > 0 && coin.y > 38);
+      if (rendered) {
+        const canvas = document.querySelector('canvas')!, gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')!;
+        const scale = window.forkingHell.diagnostics().physicalPixelScale;
+        const pixels = new Uint8Array(12 * 12 * scale * scale * 4);
+        gl.readPixels(Math.round(rendered.x - 6) * scale, canvas.height - Math.round(rendered.y + 6) * scale, 12 * scale, 12 * scale, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        if (pixels.some((r, i) => i % 4 === 0 && r > 140 && pixels[i + 1]! > r * .65 && pixels[i + 2]! < r * .82)) result.goldFlightFrames++;
+      }
+      if (state.count > count) {
+        for (const impact of state.impacts.filter(impact => !arrived.has(impact.id))) {
+          const flight = seen.get(impact.id);
+          if (flight) {
+            arrived.add(impact.id);
+            result.arrivals.push({ age: impact.at - flight.startedAt, duration: flight.duration, count: state.count, impacts: state.impacts.length });
+          }
+        }
+      }
+      count = state.count; result.counts.push(count);
+      if (count === 3) { result.health = window.forkingHell.snapshot().health; resolve(result); }
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+  expect(evidence.launched).toHaveLength(3);
+  expect(evidence.launched.every(coin => coin.gap < 24)).toBe(true);
+  expect(evidence.arrivals).toHaveLength(3);
+  for (const arrival of evidence.arrivals) expect(Math.abs(arrival.age - arrival.duration)).toBeLessThan(.017);
+  expect(evidence.counts).toEqual([...evidence.counts].sort((a, b) => a - b));
+  expect(evidence.goldFlightFrames).toBeGreaterThan(3);
+  expect(evidence.health).toBe(3);
+  expect(errors).toEqual([]);
+  expect(await page.evaluate(() => window.forkingHell.snapshot().coinCount)).toBe(3);
+});
+
+test('pause freezes a live pickup, and tutorial exit/restart cancel pending arrivals', async ({ page }) => {
+  await rewardLesson(page);
+  await page.waitForFunction(() => window.forkingHell.coinCollection().flights.length > 0);
+  await page.locator('#tutorial-pause').click();
+  const before = await page.evaluate(() => window.forkingHell.coinCollection());
+  expect(before.flights.length).toBeGreaterThan(0);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.forkingHell.coinCollection())).toEqual(before);
+  await page.locator('#resume').click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.forkingHell.coinCollection())).toMatchObject({ count: 0, pending: 0, flights: [], impacts: [] });
+  await page.locator('#start').click();
+  expect(await page.evaluate(() => window.forkingHell.snapshot().coinCount)).toBe(0);
+});
+
+test('rendered pickup follows camera changes yet lands on the fixed coin icon', async ({ page }) => {
+  await page.goto('/tests/render-fixture.html');
+  await page.waitForFunction(() => !!window.coinFlightProbe);
+  for (const [zoom, pan, scale] of [[.5, -900, 1], [.88, 140, 2], [1, 1200, 3]]) {
+    const frame = await page.evaluate(async ({ zoom, pan, scale }) => window.coinFlightProbe(zoom!, pan!, scale!), { zoom, pan, scale });
+    expect(frame.endpoint).toEqual({ id: 'render-coin', ...COIN_HUD, alpha: 1 });
+    expect(frame.changedGold).toHaveLength(4);
+    for (const pixels of frame.changedGold) expect(pixels).toBeGreaterThan(5);
+    expect(frame.hudGold).toBeGreaterThan(20);
+    expect(frame.reducedTravel).toBe(0);
+  }
+});
+
+test('floating coins await contact, duplicate on nested forks and merge without extra minting', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
+  });
+  await page.goto('/'); await page.locator('#start').click();
+  await page.waitForTimeout(100);
+  const source = await page.evaluate(() => window.forkingHell.coinCollection().world);
+  expect(source.length).toBeGreaterThan(3);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.forkingHell.snapshot().coinCount)).toBe(0);
+  for (const depth of [1, 2]) {
+    await page.keyboard.press('KeyW');
+    await page.waitForFunction(depth => window.forkingHell.snapshot().depth === depth && !window.forkingHell.snapshot().transition, depth);
+    expect(await page.evaluate(() => window.forkingHell.coinCollection().world.length)).toBe(source.length * (depth + 1));
+  }
+  const copied = await page.evaluate(() => window.forkingHell.coinCollection().world);
+  expect(new Set(copied.map(coin => coin.id)).size).toBe(copied.length);
+  expect(new Set(copied.map(coin => coin.branchId)).size).toBe(3);
+  await page.keyboard.press('KeyS');
+  await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
+  expect(await page.evaluate(() => window.forkingHell.coinCollection().world.length)).toBe(copied.length);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForFunction(() => window.forkingHell.coinCollection().flights.length > 0);
+  await page.keyboard.up('ArrowRight');
+  await page.waitForFunction(() => window.forkingHell.snapshot().coinCount >= 2);
+  expect(await page.evaluate(() => window.forkingHell.snapshot().gameOver)).toBe(false);
+});
+
+test('coin chimes are rate/polyphony bounded and honor sound, pause and reset', async ({ page }) => {
+  await page.goto('/'); await page.locator('#start').click();
+  const result = await page.evaluate(async () => {
+    const source = '/src/audio.ts';
+    const { AudioEngine }: typeof import('../src/audio') = await import(source);
+    let created = 0, peak = 0;
+    const active = new Set<OscillatorNode>();
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      const tone = create.call(this), start = tone.start.bind(tone), disconnect = tone.disconnect.bind(tone);
+      created++;
+      tone.start = (when?: number) => { active.add(tone); peak = Math.max(peak, active.size); start(when); };
+      tone.addEventListener('ended', () => active.delete(tone), { once: true });
+      // WebKit need not dispatch ended for a speaker-disconnected graph.
+      tone.disconnect = () => { active.delete(tone); disconnect(); };
+      return tone;
+    };
+    const errors: string[] = [];
+    const audio = new AudioEngine((message: string) => errors.push(message));
+    try {
+      await audio.unlock(); audio.setPaused(false);
+      const ambient = created;
+      for (let n = 0; n < 30; n++) audio.play('coin');
+      const first = created - ambient;
+      for (let n = 0; n < 8; n++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        audio.play('coin');
+      }
+      audio.sound = false; const mutedAt = created;
+      audio.play('coin'); const muted = created === mutedAt;
+      audio.sound = true; audio.setPaused(true);
+      const pausedAt = created; audio.play('coin');
+      const paused = created === pausedAt;
+      audio.resetCoins();
+      await new Promise(resolve => setTimeout(resolve, 200));
+      return { first, peak: peak - 3, remaining: active.size - 3, muted, paused, errors };
+    } finally {
+      audio.destroy(); AudioContext.prototype.createOscillator = create;
+    }
+  });
+  expect(result.first).toBe(2);
+  expect(result.peak).toBeLessThanOrEqual(8);
+  expect(result.remaining).toBe(0);
+  expect(result.muted).toBe(true); expect(result.paused).toBe(true);
+  expect(result.errors).toEqual([]);
+});

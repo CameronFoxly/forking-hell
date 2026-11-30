@@ -54,11 +54,11 @@ const audio = new AudioEngine(notify);
 let storageAvailable = true;
 try {
   const saved = loadPreferences(window.localStorage, reducedMotion);
-  reducedMotion = saved.reducedMotion; best = saved.best;
+  reducedMotion = saved.reducedMotion; best = saved.bestCoins;
   audio.sound = saved.sound; audio.music = saved.music;
 } catch (error) {
   storageAvailable = false;
-  notify(`Local saves are unavailable. This run still works, but settings and best scores will not persist. ${error instanceof Error ? error.message : ''}`);
+  notify(`Local saves are unavailable. This run still works, but settings and coin records will not persist. ${error instanceof Error ? error.message : ''}`);
 }
 function notify(message: string): void {
   element('notice').hidden = false;
@@ -97,11 +97,11 @@ function dismissNotice(): void {
 }
 function persist(): void {
   if (!storageAvailable) return;
-  const preferences: Preferences = { reducedMotion, best, sound: audio.sound, music: audio.music };
+  const preferences: Preferences = { reducedMotion, bestCoins: best, sound: audio.sound, music: audio.music };
   try { savePreferences(window.localStorage, preferences); }
   catch {
     storageAvailable = false;
-    notify('Local storage is full or blocked. This run still works, but scores and settings cannot be saved.');
+    notify('Local storage is full or blocked. This run still works, but coin records and settings cannot be saved.');
   }
 }
 reducedInput.checked = reducedMotion;
@@ -397,9 +397,9 @@ class GameScene extends Phaser.Scene {
     Object.assign(window, { forkingHell: {
       snapshot: () => ({
         x: simulation.player.x, y: simulation.player.y, time: simulation.time, depth: simulation.depth,
-        health: simulation.player.health, score: simulation.score, paused: simulation.paused,
+        health: simulation.player.health, paused: simulation.paused,
         staged: [...simulation.top.staged], converted: simulation.awarded.size,
-        coins: simulation.coinScore, started, gameOver: simulation.gameOver,
+        coinCount: simulation.coinCount, started, gameOver: simulation.gameOver,
         transition: simulation.transition?.kind ?? null, animation: this.world.animation,
         mergeCombo: simulation.mergeCombo,
         airJumpAvailable: simulation.airJumpAvailable,
@@ -441,6 +441,13 @@ class GameScene extends Phaser.Scene {
         lesson: tutorial.lesson, finished: tutorial.finished, elapsed: tutorial.elapsed, frame: tutorial.frame, prepared: tutorial.prepared,
         caption: tutorial.caption, input: { ...tutorial.input }, actionTime: simulation.realTime,
       }) : null,
+      coinCollection: () => ({
+        actionTime: simulation.realTime, count: simulation.coinCount, pending: simulation.pendingCoinCount,
+        world: [...simulation.coins.values()].map(coin => ({ ...coin })),
+        flights: simulation.coinFlights.map(flight => ({ ...flight })),
+        screen: this.world.coinFlightScreens.map(position => ({ ...position })),
+        impacts: simulation.coinImpacts.map(impact => ({ ...impact })),
+      }),
     } });
   }
 
@@ -450,6 +457,7 @@ class GameScene extends Phaser.Scene {
     if (this.frameTimes.length > 240) this.frameTimes.shift();
     if (this.activeSimulation !== simulation) {
       this.activeSimulation = simulation; this.accumulator = 0;
+      audio.resetCoins();
       character.reset(); character.settings = simulation.config.character;
     }
     if ((started || tutorial) && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
@@ -502,13 +510,13 @@ class GameScene extends Phaser.Scene {
     });
     if (!simulation.paused && !simulation.gameOver && !tutorial?.finished) character.afterDraw();
     if (started && simulation.gameOver && element('game-over').hidden) {
-      best = Math.max(best, simulation.score);
+      best = Math.max(best, simulation.coinCount);
       persist();
       audio.setPaused(true);
       document.body.dataset.state = 'over';
       element('game-over').hidden = false;
-      element('score-total').textContent = String(simulation.score);
-      element('score-breakdown').textContent = `Distance ${simulation.distanceScore} + destruction ${simulation.destructionScore} + coins ${simulation.coinScore}`;
+      element('coins-total').textContent = String(simulation.coinCount);
+      element('coins-best').textContent = `Best: ${best} coins`;
       controls.clear();
       element<HTMLButtonElement>('again').focus({ preventScroll: true });
     }
