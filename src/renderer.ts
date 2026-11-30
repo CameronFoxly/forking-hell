@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { applyPixelComposition, COLORS as C, text, textWidth, WIDTH, HEIGHT } from './pixel';
 import { COIN_HUD, coinFlightPosition } from './coin-flight';
 import type { Simulation } from './simulation';
-import { BRANCH_LIMIT_MESSAGE } from './simulation';
+import { BRANCH_LIMIT_MESSAGE, COPILOT_DURATION } from './simulation';
+import { COPILOT_PATH } from './copilot-icon';
 import type { CharacterFrame, Clip, HitFlash } from './character';
 import { CameraRig } from './camera';
 import { MotionFringes } from './motion-fringes';
@@ -27,6 +28,9 @@ export class WorldRenderer {
   private cat: Phaser.GameObjects.Sprite;
   private enemies: Phaser.GameObjects.Image[] = [];
   private usedEnemies = 0;
+  private pickupSprites: Phaser.GameObjects.Image[] = [];
+  private ghosts: Phaser.GameObjects.Image[] = [];
+  private ghostPoses: { x: number; y: number; frame: string; facing: number; at: number }[] = [];
   readonly composition: Phaser.GameObjects.RenderTexture;
   readonly presentation: Phaser.GameObjects.RenderTexture;
   sourceLeft = 0;
@@ -52,12 +56,27 @@ export class WorldRenderer {
   private readonly enemyPixels: ImageData;
   private readonly frameBounds = new Map<string, Phaser.Geom.Rectangle>();
   animation: { clip: Clip; index: number; facing: number; hitFlash: HitFlash } = { clip: 'Idle', index: 0, facing: 1, hitFlash: null };
-  get pixelScales(): number[] { return [this.cat.scaleX, ...this.enemies.slice(0, this.usedEnemies).map(enemy => enemy.scaleX)]; }
+  get pixelScales(): number[] {
+    return [this.cat.scaleX, ...this.enemies.slice(0, this.usedEnemies).map(enemy => enemy.scaleX),
+      ...[...this.pickupSprites, ...this.ghosts].filter(image => image.visible).map(image => image.scaleX)];
+  }
+  get powerGhosts(): number { return this.ghostPoses.length; }
 
   constructor(private readonly scene: Phaser.Scene) {
     this.motion = new MotionFringes(scene);
     this.g = new Phaser.GameObjects.Graphics(scene);
     this.cat = new Phaser.GameObjects.Sprite(scene, 64, floorY, 'octocat').setOrigin(0.5, 1);
+    if (!scene.textures.exists('copilot-pixel')) {
+      const icon = document.createElement('canvas');
+      icon.width = icon.height = 24;
+      const reader = icon.getContext('2d');
+      if (!reader) throw new Error('Collectible artwork needs a 2D image reader.');
+      reader.fillStyle = '#ffffff'; reader.fill(new Path2D(COPILOT_PATH));
+      const pixels = reader.getImageData(0, 0, 24, 24);
+      for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = pixels.data[i]! >= 128 ? 255 : 0;
+      reader.putImageData(pixels, 0, 0);
+      scene.textures.addCanvas('copilot-pixel', icon)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
     scene.cameras.main.setRoundPixels(false);
     this.composition = new Phaser.GameObjects.RenderTexture(scene, 0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0).setVertexRoundMode('off');
     this.composition.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -81,6 +100,7 @@ export class WorldRenderer {
       this.pickupGraphics.destroy();
       this.motion.destroy();
       for (const enemy of this.enemies) enemy.destroy();
+      for (const image of [...this.pickupSprites, ...this.ghosts]) image.destroy();
     });
   }
 
@@ -187,7 +207,7 @@ export class WorldRenderer {
     this.visibleEncounters.clear();
     if (game !== this.previousGame) {
       if (!view.lesson || !this.tutorialCamera) this.camera.reset(game.config.camera);
-      this.motion.reset(); this.previousGame = game;
+      this.motion.reset(); this.ghostPoses = []; this.previousGame = game;
       this.keyOrigin = { x: this.camera.left + WIDTH * .06 / this.camera.zoom, y: this.camera.top - HEIGHT * .23 / this.camera.zoom, zoom: this.camera.zoom };
     }
     this.tutorialCamera = !!view.lesson;
@@ -376,19 +396,35 @@ export class WorldRenderer {
     }
 
     const visibleBranches = new Map([...depths].map(depth => [game.branches[depth]!.id, depth]));
+    let usedPickups = 0;
+    for (const pickup of game.collectiblesNear(this.cameraX - 24, right + 24)) {
+      const x = screenX(pickup.x), y = screenY(pickup.y);
+      if (pickup.kind === 'heart') {
+        g.fillStyle(C.danger).fillRect(x - 3, y - 4, 3, 5).fillRect(x + 1, y - 4, 3, 5)
+          .fillRect(x - 2, y - 2, 5, 5).fillRect(x - 1, y + 3, 3, 1).fillRect(x, y + 4, 1, 1);
+        g.fillStyle(C.pale).fillRect(x - 2, y - 3, 1, 2);
+      } else {
+        g.fillStyle(C.deep).fillRect(x - 13, y - 13, 26, 26);
+        g.fillStyle(C.violet).fillRect(x - 13, y + 13, 26, 1);
+        const sprite = this.pickupSprites[usedPickups] ??= new Phaser.GameObjects.Image(this.scene, x, y, 'copilot-pixel');
+        sprite.setPosition(x, y).setTint(C.cyan).setVisible(true);
+        usedPickups++;
+      }
+    }
+    for (let i = usedPickups; i < this.pickupSprites.length; i++) this.pickupSprites[i]!.setVisible(false);
     for (const coin of game.coinsNear(this.cameraX - 20, right + 20)) {
       if (coin.collected) continue;
       const depth = visibleBranches.get(coin.branchId);
-      if (depth === undefined) continue;
+      if (depth === undefined && !coin.attraction) continue;
       const x = screenX(coin.x);
-      const y = screenY(game.surfaceAt(depth, coin.x).height + game.coinY(coin));
+      const y = screenY(game.coinWorldY(coin));
       const width = coin.kind === 'path' && !view.reducedMotion ? Math.max(.25, Math.round(Math.abs(Math.cos(game.time * 4 + coin.phase)) * 4) / 4) : 1;
       this.coin(g, x, y, width, 1, 1);
       if (Math.abs(coin.vx) < 2 && coin.vy === 0) {
         const shimmer = view.reducedMotion ? .15 : Math.max(0, Math.sin(game.realTime * 3 + coin.bornAt * 7)) ** 8;
         g.fillStyle(C.white, shimmer * game.config.coins.shimmer).fillRect(x - 2, y - 3, 1, 3);
       }
-      this.motion.rect(`coin:${coin.id}`, coin.x, game.surfaceAt(depth, coin.x).height + game.coinY(coin), 8, 8, C.gold);
+      this.motion.rect(`coin:${coin.id}`, coin.x, game.coinWorldY(coin), 8, 8, C.gold);
     }
     this.renderedShots = 0;
     for (const shot of game.shotsNear(this.cameraX - 10, right + 10, this.camera.bottom - 10, this.camera.top + 10)) {
@@ -406,7 +442,7 @@ export class WorldRenderer {
       const depth = visibleBranches.get(burst.branchId);
       if (depth === undefined) continue;
       const x = screenX(burst.x), y = screenY(game.surfaceAt(depth, burst.x).height + 12);
-      const color = burst.kind === 'hit' ? C.danger : burst.kind === 'coin' ? C.gold : C.cyan;
+      const color = burst.kind === 'hit' || burst.kind === 'heal' ? C.danger : burst.kind === 'coin' ? C.gold : C.cyan;
       if (burst.age > effects.particleLife) continue;
       if (!this.burstIds.has(burst)) this.burstIds.set(burst, this.nextBurstId++);
       for (let i = 0; i < effects.particles; i++) {
@@ -431,15 +467,34 @@ export class WorldRenderer {
     const hitFlash = view.reducedMotion ? null : view.hitFlash ?? null;
     const lowHealth = view.started && !game.gameOver && game.player.health === 1;
     const warning = lowHealth && (view.reducedMotion || Math.floor(game.realTime * 2) % 2 === 0);
+    const powered = view.started && game.copilotActive;
+    const powerColor = view.reducedMotion ? C.cyan : [C.violet, C.cyan, C.white][Math.floor(game.copilotAge / .4) % 3]!;
+    if (!powered || view.reducedMotion) this.ghostPoses = [];
+    else {
+      this.ghostPoses = this.ghostPoses.filter(pose => game.realTime - pose.at < .36);
+      const last = this.ghostPoses.at(-1);
+      if (!game.paused && (!last || game.realTime - last.at >= .05 && Math.hypot(game.player.x - last.x, game.playerWorldY - last.y) >= 1)) {
+        this.ghostPoses.push({ x: game.player.x, y: game.playerWorldY, frame: frame.key, facing: game.player.facing, at: game.realTime });
+        if (this.ghostPoses.length > 7) this.ghostPoses.shift();
+      }
+    }
+    for (const [i, pose] of this.ghostPoses.entries()) {
+      const ghost = this.ghosts[i] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, 'octocat').setOrigin(.5, 1);
+      ghost.setFrame(pose.frame).setPosition(screenX(pose.x), screenY(pose.y)).setFlipX(pose.facing < 0)
+        .setTint(C.cyan).setTintMode(Phaser.TintModes.FILL).setAlpha(.32 * (1 - (game.realTime - pose.at) / .36)).setVisible(true);
+    }
+    for (let i = this.ghostPoses.length; i < this.ghosts.length; i++) this.ghosts[i]!.setVisible(false);
     this.animation = { clip, index, facing: game.player.facing, hitFlash };
     this.cat.setFrame(frame.key).setPosition(screenX(game.player.x), screenY(game.playerWorldY)).setFlipX(game.player.facing < 0);
     if (hitFlash) this.cat.setTint(hitFlash === 'white' ? C.white : C.danger).setTintMode(Phaser.TintModes.FILL);
+    else if (powered) this.cat.setTint(powerColor).setTintMode(powerColor === C.white ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY);
     else if (warning) this.cat.setTint(C.danger).setTintMode(Phaser.TintModes.MULTIPLY);
     else this.cat.clearTint();
-    this.cat.setVisible(!!hitFlash || view.reducedMotion || game.player.invulnerable <= 0 || Math.floor(game.realTime * 8) % 2 === 0);
+    this.cat.setVisible(powered || !!hitFlash || view.reducedMotion || game.player.invulnerable <= 0 || Math.floor(game.realTime * 8) % 2 === 0);
     if (hitFlash) this.motion.tracker.sample('player', game.player.x, game.playerWorldY);
     else this.motion.sprite('player', this.cat, game.player.x, game.playerWorldY);
-    this.composition.clear().draw([this.g, ...this.enemies.slice(0, this.usedEnemies), ...(this.cat.visible ? [this.cat] : [])]);
+    this.composition.clear().draw([this.g, ...this.enemies.slice(0, this.usedEnemies), ...this.pickupSprites.slice(0, usedPickups),
+      ...this.ghosts.slice(0, this.ghostPoses.length), ...(this.cat.visible ? [this.cat] : [])]);
     this.composition.render();
     this.presentation.clear().draw(this.composition);
     this.motion.draw(this.presentation);
@@ -463,6 +518,12 @@ export class WorldRenderer {
       const highScore = `HIGH SCORE ${Math.max(view.best, view.lesson ? 0 : game.coinCount)}`;
       text(g, highScore, WIDTH - 12 - textWidth(highScore) + 1, 12, C.pale);
       g.fillStyle(C.shadow).fillRect(12, 29, WIDTH - 24, 1);
+      if (powered) {
+        g.fillStyle(C.ink).fillRect(10, 36, 104, 22);
+        text(g, `COPILOT ${game.copilotRemaining.toFixed(1)}s`, 14, 39, C.cyan);
+        g.fillStyle(C.shadow).fillRect(14, 51, 96, 3);
+        g.fillStyle(C.cyan).fillRect(14, 51, Math.ceil(96 * game.copilotRemaining / COPILOT_DURATION), 3);
+      }
       if (game.branchLimitActive) {
         const width = textWidth(BRANCH_LIMIT_MESSAGE), left = Math.round((WIDTH - width) / 2);
         g.fillStyle(C.shadow).fillRect(left - 6, 40, width + 12, 19);

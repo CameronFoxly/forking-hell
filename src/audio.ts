@@ -12,6 +12,7 @@ type Tone = {
   attack?: number;
 };
 type Voice = { kind: Cue; end: number; nodes: { tone: OscillatorNode; gain: GainNode }[] };
+type MusicVoice = { source: AudioBufferSourceNode; gain: GainNode; started: number; heroic: boolean };
 const group = (kind: Cue): string => kind === 'pickup' || kind === 'coin' ? kind : 'action';
 
 export class AudioEngine {
@@ -24,9 +25,12 @@ export class AudioEngine {
   private soundEnabled = true;
   private musicEnabled = false;
   private musicBuffer: AudioBuffer | null = null;
+  private heroicBuffer: AudioBuffer | null = null;
+  private poweredUp = false;
   private musicPreparing = false;
   private musicFailed = false;
-  private musicVoice: { source: AudioBufferSourceNode; gain: GainNode; started: number } | null = null;
+  private musicVoice: MusicVoice | null = null;
+  private retiringMusic: MusicVoice | null = null;
   private musicOffset = 0;
   private suspended = true;
   private failed = false;
@@ -44,6 +48,10 @@ export class AudioEngine {
     this.musicEnabled = enabled;
     if (!enabled) this.stopMusic(false);
     else this.updateMusic();
+  }
+  set powered(enabled: boolean) {
+    if (enabled === this.poweredUp) return;
+    this.poweredUp = enabled; this.updateMusic();
   }
 
   async unlock(): Promise<void> {
@@ -65,11 +73,12 @@ export class AudioEngine {
   }
 
   reset(): void {
-    this.clearEffects(); this.stopMusic(false); this.updateMusic();
+    this.clearEffects(); this.stopMusic(false); this.poweredUp = false; this.updateMusic();
   }
 
   finish(): void {
     this.clearEffects(); this.stopMusic(false);
+    this.poweredUp = false;
     this.play('over'); this.suspended = true;
   }
 
@@ -185,31 +194,57 @@ export class AudioEngine {
     if (!this.musicBuffer) {
       if (this.musicPreparing) return;
       this.musicPreparing = true;
-      void createMusicBuffer(context).then(buffer => {
+      void Promise.all([createMusicBuffer(context), createMusicBuffer(context, true)]).then(([normal, heroic]) => {
         this.musicPreparing = false;
         if (this.closed) return;
-        this.musicBuffer = buffer; this.updateMusic();
+        this.musicBuffer = normal; this.heroicBuffer = heroic; this.updateMusic();
       }).catch(error => {
         this.musicPreparing = false; this.musicFailed = true;
         this.report(`Music is unavailable; sound effects and gameplay still work. ${error instanceof Error ? error.message : ''}`);
       });
       return;
     }
-    if (this.suspended || this.musicVoice || context.state !== 'running') return;
+    if (this.suspended || context.state !== 'running' || this.musicVoice?.heroic === this.poweredUp) return;
     const source = context.createBufferSource(), gain = context.createGain(), now = context.currentTime;
-    source.buffer = this.musicBuffer; source.loop = true; source.loopEnd = this.musicBuffer.duration;
+    if (this.retiringMusic) this.releaseMusic(this.retiringMusic);
+    if (this.musicVoice) {
+      this.rememberMusic(now);
+      const retiring = this.musicVoice;
+      retiring.gain.gain.cancelScheduledValues(now);
+      retiring.gain.gain.setValueAtTime(retiring.gain.gain.value, now);
+      retiring.gain.gain.linearRampToValueAtTime(0, now + .04);
+      retiring.source.stop(now + .04);
+      retiring.source.onended = () => this.releaseMusic(retiring);
+      this.retiringMusic = retiring;
+    }
+    const buffer = this.poweredUp ? this.heroicBuffer! : this.musicBuffer;
+    source.buffer = buffer; source.loop = true; source.loopEnd = buffer.duration;
     gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(.65, now + .02);
     source.connect(gain); gain.connect(context.destination);
-    source.start(now, this.musicOffset);
-    this.musicVoice = { source, gain, started: now };
+    source.start(now, this.musicOffset / this.musicBuffer.duration * buffer.duration);
+    this.musicVoice = { source, gain, started: now, heroic: this.poweredUp };
+  }
+
+  private rememberMusic(now: number): void {
+    if (!this.musicVoice) return;
+    const { heroic, started } = this.musicVoice;
+    const rate = heroic ? this.musicBuffer!.duration / this.heroicBuffer!.duration : 1;
+    this.musicOffset = (this.musicOffset + (now - started) * rate) % this.musicBuffer!.duration;
+  }
+
+  private releaseMusic(voice: MusicVoice): void {
+    voice.source.onended = null;
+    voice.source.stop(); voice.source.disconnect(); voice.gain.disconnect();
+    if (this.retiringMusic === voice) this.retiringMusic = null;
   }
 
   private stopMusic(remember: boolean): void {
     if (this.musicVoice) {
-      const { source, gain, started } = this.musicVoice;
-      this.musicOffset = remember ? (this.musicOffset + this.context!.currentTime - started) % this.musicBuffer!.duration : 0;
-      source.stop(); source.disconnect(); gain.disconnect(); this.musicVoice = null;
-    } else if (!remember) this.musicOffset = 0;
+      if (remember) this.rememberMusic(this.context!.currentTime);
+      this.releaseMusic(this.musicVoice); this.musicVoice = null;
+    }
+    if (this.retiringMusic) this.releaseMusic(this.retiringMusic);
+    if (!remember) this.musicOffset = 0;
   }
 
   destroy(): void {

@@ -1,5 +1,19 @@
 # Validation
 
+## Copilot boost, healing hearts and powered switches
+
+195 unit tests and the strict production build pass. Placement checks cover 100 seeds at three opening zoom widths across 12 adjacent cells, including chunk seams, random variable spacing, clearance, culling/regeneration, live-tuning stability, health changes and irreversible identities. Both pickup types retain their separate two-screen quotas. Hearts add exactly one up to three, do not consume at full health or attract under Copilot, and never award coins/protection.
+
+Focused simulations cover exact 2x displacement and signed time in either direction, five unpaused action seconds, refresh without stacking, idle/pause, unchanged jumps/lifts, blocked movement, body/projectile immunity and exact expiry. Magnet checks exercise remote and cross-branch materialized coins, new chunks, complete merges, swept contact, pending HUD flights and exactly-once arrival credit. Expiring attraction preserves position and returns survivors safely to ordinary drops.
+
+Switch immunity was already confined to damage; the remaining interaction weakness was endpoint-only contact. One shared swept switch path now covers powered crossings from either direction with both endpoints outside the contact box at legal maximum tuning/fixed-step values. Regression cases retain once-only staging/feedback, lineage and merge conversion while simultaneous ordinary bodies/projectiles remain harmless; uncovered targets stay ineligible.
+
+All 36 selected audiovisual/HUD cases pass across Chromium, Firefox, WebKit and DPR3 touch. `collectible-review/final-browser.log` retains a 34-pass/2-timing-failure run; `menu-rerun.log` contains all four passing final confirmations after short-lived boost observations and pause clicks were made in the same browser frame. Actual rendered pixels verify all three powered colors, low-health precedence/resumption, frozen pause state, steady reduced mode, timer drainage and immediate last-heart warning removal after healing. Real menus cover first music opt-in during a boost, mute, active-boost Main menu exit, Tutorial and fresh-run cleanup.
+
+Both cached music arrangements retain the recognizable opening lead at its original pitch and use native playbackRate 1: 32 bars at 112/224 BPM, 3,291,429/1,645,714 stereo frames at 48kHz. Their measured peaks are 0.06227/0.07839, and seam jumps 0.000431/0.001234 stay below ordinary nearby sample changes. Real MediaStream-only test graphs verify normalized phase, bounded two-source crossfades, cancellation and dense pickup/deposit/staging headroom without connecting speakers.
+
+Session `collectible-review/` includes real keyboard and native-touch pickup/countdown/healing/expiry recordings, plus a separate powered fork/stage/merge recording. Videos are 960x540, H.264/AAC at 30fps: desktop 10.54s, touch 11.21s, switches 10.33s. Desktop/touch decoded peaks are -19.63/-19.67 dBFS. JSON traces preserve action-clock countdowns (expiry bracketed by adjacent rendered frames), <=7 historical ghost poses, unit sprite pitch, 2-to-3-heart healing and real HUD credit. The switch recording stages `1:0` with 2.98 seconds remaining and converts it while still powered without health loss. Readable pickup, ghost, healed and staged screenshots passed the bounded desktop/touch review. No user's active browser, deployment or ZIP was changed.
+
 ## Continuous, single-sentence tutorial
 
 The tutorial now has 17 focused steps in one continuous scene, with no shrinking of caption text. Each sentence stays within one rendered line at the authored logical width. The original movement/time, jump, fork, staging, merge, coin-copy and permanent-reward curriculum remains. Each demonstration plays once and holds; Next waits for completion rather than skipping prerequisites or silently fast-forwarding.

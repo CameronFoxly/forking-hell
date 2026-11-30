@@ -1,0 +1,277 @@
+import { describe, expect, it } from 'vitest';
+import { collectibles, COPILOT_DURATION, encounters, firingTime, hazardRadius, Simulation, STEP } from '../src/simulation';
+import type { Collectible, Encounter, PathCoinSource } from '../src/simulation';
+import { DEFAULTS } from '../src/tuning';
+import { TutorialDemo } from '../src/tutorial';
+
+const idle = { move: 0, jump: false, branch: false, merge: false };
+const ticks = (game: Simulation, count: number, move = 0): void => {
+  for (let n = 0; n < count; n++) game.step({ ...idle, move });
+};
+const boost: Collectible = { id: 'copilot:0', kind: 'copilot', x: 64, y: 30 };
+const heart: Collectible = { id: 'heart:0', kind: 'heart', x: 300, y: 30 };
+const fixture = (pickups = [boost], hazards: Encounter[] = [], coins: PathCoinSource = () => []) =>
+  new Simulation(42, undefined, (_seed, chunk) => chunk === 0 ? hazards : [], coins, (_seed, cell) => cell ? [] : pickups);
+
+describe('run-stable shared collectible placement', () => {
+  it('keeps independently randomized quotas separated across seeds, cells and chunk seams with safe native-sized art', () => {
+    for (const zoom of [.6, .88, 1.4]) for (let seed = 0; seed < 100; seed++) {
+      const config = structuredClone(DEFAULTS), width = 480 / zoom;
+      const placements = Array.from({ length: 12 }, (_, cell) => collectibles(seed, cell, width, config)).flat();
+      expect(placements).toEqual(Array.from({ length: 12 }, (_, cell) => collectibles(seed, cell, width, config)).flat());
+      for (const kind of ['copilot', 'heart']) {
+        const xs = placements.filter(pickup => pickup.kind === kind).map(pickup => pickup.x);
+        expect(xs.length).toBeGreaterThan(8);
+        for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(2 * width);
+        expect(new Set(xs.slice(1).map((x, i) => x - xs[i]!)).size).toBeGreaterThan(3);
+      }
+      for (const pickup of placements) {
+        for (const hazard of encounters(seed, Math.floor(pickup.x / 480))) {
+          expect(Math.abs(pickup.x - hazard.x)).toBeGreaterThanOrEqual(hazardRadius(hazard) + 18);
+        }
+        for (const other of placements) if (other !== pickup) expect(Math.abs(other.x - pickup.x)).toBeGreaterThanOrEqual(32);
+      }
+    }
+  });
+
+  it('checks missing health at materialization, preserves existing hearts at full health and never moves candidates after tuning or culling', () => {
+    const game = new Simulation(99);
+    const width = game.openingScreenWidth;
+    const first = game.collectiblesNear(0, 4000);
+    expect(first.length).toBeGreaterThan(0); expect(first.every(p => p.kind === 'copilot')).toBe(true);
+    game.player.health = 2;
+    const withHearts = game.collectiblesNear(0, 4000);
+    expect(withHearts.some(p => p.kind === 'heart')).toBe(true);
+    game.config.camera.startZoom = .5; game.config.enemies.patrolRange = 1;
+    game.player.health = 3;
+    game.collectiblesNear(100_000, 104_000);
+    expect(game.pickups.length).toBeLessThan(12);
+    const byId = (a: Collectible, b: Collectible) => a.id.localeCompare(b.id);
+    expect(game.collectiblesNear(0, 4000).sort(byId)).toEqual(withHearts.sort(byId));
+    expect(game.openingScreenWidth).toBe(width);
+    expect(game.collectiblesNear(20_000, 24_000).every(p => p.kind === 'copilot')).toBe(true);
+  });
+
+  it('never copies or respawns a claimed pickup after branches, merges, rewind, culling or repeated health changes', () => {
+    for (const kind of ['copilot', 'heart'] as const) {
+      const game = fixture([{ ...boost, kind, id: `${kind}:0` }]);
+      game.player.health = 1; game.step();
+      expect(game.pickups).toEqual([]);
+      game.branch([]); while (game.transition) game.step();
+      game.merge(); while (game.transition) game.step();
+      game.collectiblesNear(100_000, 104_000); game.player.x = 64;
+      ticks(game, 400); game.player.health = 1; game.time = -100; game.step();
+      expect(game.pickups).toEqual([]);
+      expect(game.copilotRemaining).toBe(0);
+      expect(game.player.health).toBe(1);
+    }
+    const tutorial = new TutorialDemo();
+    tutorial.game.player.health = 1;
+    expect(tutorial.game.collectiblesNear(0, 100_000)).toEqual([]);
+  });
+});
+
+describe('five action-second Copilot boost', () => {
+  it.each([-1, 1])('stages swept moving switches at 2x speed from side %i exactly once and preserves merge lineage', direction => {
+    const target: Encounter = { id: '0:0', kind: 'patrol', x: 232, phase: Math.PI - direction * Math.PI / 18, period: 3.6 };
+    const game = fixture([boost], [target]);
+    game.config.character.speed = 240; game.config.enemies.patrolRange = 60; game.config.enemies.patrolSpeed = 3;
+    game.step();
+    expect(game.stage(target.id)).toBe(false);
+    game.branch([target.id]); while (game.transition) game.step();
+    const start = game.switchPose(game.depth, target);
+    game.player.x = start.x - direction * 18.4;
+    expect(Math.abs(game.player.x - start.x)).toBeGreaterThan(18);
+    game.step({ ...idle, move: direction }, 1 / 30);
+    expect(Math.abs(game.player.x - game.switchPose(game.depth, target).x)).toBeGreaterThan(18);
+    expect(game.copilotActive).toBe(true);
+    expect(game.top.staged.has(target.id)).toBe(true);
+    expect(game.events.filter(event => event === 'stage')).toHaveLength(1);
+    expect(game.bursts.filter(burst => burst.kind === 'stage')).toHaveLength(1);
+    expect(game.stagedLineages().get(target.id)).toBe(1);
+    game.step({ ...idle, move: -direction }, 1 / 30);
+    expect(game.stage(target.id)).toBe(false);
+    expect(game.events.filter(event => event === 'stage')).toHaveLength(1);
+    game.merge(); while (game.transition) game.step();
+    expect(game.isConverted(0, target.id)).toBe(true);
+    expect(game.awarded.size).toBe(1);
+    expect(game.player.health).toBe(3);
+  });
+
+  it('stages during simultaneous body/projectile overlap without disabling immunity or making uncovered switches eligible', () => {
+    const target: Encounter = { id: '0:0', kind: 'patrol', x: 190, phase: 0, period: 3.6 };
+    const shooter: Encounter = { id: '0:2', kind: 'shooter', x: 322, phase: .2, period: 3.2 };
+    const game = fixture([boost], [target, { ...target, id: '0:1' }, shooter]);
+    game.config.enemies.patrolRange = 0;
+    game.step(); game.branch([target.id]); while (game.transition) game.step();
+    expect(game.stage('0:1')).toBe(false);
+    game.time = firingTime(shooter, game.seed, game.top.id, 0) - STEP;
+    game.step({ ...idle, move: 1 });
+    const shot = [...game.shots.values()].find(shot => shot.branchId === game.top.id)!;
+    expect(shot).toBeDefined();
+    game.time = shot.birth + (target.x - shot.x) / shot.vx;
+    expect(game.shotPose(shot)!.x).toBeCloseTo(target.x);
+    game.player.x = target.x;
+    game.step();
+    expect(game.copilotActive).toBe(true);
+    expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
+    expect(game.events).not.toContain('hit');
+    expect([...game.top.staged]).toEqual([target.id]);
+    expect(game.events.filter(event => event === 'stage')).toHaveLength(1);
+    game.merge(); while (game.transition) game.step();
+    expect(game.isConverted(0, target.id)).toBe(true);
+    expect(game.isConverted(0, '0:1')).toBe(false);
+    expect(game.isConverted(0, shooter.id)).toBe(false);
+  });
+
+  it('leaves jumps and branch timing unchanged, and a blocked boosted player still freezes environmental time', () => {
+    const normal = fixture([]), powered = fixture();
+    normal.step(); powered.step();
+    for (let n = 0; n < 90; n++) {
+      const input = { ...idle, jump: n < 35 };
+      normal.step(input); powered.step(input);
+      expect([powered.player.y, powered.player.vy, powered.player.grounded]).toEqual([normal.player.y, normal.player.vy, normal.player.grounded]);
+    }
+    normal.branch([]); powered.branch([]);
+    while (normal.transition) {
+      normal.step(); powered.step();
+      expect(powered.transition).toEqual(normal.transition);
+      expect(powered.playerWorldY).toBe(normal.playerWorldY);
+    }
+    const blocked = fixture([boost], [{ id: '0:0', kind: 'gate', x: 300, phase: 0, period: 3.2 }]);
+    blocked.step(); blocked.player.x = 274;
+    ticks(blocked, 60, 1);
+    expect(blocked.player.x).toBe(274); expect(blocked.time).toBe(0);
+    expect(blocked.copilotRemaining).toBeCloseTo(4);
+  });
+
+  it.each([-1, 1])('doubles controlled displacement and signed time in direction %i without changing the action clock', direction => {
+    const game = fixture();
+    game.player.x = 64; game.step();
+    game.player.x = 2000;
+    const start = game.player.x, time = game.time, action = game.realTime;
+    ticks(game, 300, direction);
+    expect(game.player.x - start).toBeCloseTo(direction * game.config.character.speed * 10, 7);
+    expect(game.time - time).toBeCloseTo(direction * 10, 7);
+    expect(game.realTime - action).toBeCloseTo(5, 9);
+    expect(game.copilotRemaining).toBe(0);
+    const expired = game.player.x; game.step({ ...idle, move: direction });
+    expect(game.player.x - expired).toBeCloseTo(direction * game.config.character.speed * STEP);
+  });
+
+  it('expires while idle, freezes on pause, refreshes rather than stacks, and clears on a new simulation', () => {
+    const game = fixture([boost, { ...boost, id: 'copilot:1', x: 500 }]);
+    game.step(); ticks(game, 60);
+    const remaining = game.copilotRemaining, at = game.realTime;
+    game.setPaused(true); ticks(game, 600, -1);
+    expect(game.copilotRemaining).toBe(remaining); expect(game.realTime).toBe(at);
+    game.setPaused(false); game.player.x = 500; game.step();
+    expect(game.copilotRemaining).toBe(COPILOT_DURATION);
+    ticks(game, 299);
+    expect(game.copilotActive).toBe(true);
+    game.step(); expect(game.copilotActive).toBe(false); expect(game.player.invulnerable).toBe(0);
+    expect(fixture().copilotActive).toBe(false);
+    game.gameOver = true; expect(game.collectiblesNear(0, 2000)).toEqual([]);
+  });
+
+  it('blocks body damage/recoil until exact expiry and does not retroactively hit a player leaving during the final protected step', () => {
+    const hazard: Encounter = { id: '0:0', kind: 'patrol', x: 232, phase: 0, period: 3.6 };
+    const game = fixture([boost], [hazard]); game.step(); game.player.x = 232;
+    ticks(game, 299);
+    expect(game.player.health).toBe(3); expect(game.player.x).toBe(232);
+    game.step();
+    expect(game.copilotRemaining).toBe(0); expect(game.player.health).toBe(2);
+    const departing = fixture([boost], [hazard]); departing.config.enemies.patrolRange = 0;
+    departing.step(); ticks(departing, 299); departing.player.x = 250;
+    departing.step({ ...idle, move: 1 });
+    expect(departing.copilotRemaining).toBe(0); expect(departing.player.health).toBe(3);
+  });
+
+  it('blocks actual frozen projectiles and restores collision without adding protection', () => {
+    const shooter: Encounter = { id: '0:0', kind: 'shooter', x: 300, phase: .05, period: 3.2 };
+    const game = fixture([boost], [shooter]);
+    game.step(); ticks(game, 5, 1);
+    const shot = [...game.shots.values()].find(s => game.shotPose(s))!;
+    expect(shot).toBeDefined();
+    game.player.x = game.shotPose(shot)!.x;
+    ticks(game, 294);
+    expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
+    game.step(); expect(game.player.health).toBe(2);
+  });
+
+  it('attracts cross-branch and newly materialized coins through contact, flights and exactly-once arrival credit', () => {
+    const coins: PathCoinSource = (_seed, chunk) => chunk > 4 ? [] : [{ id: `path:${chunk}`, x: chunk * 480 + 400, y: 13, phase: 0 }];
+    const game = fixture([{ ...boost, x: 200 }], [], coins);
+    game.branch([]); while (game.transition) game.step();
+    expect(game.copilotActive).toBe(false);
+    game.merge(); while (game.transition) game.step();
+    game.player.x = 200; game.step();
+    expect(game.copilotActive).toBe(true);
+    game.branch([]); while (game.transition) game.step();
+    game.player.x = 1200; game.step();
+    expect([...game.coins.values()].some(c => c.attraction && c.branchId === 0)).toBe(true);
+    expect([...game.coins.values()].some(c => c.attraction && c.branchId !== 0)).toBe(true);
+    expect([...game.coins.values()].some(c => c.originId === 'path:4' && c.attraction)).toBe(true);
+    expect(game.coinCount).toBe(0);
+    const incoming = [...game.coins.values()].map(coin => ({ coin, y: game.coinWorldY(coin) }));
+    game.merge();
+    game.setPaused(true); ticks(game, 60);
+    for (const { coin, y } of incoming) expect(game.coinWorldY(coin)).toBe(y);
+    game.setPaused(false);
+    for (let n = 0; n < 180 && !game.coinFlights.length; n++) game.step();
+    expect(game.coinFlights.length).toBeGreaterThan(0);
+    expect(game.events).toContain('pickup'); expect(game.coinCount).toBe(0);
+    ticks(game, 240);
+    expect(game.coinCount).toBe(5);
+    expect(game.events.filter(e => e === 'pickup')).toHaveLength(5);
+    expect(game.events.filter(e => e === 'coin')).toHaveLength(5);
+    game.player.x = 64; ticks(game, 120);
+    expect(game.coinCount).toBe(5);
+  });
+
+  it('keeps far materialized coins continuous across merge and releases unclaimed attraction safely on expiry', () => {
+    const game = fixture([boost], [], (_seed, chunk) => chunk === 0 ? [{ id: 'far', x: 10000, y: 13, phase: 0 }] : []);
+    game.step(); game.branch([]); ticks(game, 60);
+    const coin = [...game.coins.values()][0]!;
+    expect(coin.attraction).toBeDefined();
+    game.merge();
+    while (game.transition) {
+      const x = coin.x, y = game.coinWorldY(coin);
+      game.step();
+      expect(Math.hypot(coin.x - x, game.coinWorldY(coin) - y)).toBeLessThanOrEqual(720 * STEP + .001);
+    }
+    while (game.copilotRemaining > STEP * 1.1) game.step();
+    const y = game.coinWorldY(coin), x = coin.x;
+    game.step();
+    expect(coin.attraction).toBeUndefined(); expect(coin.kind).toBe('drop');
+    expect(coin.x).toBe(x); expect(game.coinWorldY(coin)).toBeCloseTo(y);
+    expect(Math.abs(coin.vx)).toBeLessThanOrEqual(160);
+    expect(game.coinCount).toBe(0);
+  });
+});
+
+describe('physical healing hearts', () => {
+  it('heals exactly one, never consumes at full health, and neither scores nor grants protection', () => {
+    const game = fixture([heart]);
+    game.step(); expect(game.pickups).toEqual([]);
+    game.player.health = 1; game.step(); expect(game.pickups).toEqual([heart]);
+    game.player.health = 3; game.player.x = heart.x; game.step();
+    expect(game.pickups).toEqual([heart]); expect(game.player.health).toBe(3);
+    game.player.health = 1; game.step();
+    expect(game.player.health).toBe(2); expect(game.pickups).toEqual([]);
+    expect(game.player.invulnerable).toBe(0); expect(game.coinCount).toBe(0);
+    game.player.health = 1; ticks(game, 60);
+    expect(game.player.health).toBe(1);
+  });
+
+  it.each([false, true])('uses swept physical contact at boosted=%s speed and never magnetizes hearts', powered => {
+    const game = fixture(powered ? [boost, heart] : [heart]);
+    game.player.health = 2; game.step(); ticks(game, 60);
+    expect(game.pickups).toEqual([heart]); expect(game.player.health).toBe(2);
+    game.config.character.speed = 2400;
+    game.player.x = heart.x - 25;
+    game.step({ ...idle, move: 1 });
+    expect(game.player.x).toBeGreaterThan(heart.x + 13);
+    expect(game.player.health).toBe(3); expect(game.pickups).toEqual([]);
+  });
+});

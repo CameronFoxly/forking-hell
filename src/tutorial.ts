@@ -43,7 +43,7 @@ export class TutorialDemo {
       { id: '0:0', kind: 'shooter', x: 326, phase: .2, period: 3.2 },
       { id: this.target, kind: 'patrol', x: 249, phase: 0, period: 3.6 },
     ] : [];
-    this.game = new Simulation(0xf04c, structuredClone(DEFAULTS), source, () => []);
+    this.game = new Simulation(0xf04c, structuredClone(DEFAULTS), source, () => [], () => []);
     this.saveIncoming();
   }
 

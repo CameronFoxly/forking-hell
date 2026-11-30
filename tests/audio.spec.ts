@@ -197,3 +197,115 @@ test('disabling or destroying music during preparation cannot start late playbac
   });
   expect(result).toEqual({ preparing: true, disabled: true, enabled: true, finished: true, started: 1, stopped: 1, errors: [] });
 });
+
+test('Copilot music is an opt-in doubled-tempo arrangement with phase-preserving bounded crossfades', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const path = '/src/audio.ts', { AudioEngine }: typeof import('../src/audio') = await import(path);
+    const create = AudioContext.prototype.createBufferSource;
+    const connect = AudioNode.prototype.connect, sinks = new Map<BaseAudioContext, MediaStreamAudioDestinationNode>();
+    Object.defineProperty(AudioNode.prototype, 'connect', { configurable: true, writable: true,
+      value: function (this: AudioNode, destination: AudioNode | AudioParam, ...ports: number[]) {
+        if (destination instanceof AudioDestinationNode) {
+          if (!(this.context instanceof AudioContext)) throw new Error('Expected a real-time test context.');
+          let sink = sinks.get(this.context);
+          if (!sink) { sink = this.context.createMediaStreamDestination(); sinks.set(this.context, sink); }
+          destination = sink;
+        }
+        return Reflect.apply(connect, this, [destination, ...ports]);
+      },
+    });
+    const voices: { source: AudioBufferSourceNode; connected: boolean; offset: number; at: number }[] = [], errors: string[] = [];
+    AudioContext.prototype.createBufferSource = function () {
+      const source = create.call(this), record = { source, connected: true, offset: 0, at: 0 };
+      voices.push(record);
+      const start = source.start.bind(source), disconnect = source.disconnect.bind(source);
+      source.start = (when, offset, duration) => { record.offset = offset ?? 0; record.at = when ?? 0; start(when, offset, duration); };
+      source.disconnect = () => { record.connected = false; disconnect(); };
+      return source;
+    };
+    const audio = new AudioEngine(message => errors.push(message));
+    const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    const connected = () => voices.filter(v => v.connected).length;
+    try {
+      await audio.unlock(); audio.setPaused(false); audio.powered = true;
+      await delay(50); const defaultSilent = voices.length === 0;
+      audio.music = true;
+      for (let n = 0; n < 300 && !voices.length; n++) await delay(50);
+      if (!voices.length) throw new Error('Heroic music did not finish preparing.');
+      const heroic = voices.at(-1)!;
+      await delay(120);
+      audio.powered = false;
+      const normal = voices.at(-1)!, crossfade = connected();
+      const expectedNormalPhase = (normal.at - heroic.at) * normal.source.buffer!.duration / heroic.source.buffer!.duration;
+      for (let n = 0; n < 20 && connected() > 1; n++) await delay(50);
+      const settled = connected();
+      audio.powered = true;
+      const returned = voices.at(-1)!;
+      const expectedHeroPhase = (normal.offset + returned.at - normal.at) / normal.source.buffer!.duration * heroic.source.buffer!.duration;
+      let peakVoices = connected();
+      for (let n = 0; n < 12; n++) {
+        audio.powered = n % 2 === 0;
+        peakVoices = Math.max(peakVoices, connected());
+      }
+      audio.setPaused(true); const paused = connected();
+      await delay(80); audio.setPaused(false); const resumed = voices.at(-1)!;
+      audio.music = false; const muted = connected();
+      audio.powered = true; audio.music = true; const enabledHeroic = voices.at(-1)!.source.buffer === heroic.source.buffer;
+      const context = heroic.source.context;
+      if (!(context instanceof AudioContext)) throw new Error('Expected a real-time test context.');
+      const analyser = context.createAnalyser(); analyser.fftSize = 8192;
+      const monitor = context.createMediaStreamSource(sinks.get(context)!.stream);
+      const silentOutput = context.createMediaStreamDestination();
+      monitor.connect(analyser); analyser.connect(silentOutput);
+      const samples = new Float32Array(analyser.fftSize);
+      let mixPeak = 0;
+      for (let n = 0; n < 24; n++) {
+        audio.play('pickup'); audio.play('coin');
+        if (n % 4 === 0) audio.play('stage');
+        await delay(40);
+        analyser.getFloatTimeDomainData(samples);
+        for (const value of samples) mixPeak = Math.max(mixPeak, Math.abs(value));
+      }
+      monitor.disconnect(); analyser.disconnect();
+      audio.reset(); const resetNormal = voices.at(-1)!.source.buffer === normal.source.buffer && voices.at(-1)!.offset === 0;
+      audio.destroy(); const destroyed = connected();
+      const inspect = (buffer: AudioBuffer) => {
+        const data = buffer.getChannelData(0); let peak = 0, adjacent = 0;
+        for (const sample of data) peak = Math.max(peak, Math.abs(sample));
+        for (let i = 1; i < buffer.sampleRate * .02; i++) adjacent = Math.max(adjacent,
+          Math.abs(data[i]! - data[i - 1]!), Math.abs(data[data.length - i]! - data[data.length - i - 1]!));
+        // The recognizable opening lead keeps its B4 fundamental, not a playback-rate octave shift.
+        const frequency = 440 * 2 ** ((71 - 69) / 12);
+        let real = 0, imaginary = 0;
+        for (let i = Math.floor(.015 * buffer.sampleRate); i < .10 * buffer.sampleRate; i++) {
+          real += data[i]! * Math.cos(2 * Math.PI * frequency * i / buffer.sampleRate);
+          imaginary += data[i]! * Math.sin(2 * Math.PI * frequency * i / buffer.sampleRate);
+        }
+        return { frames: buffer.length, rate: buffer.sampleRate, peak, seam: Math.abs(data[0]! - data.at(-1)!),
+          adjacent, lead: Math.hypot(real, imaginary) / buffer.sampleRate };
+      };
+      return { defaultSilent, heroic: inspect(heroic.source.buffer!), normal: inspect(normal.source.buffer!),
+        crossfade, settled, peakVoices, paused, muted, destroyed, enabledHeroic, resetNormal, errors,
+        normalOffset: normal.offset, expectedNormalPhase, heroicOffset: returned.offset, expectedHeroPhase,
+        resumedOffset: resumed.offset, mixPeak, rates: voices.map(v => v.source.playbackRate.value) };
+    } finally {
+      audio.destroy(); AudioContext.prototype.createBufferSource = create; AudioNode.prototype.connect = connect;
+    }
+  });
+  expect(result).toMatchObject({ defaultSilent: true, crossfade: 2, settled: 1, paused: 0, muted: 0, destroyed: 0,
+    enabledHeroic: true, resetNormal: true, errors: [] });
+  expect(result.peakVoices).toBeLessThanOrEqual(2);
+  expect(result.normal.frames).toBe(Math.round(32 * 4 * 60 / 112 * result.normal.rate));
+  expect(result.heroic.frames).toBe(Math.round(32 * 4 * 60 / 224 * result.heroic.rate));
+  expect(result.normalOffset).toBeCloseTo(result.expectedNormalPhase, 5);
+  expect(result.heroicOffset).toBeCloseTo(result.expectedHeroPhase, 5);
+  expect(result.resumedOffset).toBeGreaterThan(0);
+  expect(result.mixPeak).toBeGreaterThan(.01); expect(result.mixPeak).toBeLessThan(.95);
+  expect(result.rates.every(rate => rate === 1)).toBe(true);
+  for (const score of [result.normal, result.heroic]) {
+    expect(score.peak).toBeLessThanOrEqual(.120001); expect(score.peak).toBeGreaterThan(.03);
+    expect(score.seam).toBeLessThanOrEqual(score.adjacent * 1.1); expect(score.lead).toBeGreaterThan(.0005);
+  }
+});

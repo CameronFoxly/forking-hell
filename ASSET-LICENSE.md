@@ -18,4 +18,6 @@ No reference JPG/GIF, reference scenery, prototype audio, private prototype sour
 
 ## Runtime dependency
 
+The Copilot collectible uses the MIT-licensed [Primer Octicons copilot-24 icon](https://github.com/primer/octicons/blob/main/icons/copilot-24.svg), rasterized to a binary-alpha 24-pixel grid. Its source is retained in `src/copilot-icon.ts` and its full GitHub Inc. notice in `public/octicons-LICENSE.md`, included in the static build. GitHub/Copilot trademark rights remain separate; this is not an endorsement.
+
 Phaser 4.2.1 is copyright its contributors and licensed under MIT. Its license notice is retained in the bundled JavaScript and a copy is available in `public/phaser-LICENSE.md`, included in the static build. Development dependencies retain their respective licenses and are not game artwork.

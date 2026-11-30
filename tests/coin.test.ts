@@ -16,7 +16,7 @@ function drops(depth = 1, collapseAll = true, targetCount = 1): Simulation {
   const game = new Simulation(42, structuredClone(DEFAULTS), (_seed, chunk) => chunk === 0
     ? Array.from({ length: Math.max(2, targetCount) }, (_, index) => ({
       id: `0:${index}`, kind: 'patrol' as const, x: index === 1 ? 360 : 232 + index * 36, phase: 0, period: 3.6,
-    })) : [], () => []);
+    })) : [], () => [], () => []);
   for (let n = 0; n < depth; n++) {
     game.branch(targets); until(game, () => !game.transition);
   }

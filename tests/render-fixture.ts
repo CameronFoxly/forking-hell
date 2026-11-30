@@ -21,9 +21,10 @@ type HudView = {
   health: number; at: number; invulnerable?: number; hitFlash?: HitFlash; reduced?: boolean;
   best?: number; coins?: number; lesson?: boolean; gameOver?: boolean; scale?: number; crt?: boolean;
   paused?: boolean; steps?: number; worldTime?: number;
+  powered?: boolean; heal?: boolean;
 };
 declare global { interface Window {
-  hudProbe: (view: HudView) => Promise<{ image: string; actionTime: number; worldTime: number }>;
+  hudProbe: (view: HudView) => Promise<{ image: string; actionTime: number; worldTime: number; health: number }>;
   backgroundProbe: (view: BackgroundView) => Promise<BackgroundResult>;
   backgroundSweep: (frames: number, direction?: number) => Promise<{ drawMs: number[]; frameMs: number[] }>;
   renderProbe: (zoom: number, pan: number, scale: number) => Promise<ProbeResult>;
@@ -59,12 +60,19 @@ class Probe extends Phaser.Scene {
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
     window.hudProbe = async view => {
-      simulation = new Simulation(42, undefined, () => [], () => []);
+      simulation = new Simulation(42, undefined, () => [], () => [],
+        (_seed, cell) => cell || !(view.powered || view.heal) ? [] :
+          [{ id: 'probe:0', kind: view.powered ? 'copilot' : 'heart', x: 160, y: 30 }]);
       simulation.player.x = 160; simulation.player.health = view.health;
       simulation.player.invulnerable = view.invulnerable ?? 0;
       simulation.realTime = view.at; simulation.time = view.worldTime ?? 0;
       simulation.coinCount = view.coins ?? 0; simulation.gameOver = view.gameOver ?? false;
       simulation.paused = view.paused ?? true;
+      if (view.powered || view.heal) {
+        simulation.realTime = 0; simulation.paused = false;
+        simulation.step(); simulation.realTime = view.at + STEP;
+        simulation.paused = view.paused ?? true;
+      }
       for (let i = 0; i < (view.steps ?? 0); i++) simulation.step();
       const scale = view.scale ?? 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
@@ -80,7 +88,7 @@ class Probe extends Phaser.Scene {
         worldPixelPitch: world.presentation.scaleX, mobile: scale === 3, reducedMotion: view.reduced ?? false, started: true,
       });
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
-      return { image: canvas.toDataURL(), actionTime: simulation.realTime, worldTime: simulation.time };
+      return { image: canvas.toDataURL(), actionTime: simulation.realTime, worldTime: simulation.time, health: simulation.player.health };
     };
     window.backgroundProbe = async view => {
       simulation = new Simulation(42);

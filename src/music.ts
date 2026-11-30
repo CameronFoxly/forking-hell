@@ -1,8 +1,9 @@
 export const MUSIC_BPM = 112;
 export const MUSIC_BARS = 32;
 export const MUSIC_SECONDS = MUSIC_BARS * 4 * 60 / MUSIC_BPM;
+export const POWER_MUSIC_BPM = MUSIC_BPM * 2;
 
-type Voice = 'lead' | 'arp' | 'bass' | 'kick' | 'hat';
+type Voice = 'lead' | 'arp' | 'bass' | 'kick' | 'hat' | 'fanfare';
 const harmony = [
   [43, 4, 7, 9], [40, 3, 7, 10], [48, 4, 7, 11], [45, 3, 7, 9],
   [43, 4, 7, 9], [47, 3, 7, 10], [48, 4, 7, 9], [50, 2, 7, 9],
@@ -15,8 +16,9 @@ const phrases = [
 ] as const;
 
 /** Original "Curious branches": question, answer, quieter bridge, and return. */
-export async function createMusicBuffer(context: Pick<BaseAudioContext, 'sampleRate' | 'createBuffer'>): Promise<AudioBuffer> {
-  const rate = context.sampleRate, frames = Math.round(MUSIC_SECONDS * rate);
+export async function createMusicBuffer(context: Pick<BaseAudioContext, 'sampleRate' | 'createBuffer'>, heroic = false): Promise<AudioBuffer> {
+  const rate = context.sampleRate, bpm = heroic ? POWER_MUSIC_BPM : MUSIC_BPM;
+  const frames = Math.round(MUSIC_BARS * 4 * 60 / bpm * rate);
   const buffer = context.createBuffer(2, frames, rate);
   const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
   const beat = frames / rate / (MUSIC_BARS * 4);
@@ -44,6 +46,7 @@ export async function createMusicBuffer(context: Pick<BaseAudioContext, 'sampleR
         else {
           if (frequency * 3 < rate * .45) sample += (voice === 'lead' ? .28 : -1 / 9) * Math.sin(phase * 3);
           if (frequency * 5 < rate * .45) sample += (voice === 'lead' ? .12 : 1 / 25) * Math.sin(phase * 5);
+          if (voice === 'fanfare' && frequency * 2 < rate * .45) sample += .4 * Math.sin(phase * 2);
         }
         const body = .8 + .2 * Math.exp(-Math.max(0, Math.min(time, hold) - attack) * 16);
         sample *= time < attack ? time / attack : body * (time <= hold ? 1 : Math.max(0, 1 - (time - hold) / release) ** 2);
@@ -69,6 +72,14 @@ export async function createMusicBuffer(context: Pick<BaseAudioContext, 'sampleR
     }
     note('bass', base, 1.35, root, .033, 0);
     note('bass', base + 2, 1.1, root + (bar % 2 ? 7 : 12), .027, 0);
+    if (heroic) {
+      for (const [n, degree] of [0, 2, 3, 2].entries()) {
+        note('fanfare', base + n, .65, root + 12 + tones[degree]!, .018, -.3);
+        note('bass', base + n + .5, .28, root + (n % 2 ? 12 : 7), .022);
+      }
+      for (const tick of [.5, 1.5, 2.5, 3.5]) note('hat', base + tick, .1, bar + 32, .014, -.18);
+      note('kick', base + 3, .1, 0, .027);
+    }
     note('kick', base, .1, 0, section === 2 ? .018 : .027);
     if (section !== 2) note('kick', base + 2, .1, 0, .021);
     for (const tick of [1, 3, ...(bar % 4 === 3 ? [3.5] : [])]) note('hat', base + tick, .1, bar, .012, .18);

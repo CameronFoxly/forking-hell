@@ -421,6 +421,7 @@ class GameScene extends Phaser.Scene {
         covered: [...simulation.top.covered],
         mapStart: simulation.mapStart,
         branchLimit: simulation.branchLimitActive,
+        copilotRemaining: simulation.copilotRemaining,
       }),
       diagnostics: () => ({
         engine: Phaser.VERSION, shaderPasses: this.palette.runs, logical: [WIDTH, HEIGHT],
@@ -439,6 +440,7 @@ class GameScene extends Phaser.Scene {
         crtActive: this.crt.active, crtUniforms: this.crt.uniforms, crtBudgetBlocked: this.crt.budgetBlocked, reducedMotion,
         motionDraws: this.world.motion.draws,
         jumpParticles: simulation.jumpParticles.length,
+        powerGhosts: this.world.powerGhosts,
         visibleShots: this.world.renderedShots, retainedShots: simulation.shots.size,
         retainedCoins: simulation.coins.size, activeBranches: simulation.branches.length,
         averageFrameMs: this.frameTimes.reduce((sum, n) => sum + n, 0) / Math.max(1, this.frameTimes.length),
@@ -464,6 +466,10 @@ class GameScene extends Phaser.Scene {
         flights: simulation.coinFlights.map(flight => ({ ...flight })),
         screen: this.world.coinFlightScreens.map(position => ({ ...position })),
         impacts: simulation.coinImpacts.map(impact => ({ ...impact })),
+      }),
+      collectibles: () => ({
+        remaining: simulation.copilotRemaining, age: simulation.copilotAge,
+        screenWidth: simulation.openingScreenWidth, pickups: simulation.pickups.map(pickup => ({ ...pickup })),
       }),
     } });
   }
@@ -505,6 +511,7 @@ class GameScene extends Phaser.Scene {
     } else this.accumulator = 0;
     if (!tutorial && !simulation.paused && !simulation.gameOver) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
     if (tutorial) controls.showDemonstration(simulation.paused ? null : tutorial.input);
+    audio.powered = (started || tutorial !== null) && simulation.copilotActive;
     for (const event of simulation.events) {
       if (event === 'branch-limit' && simulation.branchLimitActive) status.textContent = BRANCH_LIMIT_MESSAGE;
       if (event !== 'over') audio.play(event, simulation.mergeCombo, simulation.config.audio, simulation.config.branches.collapseDuration);

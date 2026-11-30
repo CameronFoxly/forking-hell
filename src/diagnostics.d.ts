@@ -12,7 +12,9 @@ declare global {
         paused: boolean; staged: string[]; converted: number; coinCount: number; started: boolean; gameOver: boolean; branchLimit: boolean;
         transition: 'branch' | 'merge' | null; animation: { clip: string; index: number; facing: number; hitFlash: import('./character').HitFlash };
         mergeCombo: number; airJumpAvailable: boolean; covered: string[];
+        copilotRemaining: number;
       };
+      collectibles(): { remaining: number; age: number; screenWidth: number; pickups: import('./simulation').Collectible[] };
       coinCollection(): {
         actionTime: number; count: number; pending: number;
         world: import('./simulation').Coin[];
@@ -31,7 +33,7 @@ declare global {
         worldTarget: number[]; filterResolution: number[]; outputResolution: number[]; worldPixelPitch: number;
         crtActive: boolean; crtBudgetBlocked: boolean; reducedMotion: boolean;
         crtUniforms: ReturnType<typeof import('./crt-math').monitorUniforms> | null;
-        motionDraws: number; jumpParticles: number;
+        motionDraws: number; jumpParticles: number; powerGhosts: number;
         retainedCoins: number; activeBranches: number; averageFrameMs: number;
       };
       projectiles(): {
