@@ -44,7 +44,7 @@ The production smoke checks cover distribution-specific chrome, missing Tune HTM
 
 1. Sign in to itch.io and complete its normal security verification. Do not bypass a login or Cloudflare challenge.
 2. Create/edit the **Forking Hell** project as an HTML game. Upload `forking-hell-html5.zip` and select **This file will be played in the browser**.
-3. Use a landscape-first embed, initially 960x600 or larger, with fullscreen available and mobile support enabled. Test the embed and its fullscreen denial path; the game never relies on orientation lock.
+3. Use a 16:9 embed: **960x540** is recommended, including the CRT cabinet; **1440x810** is a larger integer-scale option. Keep fullscreen available and mobile support enabled. Test the embed and its fullscreen denial path; the game never relies on orientation lock.
 4. Add the controls, credits, separate artwork terms and disclosure below. Keep draft/private until the author approves publication and any jam participation.
 5. Test asset loading, keyboard focus, simultaneous touch, pause/resume and local storage in the actual iframe after upload.
 
