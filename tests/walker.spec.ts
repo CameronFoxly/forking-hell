@@ -54,7 +54,7 @@ test('all authored walker frames retain registration, colors, signed timing and 
       results.push({ frame, opacity, nativeWrong });
     }
     const converted = await window.walkerProbe({ time: .25, depth: 1, activated: true, merges: 1 });
-    if (!converted.converted || converted.rects.length || converted.authoredVisible || converted.switches) throw new Error('Converted walker left a body or stale authored mask.');
+    if (!converted.converted || converted.rects.length || converted.switches) throw new Error('Converted walker left a body or switch.');
     return results;
   });
   for (const result of results) {

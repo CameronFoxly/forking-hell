@@ -35,6 +35,9 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
+  coinShineProbe: (view: { time: number; phase?: number; kind?: 'path' | 'drop'; zoom?: number; scale?: number; reenter?: boolean; reduced?: boolean; shimmer?: number }) => Promise<{
+    mask: string | null; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; unchanged: boolean;
+  }>;
   pickupProbe: (time: number, zoom?: number, scale?: number, reenter?: boolean, visible?: boolean) => Promise<{
     authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number;
     pose: { x: number; y: number; frame: number }; unchanged: boolean;
@@ -94,6 +97,34 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.coinShineProbe = async view => {
+      simulation = new Simulation(42, undefined, () => [],
+        (_seed, chunk) => chunk ? [] : [{ id: 'shine', x: 200, y: 40, phase: view.phase ?? 0 }], () => []);
+      simulation.step();
+      const coin = [...simulation.coins.values()][0]!;
+      coin.kind = view.kind ?? 'path';
+      simulation.time = view.time; simulation.realTime = (Math.PI / 2 - coin.bornAt * 7) / 3;
+      simulation.config.coins.shimmer = view.shimmer ?? 0; simulation.paused = true;
+      const before = JSON.stringify({ coin, time: simulation.time, action: simulation.realTime });
+      const scale = view.scale ?? 1, zoom = view.zoom ?? 1;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      const render = () => world.draw(simulation, { started: true, reducedMotion: view.reduced ?? false,
+        best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
+      world.camera.zoom = zoom; world.camera.centerY = 49;
+      if (view.reenter) { world.camera.centerX = 5000; render(); }
+      world.camera.centerX = 240.7; render(); crt.suspend();
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
+        texture.snapshot(value => value instanceof HTMLImageElement ? resolve(value.src) : reject(new Error('Coin snapshot failed')));
+      });
+      const x = Math.round(coin.x) - 4 - world.sourceLeft, y = world.sourceTop - Math.round(simulation.coinWorldY(coin)) - 4;
+      return {
+        mask: world.authored.visible ? await capture(world.authored) : null,
+        filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(), rect: [x, y, 8, 8],
+        screenRect: [world.presentation.x + x * world.presentation.scaleX, world.presentation.y + y * world.presentation.scaleY],
+        pitch: world.presentation.scaleX, unchanged: before === JSON.stringify({ coin, time: simulation.time, action: simulation.realTime }),
+      };
+    };
     window.pickupProbe = async (time, zoom = 1, scale = 1, reenter = false, visible = true) => {
       const pickup = { id: 'copilot:0', kind: 'copilot' as const, x: 200, y: 14 };
       simulation = new Simulation(42, undefined, () => [], () => [], (_seed, cell) => cell || !visible ? [] : [pickup]);

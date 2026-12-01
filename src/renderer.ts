@@ -13,6 +13,7 @@ import { starsInView } from './starfield';
 import { TurretRenderer } from './turret-shader';
 import { TURRET } from './turret';
 import { walkerFrame } from './walker';
+import { coinAppearance } from './coin-appearance';
 
 export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
@@ -25,6 +26,7 @@ const WORLD_WIDTH = 1008, WORLD_HEIGHT = 572;
 export class WorldRenderer {
   private g: Phaser.GameObjects.Graphics;
   private projectileGraphics: Phaser.GameObjects.Graphics;
+  private coinShine: Phaser.GameObjects.Graphics;
   private hud: Phaser.GameObjects.Graphics;
   private pickupGraphics: Phaser.GameObjects.Graphics;
   private pickupLayer: Phaser.GameObjects.RenderTexture;
@@ -75,6 +77,7 @@ export class WorldRenderer {
     this.motion = new MotionFringes(scene);
     this.g = new Phaser.GameObjects.Graphics(scene);
     this.projectileGraphics = new Phaser.GameObjects.Graphics(scene);
+    this.coinShine = new Phaser.GameObjects.Graphics(scene);
     this.cat = new Phaser.GameObjects.Sprite(scene, 64, floorY, 'octocat').setOrigin(0.5, 1);
     scene.cameras.main.setRoundPixels(false);
     this.composition = new Phaser.GameObjects.RenderTexture(scene, 0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0).setVertexRoundMode('off');
@@ -145,6 +148,7 @@ export class WorldRenderer {
     scene.events.once('shutdown', () => {
       this.g.destroy(); this.cat.destroy(); this.composition.destroy();
       this.projectileGraphics.destroy();
+      this.coinShine.destroy();
       this.turrets.destroy(); this.authored.destroy();
       this.pickupGraphics.destroy();
       this.motion.destroy();
@@ -266,9 +270,10 @@ export class WorldRenderer {
   draw(game: Simulation, view: ViewState, frame: CharacterFrame, clip: Clip, index: number): void {
     let g = this.g.clear();
     const projectiles = this.projectileGraphics.clear();
+    const coinShine = this.coinShine.clear();
     this.usedEnemies = 0;
     this.enemyDraws.length = 0;
-    const authoredImages: Phaser.GameObjects.Image[] = [];
+    const authoredImages: (Phaser.GameObjects.Image | Phaser.GameObjects.Graphics)[] = [];
     let usedTurrets = 0;
     this.visibleEncounters.clear();
     if (game !== this.previousGame) {
@@ -505,20 +510,36 @@ export class WorldRenderer {
       }
     }
     for (let i = usedPickups; i < this.pickupSprites.length; i++) this.pickupSprites[i]!.setVisible(false);
+    let shining = false;
     for (const coin of game.coinsNear(this.cameraX - 20, right + 20)) {
       if (coin.collected) continue;
       const depth = visibleBranches.get(coin.branchId);
       if (depth === undefined && !coin.attraction) continue;
       const x = screenX(coin.x);
       const y = screenY(game.coinWorldY(coin));
-      const width = coin.kind === 'path' && !view.reducedMotion ? Math.max(.25, Math.round(Math.abs(Math.cos(game.time * 4 + coin.phase)) * 4) / 4) : 1;
+      const appearance = coinAppearance(game.time, coin.phase);
+      const width = coin.kind === 'path' && !view.reducedMotion ? appearance.width : 1;
       this.coin(g, x, y, width, 1, 1);
       if (Math.abs(coin.vx) < 2 && coin.vy === 0) {
         const shimmer = view.reducedMotion ? .15 : Math.max(0, Math.sin(game.realTime * 3 + coin.bornAt * 7)) ** 8;
         g.fillStyle(C.white, shimmer * game.config.coins.shimmer).fillRect(x - 2, y - 3, 1, 3);
       }
+      if (!view.reducedMotion && appearance.shine !== null) {
+        shining = true;
+        g.fillStyle(0xffffff, 1); coinShine.fillStyle(0xffffff, 1);
+        for (let row = -4; row < 4; row++) {
+          const edge = row >= -2 && row < 2 ? 4 : 3;
+          const band = appearance.shine - Math.floor((row + 4) / 2);
+          const left = Math.max(-edge, band), end = Math.min(edge, band + 2);
+          if (end > left) {
+            g.fillRect(x + left, y + row, end - left, 1);
+            coinShine.fillRect(x + left, y + row, end - left, 1);
+          }
+        }
+      }
       this.motion.rect(`coin:${coin.id}`, coin.x, game.coinWorldY(coin), 8, 8, C.gold);
     }
+    if (shining) authoredImages.push(coinShine);
     this.renderedShots = 0;
     for (const shot of game.shotsNear(this.cameraX - 10, right + 10, this.camera.bottom - 10, this.camera.top + 10)) {
       const pos = game.shotPose(shot);

@@ -1,5 +1,11 @@
 # Validation
 
+## Native opaque white coin shine
+
+The strict build, **45 coin/lineage/contact units** and **12 four-profile native coin/walker/jumper cases** pass. GPU checks isolate CRT and verify exact `[255,255,255,255]` after palette composition, zero mask alpha outside the silhouette, two-pixel diagonal rows, all five discrete poses, no edge-on band, negative-time/re-entry phase, common physical pitch at 1x/0.6x/1.25x and unchanged drop width. The old `.65` glint still changes its separate pixels, while reduced effects suppress the new travel. Converted-enemy checks use actual body draws rather than assuming the shared authored mask contains no surviving coins.
+
+Actual default-tuning keyboard/touch captures cover forward motion, held environmental time, reverse/replay, explicit pause and arrival credit. Their trace checks distinguish genuinely paused frames from resume frames when checking the action clock. Final evidence is `coin-shine/`: desktop/touch MP4s, screenshots and traces, six native patches plus the labeled nearest-enlarged `native-strip.png`, and test/build logs. Pure white is verified before optional CRT optical/scanline modulation; gameplay mechanics and saved settings are unchanged.
+
 ## Copilot contact destruction instead of invincibility
 
 The strict build and **162 focused units across 14 suites** pass. Twenty-two new cases cover every enemy type, retracted gates, airborne-origin drops, ordinary hit protection, hidden switches/fork departure, swept pickup/expiry/refresh gaps, exactly three physical drops and later arrival credit, separate-copy lineage, snapshot/rewind and merge-only graph marks. Source firing is clipped at the actual kill fraction: a shot born earlier in that same step survives, while a coincident or later scheduled shot never fires. Retiring a destroyed branch copy now clears only its active-depth lookup; a fresh fork of an untouched parent remains eligible, without re-awarding the retired identity.

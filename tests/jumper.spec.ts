@@ -50,7 +50,7 @@ test('all eight authored jumper frames retain their full registration, palette a
       }
     }
     const converted = await window.walkerProbe({ kind: 'jumper', time: .8, depth: 1, activated: true, merges: 1 });
-    if (!converted.converted || converted.rects.length || converted.authoredVisible) throw new Error('Converted jumper left an authored body.');
+    if (!converted.converted || converted.rects.length) throw new Error('Converted jumper left an authored body.');
     return results;
   });
   for (const result of results) {
