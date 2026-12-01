@@ -1,5 +1,11 @@
 # Validation
 
+## Continuous graph paths and permanent merge records
+
+The strict build, **44 focused units** and **28 four-profile browser cases** pass. Checks cover captured moving-target X, once-only/no-kill/staging behavior, nested receiving identities, retired versus new forks, chunk eviction, reverse time, clone/tutorial replay and unchanged support/rewards. Native/physical pixel checks cover teal-white-teal active spans, purple inactive paths, filled fork centers, removal of periodic noise, actual conversion notches, collapsing supports and early/mid/late nested connectors. Existing world-star sampling, turret tracking and jumper timing remain covered.
+
+Session `graph-review/` contains `unit.log`, `build.log`, `final-browser.log` and silent 30fps desktop/native-touch before/after MP4s with screenshots and read-only event traces. Actual staged merges capture X=243.3904 (desktop) and X=240.8609 (touch), not the encounter's nominal X=232; every subsequent captured frame retains that X through backtracking. The pixel fixture disables transient fork particles so they are not mistaken for path overpainting. Earlier logs include that fixture correction and obsolete two-row connector expectations; the final matrix is green. The bounded desktop/touch review required no further visual changes. Defaults, active browser state and deployment are unchanged.
+
 ## Extended 0.75-second turret charge
 
 Both authored base/barrel fading and the smooth predictive aim blend now use a full 0.75 environmental-second window. Only too-fast nominal firing periods are floored to `0.75 / 0.76` (about 0.986842s), preserving seeded 12% jitter while guaranteeing at least 0.75s between consecutive events. Slower schedules, phase, speed/lifetime and the Copilot pickup are unchanged.

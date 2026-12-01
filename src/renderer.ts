@@ -206,6 +206,19 @@ export class WorldRenderer {
     g.fillStyle(color).fillRect(Math.round(x - radius - 4), Math.round(y - 1), 4, 2).fillRect(Math.round(x + radius), Math.round(y - 1), 4, 2);
   }
 
+  private coreSegment(x: number, y: number, endX: number, endY: number): void {
+    const dx = Math.abs(endX - x), dy = -Math.abs(endY - y);
+    const sx = x < endX ? 1 : -1, sy = y < endY ? 1 : -1;
+    let error = dx + dy;
+    while (true) {
+      this.g.fillRect(x, y, 1, 1);
+      if (x === endX && y === endY) break;
+      const twice = 2 * error;
+      if (twice >= dy) { error += dy; x += sx; }
+      if (twice <= dx) { error += dx; y += sy; }
+    }
+  }
+
   private coin(g: Phaser.GameObjects.Graphics, x: number, y: number, scale = 1, alpha = 1, heightScale = scale): void {
     const rect = (dx: number, dy: number, width: number, height: number): void => {
       g.fillRect(Math.round(x + dx * scale), Math.round(y + dy * heightScale), Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * heightScale)));
@@ -323,27 +336,36 @@ export class WorldRenderer {
 
     const hazards = game.nearby(this.cameraX - 45, right + 45);
     const staged = game.stagedLineages();
+    const forkNodes: { x: number; y: number }[] = [];
+    const commits: { x: number; depth: number }[] = [];
+    const ramp = (depth: number, a: number, b: number, color: number): void => {
+      const thickness = color === C.cyan ? 3 : 2;
+      for (let x = a; x < b; x++) {
+        const y = screenY(game.surfaceAt(depth, x).height), next = screenY(game.surfaceAt(depth, x + 1).height);
+        g.fillStyle(C.shadow).fillRect(x, Math.min(y, next), 1, Math.abs(next - y) + 7);
+        g.fillStyle(color).fillRect(x, Math.min(y, next), 1, Math.abs(next - y) + thickness);
+      }
+      if (color === C.cyan) {
+        g.fillStyle(C.white);
+        for (let x = a; x < b; x++) this.coreSegment(x, screenY(game.surfaceAt(depth, x).height) + 1,
+          x + 1, screenY(game.surfaceAt(depth, x + 1).height) + 1);
+      }
+    };
     this.renderedHazards = 0;
     this.highlightedCopies = 0;
     for (const depth of [...depths].sort((a, b) => a - b)) {
       const branch = game.branches[depth]!;
       const active = depth === game.currentDepth;
-      const color = active ? C.cyan : C.muted;
       const start = Math.max(this.cameraX - 10, screenX(branch.forkX + (depth > 0 ? UNIT : 0)));
       if (depth > 0) {
         const x = screenX(branch.forkX);
         const baseY = screenY(game.surfaceAt(depth, branch.forkX).height);
-        for (let px = Math.max(x, this.cameraX - 1); px < Math.min(x + UNIT, right + 1); px++) {
-          const top = screenY(game.surfaceAt(depth, px).height);
-          const next = screenY(game.surfaceAt(depth, px + 1).height);
-          g.fillStyle(C.shadow).fillRect(px, Math.min(top, next), 1, Math.abs(top - next) + 7);
-          g.fillStyle(C.cyan).fillRect(px, Math.min(top, next), 1, Math.abs(top - next) + 2);
-        }
-        // A two-row bright band is centered one pixel below its support edge.
-        this.ring(x, baseY + 1, C.cyan, 3);
+        const color = game.surfaceAt(game.depth, branch.forkX + UNIT / 2).depth === depth ? C.cyan : C.muted;
+        ramp(depth, Math.max(x, this.cameraX - 1), Math.min(screenX(branch.forkX + UNIT), right + 1), color);
+        forkNodes.push({ x, y: baseY + 1 });
         connectorFringe(this.motion, branch.id, {
           ax: branch.forkX, ay: game.surfaceAt(depth, branch.forkX).height,
-          bx: branch.forkX + UNIT, by: game.surfaceAt(depth, branch.forkX + UNIT).height, color: C.cyan,
+          bx: branch.forkX + UNIT, by: game.surfaceAt(depth, branch.forkX + UNIT).height, color, thickness: color === C.cyan ? 3 : 2,
         });
       }
       const origin = Math.max(game.mapStart, branch.forkX + (depth ? UNIT : 0));
@@ -364,29 +386,22 @@ export class WorldRenderer {
         if (Math.abs(ay - by) < 1e-9) {
           const y = screenY(ay);
           g.fillStyle(C.shadow).fillRect(Math.round(a), y + 2, Math.round(b) - Math.round(a), 5);
-          g.fillStyle(pathColor).fillRect(Math.round(a), y, Math.round(b) - Math.round(a), 2);
+          g.fillStyle(pathColor).fillRect(Math.round(a), y, Math.round(b) - Math.round(a), pathColor === C.cyan ? 3 : 2);
+          if (pathColor === C.cyan) g.fillStyle(C.white).fillRect(Math.round(a), y + 1, Math.round(b) - Math.round(a), 1);
           platformFringe(this.motion, `${branch.id}:${anchor}`, {
-            left: Math.round(a), right: Math.round(b), anchorX: anchor, supportY: ay, color: pathColor,
+            left: Math.round(a), right: Math.round(b), anchorX: anchor, supportY: ay, color: pathColor, thickness: pathColor === C.cyan ? 3 : 2,
           });
         } else {
-          for (let px = Math.round(a); px < Math.round(b); px++) {
-            const y = screenY(game.surfaceAt(depth, px).height), next = screenY(game.surfaceAt(depth, px + 1).height);
-            g.fillStyle(C.shadow).fillRect(px, Math.min(y, next), 1, Math.abs(next - y) + 7);
-            g.fillStyle(pathColor).fillRect(px, Math.min(y, next), 1, Math.abs(next - y) + 2);
-          }
+          ramp(depth, Math.round(a), Math.round(b), pathColor);
           connectorFringe(this.motion, `platform:${branch.id}:${anchor}`, {
             ax: anchor, ay: game.surfaceAt(depth, anchor).height,
-            bx: end, by: game.surfaceAt(depth, end).height, color: pathColor,
+            bx: end, by: game.surfaceAt(depth, end).height, color: pathColor, thickness: pathColor === C.cyan ? 3 : 2,
           });
         }
       }
-      for (let x = Math.ceil(start / 48) * 48; x < right; x += 48) {
-        const y = screenY(game.surfaceAt(depth, x).height);
-        g.fillStyle(C.ink).fillRect(screenX(x) - 2, y - 1, 5, 4);
-        g.fillStyle(color).fillRect(screenX(x) - 1, y, 3, 2);
-        g.fillStyle(C.shadow).fillRect(screenX(x), y + 9, 1, 5);
-      }
       for (const hazard of hazards) {
+        const commit = game.mergeCommits.get(branch.id)?.get(hazard.id);
+        if (commit !== undefined && commit >= this.cameraX - 5 && commit <= right + 5) commits.push({ x: commit, depth });
         if (hazard.x < branch.forkX || game.isConverted(depth, hazard.id)) continue;
         const pose = game.pose(hazard);
         const stagedDepth = staged.get(hazard.id);
@@ -466,6 +481,17 @@ export class WorldRenderer {
           else g.fillStyle(C.ink).fillRect(sx - 2, sy - 2, 4, 4);
         }
       }
+    }
+    for (const { x, depth } of commits) {
+      const support = game.surfaceAt(depth, x), y = screenY(support.height);
+      const color = game.surfaceAt(game.depth, x).depth === support.depth ? C.cyan : C.muted;
+      const height = color === C.cyan ? 3 : 2;
+      g.fillStyle(C.ink).fillRect(screenX(x) - 2, y - 1, 5, height + 2);
+      g.fillStyle(color).fillRect(screenX(x) - 1, y, 3, height);
+    }
+    for (const { x, y } of forkNodes) {
+      this.ring(x, y, C.cyan, 3);
+      g.fillStyle(C.muted).fillRect(x - 2, y - 2, 4, 4);
     }
 
     const visibleBranches = new Map([...depths].map(depth => [game.branches[depth]!.id, depth]));

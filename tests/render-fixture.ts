@@ -35,6 +35,11 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
+  graphProbe: (view: { depth?: number; staged?: boolean; merges?: number; collapse?: number; zoom?: number; scale?: number; pan?: number; reenter?: boolean }) => Promise<{
+    native: string; filtered: string; screen: string; left: number; top: number; x: number; y: number; pitch: number;
+    nodes: { x: number; y: number }[]; lines: { y: number; active: boolean }[];
+    marks: { x: number; y: number; branchId: number }[]; unchanged: boolean;
+  }>;
   walkerProbe: (view: WalkerView) => Promise<{
     authored: string; filtered: string; screen: string; rects: number[][]; screenRects: number[][];
     pitch: number; time: number; switches: number; converted: boolean; authoredVisible: boolean; facing: number;
@@ -84,6 +89,48 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.graphProbe = async view => {
+      const target = { id: '0:0', kind: 'patrol' as const, x: 240, phase: 0, period: 3.6 };
+      simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [target], () => [], () => []);
+      simulation.time = .73;
+      for (let i = 0; i < (view.depth ?? 0); i++) {
+        simulation.player.x = 120 + i * 64;
+        simulation.branch([target.id]); while (simulation.transition) simulation.step();
+      }
+      if (view.staged) simulation.stage(target.id);
+      for (let i = 0; i < (view.merges ?? 0); i++) { simulation.merge(); while (simulation.transition) simulation.step(); }
+      if (view.collapse !== undefined) {
+        simulation.merge();
+        const steps = Math.floor(view.collapse * simulation.transitionDuration / STEP);
+        for (let i = 0; i < steps; i++) simulation.step();
+      }
+      simulation.config.effects.highlightStrength = 0;
+      simulation.config.effects.particles = 0;
+      simulation.paused = true;
+      const scale = view.scale ?? 1;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      world.camera.zoom = view.zoom ?? 1;
+      world.camera.centerY = 49;
+      const before = JSON.stringify([...simulation.mergeCommits].map(([id, marks]) => [id, [...marks]]));
+      if (view.reenter) { world.camera.centerX = 3000; draw(); }
+      world.camera.centerX = 240 + (view.pan ?? 0); draw(); crt.suspend();
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
+        texture.snapshot(value => value instanceof HTMLImageElement ? resolve(value.src) : reject(new Error('Graph snapshot failed')));
+      });
+      return {
+        native: await capture(world.composition), filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(),
+        left: world.sourceLeft, top: world.sourceTop, x: world.presentation.x, y: world.presentation.y, pitch: world.presentation.scaleX,
+        nodes: simulation.branches.slice(1).map((branch, i) => ({
+          x: Math.round(branch.forkX), y: -Math.round(simulation.surfaceAt(i + 1, branch.forkX).height) + 1,
+        })),
+        lines: simulation.branches.map((_branch, i) => ({ y: -Math.round(simulation.surfaceAt(i, 320).height), active: simulation.depth === i })),
+        marks: simulation.branches.flatMap((branch, depth) => [...(simulation.mergeCommits.get(branch.id) ?? [])].map(([, x]) => ({
+          x: Math.round(x), y: -Math.round(simulation.surfaceAt(depth, x).height), branchId: branch.id,
+        }))),
+        unchanged: before === JSON.stringify([...simulation.mergeCommits].map(([id, marks]) => [id, [...marks]])),
+      };
+    };
     window.walkerProbe = async view => {
       const source = { id: '0:0', kind: view.kind ?? 'patrol', x: 160, phase: 0, period: view.period ?? 3.6 };
       simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [source], () => [], () => []);

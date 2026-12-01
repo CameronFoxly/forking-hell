@@ -290,6 +290,7 @@ export class Simulation {
   readonly coinImpacts: { id: string; at: number }[] = [];
   readonly shots = new Map<string, Shot>();
   readonly awarded = new Set<string>();
+  readonly mergeCommits = new Map<number, Map<string, number>>();
   readonly bursts: Burst[] = [];
   readonly jumpParticles: JumpParticle[] = [];
   readonly events: GameEvent[] = [];
@@ -595,6 +596,9 @@ export class Simulation {
       if (this.surfaceAt(this.depth, pose.x).height > impact) continue;
       if (!this.isConverted(this.depth - 1, id)) {
         parent.converted.add(id);
+        const commits = this.mergeCommits.get(parent.id) ?? new Map<string, number>();
+        commits.set(id, pose.x);
+        this.mergeCommits.set(parent.id, commits);
         this.firstConvertedDepth.set(id, Math.min(this.firstConvertedDepth.get(id) ?? Infinity, this.depth - 1));
         if (target.kind === 'shooter') for (const branch of [parent, child]) {
           this.retainAirborneShots(this.sourceShots.get(`${branch.id}/${id}`) ?? []);

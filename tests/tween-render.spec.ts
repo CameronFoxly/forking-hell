@@ -19,6 +19,7 @@ test('early, mid and late eased connectors meet the commit center and platform b
       samples.push({
         kind, nested, zoom, progress, worldY: p.worldY,
         colors: p.points.map(([x, y]) => color(x!, y!)),
+        cores: p.points.map(([x, y]) => [-2, -1, 0, 1, 2, 3].some(offset => color(x!, y! + offset) === 0xf5ecff)),
         end: color(p.end[0]!, p.end[1]! + 1),
         aboveEnd: color(p.end[0]! + 1, p.end[1]! - 1),
         center: color(p.foot[0]!, p.foot[1]! + 1),
@@ -27,9 +28,10 @@ test('early, mid and late eased connectors meet the commit center and platform b
     return samples;
   });
   for (const p of samples) {
-    expect(p.colors, JSON.stringify(p)).toEqual([0x75f6ec, 0x75f6ec]);
-    expect(p.end).toBe(0x75f6ec);
-    expect(p.center).toBe(0x75f6ec);
+    expect(p.colors.every(color => color === 0x75f6ec || color === 0xf5ecff), JSON.stringify(p)).toBe(true);
+    expect(p.cores, JSON.stringify(p)).toEqual([true, true]);
+    expect(p.end).toBe(0xf5ecff);
+    expect(p.center).toBe(0x6951a6);
     expect(p.aboveEnd).not.toBe(0x75f6ec);
   }
 });
