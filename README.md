@@ -8,6 +8,8 @@ An endless pixel-art platformer where you guide an Octocat along a git graph, co
 
 ## [Play in your browser](https://cameronfoxly.github.io/forking-hell/)
 
+Also on [itch.io](https://cameronfoxly.itch.io/forking-hell).
+
 No installation or account needed. Choose **Tutorial** in the game to learn how to play.
 
 ## Development
