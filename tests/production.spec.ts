@@ -70,8 +70,9 @@ test('extracted HTML5 runs inside a sandboxed responsive iframe with real input 
   const source = new URL('./', process.env.PREVIEW_URL).href;
   const host = new URL('__embed-check.html', source).href;
   await page.route(host, route => route.fulfill({ contentType: 'text/html',
-    body: `<style>html,body{margin:0;background:#111}iframe{display:block;border:0;width:min(960px,100vw);height:min(600px,100dvh)}</style><iframe title="Forking Hell" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allow="autoplay; fullscreen" src="${source}"></iframe>` }));
+    body: `<meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;background:#111}iframe{display:block;border:0;width:min(960px,100vw);height:min(600px,100dvh)}</style><iframe title="Forking Hell" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allow="autoplay; fullscreen" src="${source}"></iframe>` }));
   await page.goto(host);
+  expect((await page.locator('iframe').boundingBox())!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   const frame = page.frameLocator('iframe');
   await expect(frame.locator('#start')).toBeEnabled();
   const child = page.frames().find(candidate => candidate.parentFrame() && candidate.url() === source)!;
@@ -111,6 +112,7 @@ test('extracted HTML5 runs inside a sandboxed responsive iframe with real input 
   await frame.locator('#resume').click(); expect(await active()).toBe(0);
   if (info.project.name === 'touch') {
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await page.locator('iframe').boundingBox())!.width).toBe(390);
     await expect(frame.locator('[data-control="jump"]')).toBeVisible();
     await expect.poll(() => child.evaluate(() => {
       const box = document.querySelector('canvas')!.getBoundingClientRect();
