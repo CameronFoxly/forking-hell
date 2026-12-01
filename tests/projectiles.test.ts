@@ -51,7 +51,7 @@ describe('projectile emission and permanent source lifetime', () => {
     expect(shot).toEqual(launch);
   });
 
-  it.each(['crossing', 'boundary'])('re-emits a living copy at the birth %s from its new muzzle, with the same identity and direction', boundary => {
+  it.each(['crossing', 'boundary'])('re-emits a living copy at the birth %s on-axis, preserving a reachable cached direction', boundary => {
     const { game, shooter } = scene(1);
     game.branch([shooter.id]); game.step();
     const copy = game.branches[1]!.id;
@@ -65,11 +65,14 @@ describe('projectile emission and permanent source lifetime', () => {
     game.time = boundary === 'crossing' ? birth - STEP : birth; game.step();
     if (boundary === 'crossing') emit(game, birth); else game.step(right);
     expect(game.shots.size).toBe(count);
-    const speed = Math.hypot(launch.vx, launch.vy);
-    expect(game.shots.get(shot.id)!.x).toBeCloseTo(shooter.x + 13 * launch.vx / speed);
-    expect(game.shots.get(shot.id)!.y).toBeCloseTo(game.surfaceAt(1, shooter.x).height + 13 + 13 * launch.vy / speed);
-    expect(game.shots.get(shot.id)!.vx).toBe(launch.vx);
-    expect(game.shots.get(shot.id)!.vy).toBe(launch.vy);
+    expect(game.shots.get(shot.id)).toBe(shot);
+    const speed = Math.hypot(shot.vx, shot.vy), pose = game.turretPose(1, shooter, birth);
+    expect(shot.x).toBeCloseTo(shooter.x + 13 * shot.vx / speed);
+    expect(shot.y).toBeCloseTo(game.surfaceAt(1, shooter.x).height + 13 + 13 * shot.vy / speed);
+    expect(shot.vx / speed).toBeCloseTo(pose.aim.x, 8); expect(shot.vy / speed).toBeCloseTo(pose.aim.y, 8);
+    if (boundary === 'crossing') {
+      expect(shot.vx).toBe(launch.vx); expect(shot.vy).toBe(launch.vy);
+    }
   });
 
   it.each(['birth', 'expiry'])('keeps converted-source flight only until %s, without ghost replay or affecting main', boundary => {

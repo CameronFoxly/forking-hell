@@ -97,7 +97,7 @@ describe('barrel-tip prediction', () => {
       game.time = birth - STEP / 2; game.step(right);
       const shot = game.shots.get(`0/${shooter.id}/0`)!;
       expect(shot).toBeDefined();
-      const pose = game.turretPose(0, shooter), speed = Math.hypot(shot.vx, shot.vy);
+      const pose = game.turretPose(0, shooter, birth), speed = Math.hypot(shot.vx, shot.vy);
       expect(speed).toBeCloseTo(game.config.enemies.shotSpeed, 8);
       expect(Math.hypot(shot.x - pose.pivot.x, shot.y - pose.pivot.y)).toBeCloseTo(13, 8);
       expect(shot.x).toBeCloseTo(pose.muzzle.x, 8); expect(shot.y).toBeCloseTo(pose.muzzle.y, 8);

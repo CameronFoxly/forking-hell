@@ -2,7 +2,8 @@ import { interceptTime } from './intercept';
 
 export type Vector = { x: number; y: number };
 export type AimSample = Vector & { time: number };
-export const TURRET = { frame: 26, pivot: 13, reach: 13, texture: 32, chargeTime: .25, aimSamples: 256 } as const;
+export type TurretTrack = { time: number; aim: Vector; samples: AimSample[]; firedAt: number | null; revision: number; changedGeometry: boolean; settling: boolean };
+export const TURRET = { frame: 26, pivot: 13, reach: 13, texture: 32, chargeTime: .25, aimSamples: 256, turnSpeed: 4 * Math.PI } as const;
 export const BARREL = { center: 5, halfLength: 8.5, halfWidth: 3.5, corner: 10.9999 } as const;
 
 export function turretAim(pivot: Vector, target: Vector, velocity: Vector, speed: number, lifetime: number): Vector {
@@ -23,15 +24,39 @@ export function barrelContains(x: number, y: number, aim: Vector): boolean {
   return along < BARREL.halfLength && across < BARREL.halfWidth && along + across < BARREL.corner;
 }
 
+export function aimDelta(from: Vector, to: Vector): number {
+  return Math.atan2(from.x * to.y - from.y * to.x, from.x * to.x + from.y * to.y);
+}
+
+export function blendAim(from: Vector, to: Vector, mix: number): Vector {
+  const angle = Math.atan2(from.y, from.x) + aimDelta(from, to) * mix;
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+}
+
+export function trackAim(from: Vector, direct: Vector, prediction: Vector, charge: number, seconds: number,
+  commitment?: { aim: Vector; remaining: number }): Vector {
+  const desired = blendAim(direct, prediction, charge * charge * (3 - 2 * charge));
+  const limit = TURRET.turnSpeed * seconds;
+  let turn = Math.max(-limit, Math.min(limit, aimDelta(from, desired)));
+  if (commitment) {
+    const goal = aimDelta(from, commitment.aim), reach = Math.max(0, commitment.remaining) * TURRET.turnSpeed;
+    if (reach < Math.PI) {
+      // Reserve enough rotation to meet a recorded birth without a last-tick snap.
+      const lo = Math.max(-limit, goal - reach), hi = Math.min(limit, goal + reach);
+      turn = lo <= hi ? Math.max(lo, Math.min(hi, turn)) : Math.sign(goal) * limit;
+    }
+  }
+  const angle = Math.atan2(from.y, from.x) + turn;
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+}
+
 export function sampleAim(samples: readonly AimSample[], time: number): Vector | null {
   if (!samples.length || time < samples[0]!.time - 1e-9 || time > samples.at(-1)!.time + 1e-9) return null;
   const right = samples.findIndex(sample => sample.time >= time - 1e-9);
   const b = samples[right < 0 ? samples.length - 1 : right]!;
   if (right <= 0 || Math.abs(b.time - time) < 1e-9) return { x: b.x, y: b.y };
   const a = samples[right - 1]!, t = (time - a.time) / (b.time - a.time);
-  const angle = Math.atan2(a.y, a.x);
-  const delta = Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
-  return { x: Math.cos(angle + delta * t), y: Math.sin(angle + delta * t) };
+  return blendAim(a, b, t);
 }
 
 export function recordAim(samples: AimSample[], time: number, aim: Vector): void {

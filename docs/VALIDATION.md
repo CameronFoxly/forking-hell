@@ -1,5 +1,15 @@
 # Validation
 
+## Continuous turret tracking through branches and merges
+
+The defect was reproduced on `2039826` before changing the controller: all three initial regressions failed. In both real-control captures, all 123 frozen-environment support-moving steps left the aim unchanged. The old touch trace also showed a 39.08-degree firing-step snap. The cause was environmental-time samples overriding live support geometry, an aim target updated only when that timestamp changed, and a separate birth-time prediction overwriting the barrel angle.
+
+The replacement uses simulation-owned shortest-arc tracking, a 720-degree/second turn bound, smooth precharge blending and exact fractional-birth integration. Branch/merge geometry and final catch-up can turn the barrel while environmental time is held; ordinary idle/jump freeze and explicit pause remain intact. Fresh shots leave the actual 13px tip along the bounded angle. Cached rays are preserved when reachable; a genuinely geometry-diverged rebirth with insufficient turn time keeps its ID/speed/cadence but uses the current barrel ray. Already-airborne rays never move. Boundary markers prevent duplicate emission at an already-fired timestamp.
+
+Session `turret-tracking/` contains the failing `baseline-unit.log`, passing production `build.log`, **81 passing focused unit checks** in `unit.log`, and **32 passing browser cases** in `browser.log` across Chromium/Firefox/WebKit/DPR3 touch. Regressions cover stale branch/merge tracking, airborne prediction, both sides, shortest arcs, moving nested transitions, exact/near birth, changed-geometry retargeting and deterministic replay, restoration after local aim eviction, event uniqueness, unchanged airborne rays, source lifetime, approved native turret/walker appearance and exact tutorial boundary/replay continuity.
+
+`before/` and `after/` contain silent H.264/30fps desktop and native-touch gameplay videos, screenshots and fixed-step angle/target/pivot/muzzle/shot traces. `metrics.json` records zero rotation-bound violations, zero unchanged-aim support-moving steps (out of 123 per after capture) and zero mutated airborne rays. Maximum after turns were 11.76 degrees desktop and 9.66 degrees touch. The first after-touch capture held Merge long enough under concurrent browser-test load to trigger the existing multi-merge behavior; the saved confirmation uses an ordinary down/up tap and completes the same scenario. This was a capture correction, not a game change. No artwork, defaults, user-browser settings or Pages deployment changed.
+
 ## Authored walker
 
 The supplied 104x26 sheet is stored byte-for-byte. Four 26x26 frames play in authored order at 100ms per frame on signed environmental time, independently of patrol period/speed. The native GPU output matches all four supplied frames and all four cyan/white staged variants with **zero differing RGBA pixels**. The grounded (13,25) origin accounts for the transparent last row without changing collisions or movement.
