@@ -499,6 +499,7 @@ class GameScene extends Phaser.Scene {
         crtActive: this.crt.active, crtUniforms: this.crt.uniforms, crtBudgetBlocked: this.crt.budgetBlocked, reducedMotion,
         cabinetLightSize: this.crt.lightSize, startup: { started: startup.started, elapsed: startup.elapsed, ...startup.frame },
         splash: { elapsed: splash.elapsed, ...splash.frame },
+        coinCountScale: this.world.coinCountScale,
         motionDraws: this.world.motion.draws,
         jumpParticles: simulation.jumpParticles.length,
         powerGhosts: this.world.powerGhosts,

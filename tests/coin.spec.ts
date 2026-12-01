@@ -33,12 +33,12 @@ test('real contact pickups fly to the HUD and count only on impact on desktop an
   await rewardLesson(page);
   const evidence = await page.evaluate(() => new Promise<{
     launched: { id: string; height: number; gap: number }[];
-    arrivals: { age: number; duration: number; count: number; impacts: number }[];
+    arrivals: { age: number; duration: number; count: number; impacts: number; scale: number }[];
     goldFlightFrames: number; counts: number[]; health: number;
   }>(resolve => {
     const seen = new Map<string, ReturnType<typeof window.forkingHell.coinCollection>['flights'][number]>();
     const arrived = new Set<string>();
-    const result = { launched: [] as { id: string; height: number; gap: number }[], arrivals: [] as { age: number; duration: number; count: number; impacts: number }[], goldFlightFrames: 0, counts: [] as number[], health: 0 };
+    const result = { launched: [] as { id: string; height: number; gap: number }[], arrivals: [] as { age: number; duration: number; count: number; impacts: number; scale: number }[], goldFlightFrames: 0, counts: [] as number[], health: 0 };
     let count = 0;
     const sample = (): void => {
       const state = window.forkingHell.coinCollection();
@@ -61,7 +61,8 @@ test('real contact pickups fly to the HUD and count only on impact on desktop an
           const flight = seen.get(impact.id);
           if (flight) {
             arrived.add(impact.id);
-            result.arrivals.push({ age: impact.at - flight.startedAt, duration: flight.duration, count: state.count, impacts: state.impacts.length });
+            result.arrivals.push({ age: impact.at - flight.startedAt, duration: flight.duration, count: state.count, impacts: state.impacts.length,
+              scale: window.forkingHell.diagnostics().coinCountScale });
           }
         }
       }
@@ -74,7 +75,10 @@ test('real contact pickups fly to the HUD and count only on impact on desktop an
   expect(evidence.launched).toHaveLength(3);
   expect(evidence.launched.every(coin => coin.gap < 24)).toBe(true);
   expect(evidence.arrivals).toHaveLength(3);
-  for (const arrival of evidence.arrivals) expect(Math.abs(arrival.age - arrival.duration)).toBeLessThan(.017);
+  for (const arrival of evidence.arrivals) {
+    expect(Math.abs(arrival.age - arrival.duration)).toBeLessThan(.017);
+    expect(arrival.scale).toBeGreaterThan(1); expect(arrival.scale).toBeLessThanOrEqual(1.2);
+  }
   expect(evidence.counts).toEqual([...evidence.counts].sort((a, b) => a - b));
   expect(evidence.goldFlightFrames).toBeGreaterThan(3);
   expect(evidence.health).toBe(3);

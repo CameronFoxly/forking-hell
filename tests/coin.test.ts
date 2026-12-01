@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation, STEP } from '../src/simulation';
 import { DEFAULTS } from '../src/tuning';
-import { COIN_HUD, coinFlightPosition, MAX_COIN_FLIGHTS } from '../src/coin-flight';
+import { COIN_HUD, coinCountScale, coinFlightPosition, MAX_COIN_FLIGHTS } from '../src/coin-flight';
 
 const idle = { move: 0, jump: false, branch: false, merge: false };
 const ticks = (game: Simulation, n: number, move = 0, reduced = false) => {
@@ -48,6 +48,7 @@ describe('contact-only pickup and HUD arrival transactions', () => {
     expect([...game.coins.values()]).toEqual(coins);
     expect(game.coinFlights).toHaveLength(0); expect(game.pendingCoinCount).toBe(0);
     expect(game.coinCount).toBe(0);
+    expect(coinCountScale(game.realTime, game.coinImpacts)).toBe(1);
     expect(game.events).not.toContain('coin');
   });
 
@@ -62,6 +63,7 @@ describe('contact-only pickup and HUD arrival transactions', () => {
     until(game, () => game.coinCount > 0);
     expect(game.realTime - flight.startedAt).toBeCloseTo(flight.duration);
     expect(game.coinCount).toBe(1);
+    expect(coinCountScale(game.realTime, game.coinImpacts)).toBe(1.2);
     expect(game.coinImpacts[0]!.id).toBe(flight.id);
     until(game, () => game.coinCount === 3);
     ticks(game, 300);
@@ -69,6 +71,34 @@ describe('contact-only pickup and HUD arrival transactions', () => {
     expect(game.coins.size).toBe(0); expect(game.coinFlights).toHaveLength(0);
     expect(game.coinImpacts).toHaveLength(0);
     expect(game.coinsNear(-1000, 1000)).toEqual([]);
+  });
+
+  it('pops immediately at credit, settles over 250ms and retriggers without accumulating scale', () => {
+    const impacts = [{ at: 4 }];
+    expect(coinCountScale(4, impacts)).toBe(1.2);
+    expect(coinCountScale(4.125, impacts)).toBeCloseTo(1.025);
+    expect(coinCountScale(4.25, impacts)).toBe(1);
+    expect(coinCountScale(4.3, impacts)).toBe(1);
+    impacts.push({ at: 4.125 }, { at: 4.125 });
+    expect(coinCountScale(4.125, impacts)).toBe(1.2);
+    expect(coinCountScale(4.25, impacts)).toBeCloseTo(1.025);
+    expect(coinCountScale(4.375, impacts)).toBe(1);
+    expect(coinCountScale(4.125, impacts, true)).toBe(1);
+    expect(coinCountScale(0, [])).toBe(1);
+    expect(coinCountScale(0, impacts)).toBe(1);
+  });
+
+  it('preserves the credited pulse through pause and tutorial cloning without a render-owned timer', () => {
+    const game = drops();
+    ticks(game, 480); touchCoins(game); until(game, () => game.coinCount > 0);
+    game.setPaused(true);
+    const restored = game.clone(), before = structuredClone(restored.coinImpacts);
+    ticks(restored, 120);
+    expect(coinCountScale(restored.realTime, restored.coinImpacts)).toBe(1.2);
+    expect(restored.coinImpacts).toEqual(before);
+    expect(coinCountScale(game.realTime, game.coinImpacts)).toBe(1.2);
+    const fresh = new Simulation();
+    expect(coinCountScale(fresh.realTime, fresh.coinImpacts)).toBe(1);
   });
 
   it('also accepts airborne contact without awarding at launch', () => {

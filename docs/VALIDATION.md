@@ -1,5 +1,11 @@
 # Validation
 
+## Coin-count arrival pop
+
+The numeric count alone jumps to 1.20 at authoritative HUD credit and returns to 1.00 with a cubic ease-out over exactly 250ms of action time. New arrivals restart the same bounded pulse; contact/launch, saved scores and reset do not trigger it. Its left/bottom anchor is fixed, including 9-to-10, and reduced effects retain the existing arrival feedback without scale travel. Rendering does not mutate reward/timer state.
+
+All **264 units**, the strict build and **12 targeted browser cases across four profiles** pass. Checks cover exact endpoints/easing, retrigger, no launch pulse, pause, cloned tutorial state, reset, stationary surrounding labels and native-pixel rendering at 1x/3x. Actual default-CRT keyboard/touch pickup-to-credit recordings and traces in session `coin-pop/` confirm no growth at contact, bounded growth on arrival and full settling; `numeric-review.png` shows isolated 9/10 peak and settled frames.
+
 ## Cold first-load startup cadence correction
 
 A release review correctly identified skipped early reveal frames. Lightweight uncaptured first loads confirmed that the first GPU submission completed asynchronously: the next animation frame advanced directly to 697ms desktop / 725ms touch-emulated. A postrender `gl.finish()` alone did not synchronize Chromium's work. The correction keeps the loading canvas hidden and performs one four-byte pixel readback after the first real filtered render, then consumes/starts the presentation clock and reveals that prepared frame. There is no per-frame readback, clock clamping or flash held through compilation.

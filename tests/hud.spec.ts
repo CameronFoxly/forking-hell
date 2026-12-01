@@ -1,5 +1,47 @@
 import { expect, test } from './browser-fixture';
 
+test('only the credited numeric count grows, keeping its baseline through 9-to-10 and pause', async ({ page }) => {
+  test.skip(Boolean(process.env.PREVIEW_URL), 'Deterministic renderer fixture is not distributed.');
+  await page.goto('/tests/render-fixture.html'); await page.waitForFunction(() => !!window.hudProbe);
+  for (const scale of [1, 3]) {
+    const samples = await page.evaluate(async scale => {
+      const sample = async (coins: number, at: number, impactAt?: number, reduced = false, steps = 0) => {
+        const result = await window.hudProbe({ coins, at, impactAt, reduced, steps, scale, health: 3, best: 999 });
+        const image = new Image(); image.src = result.image; await image.decode();
+        const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
+        const patch = (x: number, y: number, width: number, height: number) =>
+          [...ctx.getImageData(x * scale, y * scale, width * scale, height * scale).data];
+        const pixels = patch(154, 7, 70, 15), occupied: { x: number; y: number }[] = [];
+        for (let i = 0; i < pixels.length; i += 4) {
+          const color = (pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!;
+          if (color === 0xffd394 || color === 0xf5ecff) occupied.push({ x: i / 4 % (70 * scale), y: Math.floor(i / 4 / (70 * scale)) });
+        }
+        return { scale: result.numberScale, unchanged: result.unchanged,
+          stationary: [...patch(10, 10, 120, 14), ...patch(290, 10, 180, 14)],
+          pixels, left: Math.min(...occupied.map(p => p.x)), top: Math.min(...occupied.map(p => p.y)),
+          right: Math.max(...occupied.map(p => p.x)), bottom: Math.max(...occupied.map(p => p.y)) };
+      };
+      return { peak9: await sample(9, 1, 1), peak10: await sample(10, 1, 1), settled: await sample(9, 1.25, 1),
+        half: await sample(9, 1.125, 1), paused: await sample(9, 1, 1, false, 120),
+        reduced: await sample(9, 1, 1, true), initial: await sample(9, 1), reset: await sample(0, 0) };
+    }, scale);
+    expect(samples.peak9.scale).toBe(1.2); expect(samples.peak10.scale).toBe(1.2);
+    expect(samples.half.scale).toBeCloseTo(1.025); expect(samples.settled.scale).toBe(1);
+    expect(samples.reduced.scale).toBe(1); expect(samples.initial.scale).toBe(1); expect(samples.reset.scale).toBe(1);
+    expect(samples.paused.pixels).toEqual(samples.peak9.pixels);
+    expect(samples.peak9.left).toBe(samples.settled.left);
+    expect(samples.peak9.bottom).toBe(samples.settled.bottom);
+    expect(samples.peak10.bottom).toBe(samples.peak9.bottom);
+    expect(samples.peak9.top).toBeLessThan(samples.settled.top);
+    expect(samples.peak10.right).toBeGreaterThan(samples.peak9.right);
+    for (const sample of Object.values(samples)) {
+      expect(sample.unchanged).toBe(true);
+      expect(sample.stationary).toEqual(samples.initial.stationary);
+    }
+  }
+});
+
 test('last-heart phases preserve sprite detail, hit precedence, protection and action-clock lifecycle', async ({ page }) => {
   test.skip(Boolean(process.env.PREVIEW_URL), 'Deterministic renderer fixture is not distributed.');
   await page.goto('/tests/render-fixture.html'); await page.waitForFunction(() => !!window.hudProbe);

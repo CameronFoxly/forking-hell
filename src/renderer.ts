@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { applyPixelComposition, COLORS as C, text, textWidth, WIDTH, HEIGHT } from './pixel';
-import { COIN_HUD, coinFlightPosition } from './coin-flight';
+import { COIN_HUD, coinCountScale, coinFlightPosition } from './coin-flight';
 import type { Simulation } from './simulation';
 import { BRANCH_LIMIT_MESSAGE, COPILOT_DURATION } from './simulation';
 import type { CharacterFrame, Clip, HitFlash } from './character';
@@ -32,6 +32,7 @@ export class WorldRenderer {
   private hud: Phaser.GameObjects.Graphics;
   private hudBand: Phaser.GameObjects.Graphics;
   private title: Phaser.GameObjects.Graphics;
+  private coinNumber: Phaser.GameObjects.Graphics;
   private pickupGraphics: Phaser.GameObjects.Graphics;
   private pickupLayer: Phaser.GameObjects.RenderTexture;
   private pickupPalette: ReturnType<typeof applyPixelComposition>;
@@ -76,6 +77,7 @@ export class WorldRenderer {
       ...[...this.pickupSprites, ...this.ghosts].filter(image => image.visible).map(image => image.scaleX)];
   }
   get powerGhosts(): number { return this.ghostPoses.length; }
+  get coinCountScale(): number { return this.coinNumber.scaleX / this.outputScale; }
 
   constructor(private readonly scene: Phaser.Scene) {
     this.motion = new MotionFringes(scene);
@@ -93,6 +95,7 @@ export class WorldRenderer {
     this.hud = scene.add.graphics().setDepth(3);
     this.hudBand = scene.add.graphics().setDepth(3);
     this.title = scene.add.graphics().setDepth(3);
+    this.coinNumber = scene.add.graphics().setDepth(3);
     this.pickupGraphics = new Phaser.GameObjects.Graphics(scene);
     this.pickupLayer = scene.add.renderTexture(0, 0, WIDTH, HEIGHT).setOrigin(0).setDepth(4).setVertexRoundMode('off');
     this.pickupLayer.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -588,6 +591,9 @@ export class WorldRenderer {
     g = this.hud.clear();
     this.hudBand.clear().setY(Math.round((view.entry?.hudY ?? 0) * this.outputScale));
     this.title.clear().setX(Math.round((view.entry?.active ? view.entry.titleX : 0) * this.outputScale));
+    this.coinNumber.clear().setVisible(view.started)
+      .setPosition(154 * this.outputScale, 19 * this.outputScale + this.hudBand.y)
+      .setScale(this.outputScale * coinCountScale(game.realTime, game.coinImpacts, view.reducedMotion));
     const hitFlash = view.reducedMotion ? null : view.hitFlash ?? null;
     const lowHealth = view.started && !game.gameOver && game.player.health === 1;
     const warning = lowHealth && (view.reducedMotion || Math.floor(game.realTime * 2) % 2 === 0);
@@ -646,7 +652,7 @@ export class WorldRenderer {
       }
       text(g, 'COINS', 100, 12, C.muted);
       this.coin(g, COIN_HUD.x, COIN_HUD.y);
-      text(g, String(game.coinCount), 154, 12, game.coinImpacts.some(impact => game.realTime - impact.at < .08) ? C.white : C.gold);
+      text(this.coinNumber, String(game.coinCount), 0, -7, game.coinImpacts.some(impact => game.realTime - impact.at < .08) ? C.white : C.gold);
       const highScore = `HIGH SCORE ${Math.max(view.best, view.lesson ? 0 : game.coinCount)}`;
       text(g, highScore, WIDTH - 12 - textWidth(highScore) + 1, 12, C.pale);
       g.fillStyle(C.shadow).fillRect(12, 29, WIDTH - 24, 1);

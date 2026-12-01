@@ -24,7 +24,7 @@ type HudView = {
   health: number; at: number; invulnerable?: number; hitFlash?: HitFlash; reduced?: boolean;
   best?: number; coins?: number; lesson?: boolean; gameOver?: boolean; scale?: number; crt?: boolean;
   paused?: boolean; steps?: number; worldTime?: number;
-  powered?: boolean; heal?: boolean;
+  powered?: boolean; heal?: boolean; impactAt?: number;
 };
 type LightingView = {
   clip?: Clip; index?: number; facing?: -1 | 1; distance?: number; depth?: number;
@@ -60,7 +60,7 @@ declare global { interface Window {
     native: string; filtered: string; screen: string; rect: number[];
     distance: number; strength: number; enabled: boolean; passes: number;
   }>;
-  hudProbe: (view: HudView) => Promise<{ image: string; actionTime: number; worldTime: number; health: number }>;
+  hudProbe: (view: HudView) => Promise<{ image: string; actionTime: number; worldTime: number; health: number; numberScale: number; unchanged: boolean }>;
   backgroundProbe: (view: BackgroundView) => Promise<BackgroundResult>;
   backgroundSweep: (frames: number, direction?: number) => Promise<{ drawMs: number[]; frameMs: number[] }>;
   renderProbe: (zoom: number, pan: number, scale: number) => Promise<ProbeResult>;
@@ -317,6 +317,7 @@ class Probe extends Phaser.Scene {
       simulation.player.invulnerable = view.invulnerable ?? 0;
       simulation.realTime = view.at; simulation.time = view.worldTime ?? 0;
       simulation.coinCount = view.coins ?? 0; simulation.gameOver = view.gameOver ?? false;
+      if (view.impactAt !== undefined) simulation.coinImpacts.push({ id: 'credited', at: view.impactAt });
       simulation.paused = view.paused ?? true;
       if (view.powered || view.heal) {
         simulation.realTime = 0; simulation.paused = false;
@@ -324,6 +325,7 @@ class Probe extends Phaser.Scene {
         simulation.paused = view.paused ?? true;
       }
       for (let i = 0; i < (view.steps ?? 0); i++) simulation.step();
+      const before = JSON.stringify([simulation.realTime, simulation.coinCount, simulation.coinImpacts]);
       const scale = view.scale ?? 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
       world.camera.zoom = 1; world.camera.centerX = 240; world.camera.centerY = 49;
@@ -338,7 +340,8 @@ class Probe extends Phaser.Scene {
         worldPixelPitch: world.presentation.scaleX, mobile: scale === 3, reducedMotion: view.reduced ?? false, started: true,
       });
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
-      return { image: canvas.toDataURL(), actionTime: simulation.realTime, worldTime: simulation.time, health: simulation.player.health };
+      return { image: canvas.toDataURL(), actionTime: simulation.realTime, worldTime: simulation.time, health: simulation.player.health,
+        numberScale: world.coinCountScale, unchanged: before === JSON.stringify([simulation.realTime, simulation.coinCount, simulation.coinImpacts]) };
     };
     window.backgroundProbe = async view => {
       simulation = new Simulation(42);

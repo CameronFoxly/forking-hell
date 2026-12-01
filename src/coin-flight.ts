@@ -6,6 +6,12 @@ export type CoinFlight = {
   id: string; readonly originId: string; x: number; y: number; startedAt: number; age: number; duration: number; reduced: boolean;
 };
 
+export function coinCountScale(actionTime: number, impacts: readonly { at: number }[], reduced = false): number {
+  const at = impacts.at(-1)?.at;
+  if (reduced || at === undefined || actionTime < at || actionTime - at >= .25) return 1;
+  return 1 + .2 * (1 - (actionTime - at) / .25) ** 3;
+}
+
 export function coinFlightPosition(flight: CoinFlight, origin: { x: number; y: number }, reduced = false): { x: number; y: number; alpha: number } {
   const t = Math.min(1, Math.max(0, flight.age / flight.duration));
   const x = Math.max(5, Math.min(475, origin.x)), y = Math.max(39, Math.min(265, origin.y));

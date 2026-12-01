@@ -36,6 +36,7 @@ declare global {
         cabinetLightSize: number[];
         startup: import('./startup').StartupFrame & { started: boolean; elapsed: number };
         splash: import('./splash').SplashFrame & { elapsed: number };
+        coinCountScale: number;
         motionDraws: number; jumpParticles: number; powerGhosts: number;
         retainedCoins: number; activeBranches: number; averageFrameMs: number;
       };
