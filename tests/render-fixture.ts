@@ -35,7 +35,7 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
-  pickupProbe: (time: number, zoom?: number, scale?: number, reenter?: boolean) => Promise<{
+  pickupProbe: (time: number, zoom?: number, scale?: number, reenter?: boolean, visible?: boolean) => Promise<{
     authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number;
     pose: { x: number; y: number; frame: number }; unchanged: boolean;
   }>;
@@ -94,9 +94,9 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
-    window.pickupProbe = async (time, zoom = 1, scale = 1, reenter = false) => {
-      const pickup = { id: 'copilot:0', kind: 'copilot' as const, x: 200, y: 60 };
-      simulation = new Simulation(42, undefined, () => [], () => [], (_seed, cell) => cell ? [] : [pickup]);
+    window.pickupProbe = async (time, zoom = 1, scale = 1, reenter = false, visible = true) => {
+      const pickup = { id: 'copilot:0', kind: 'copilot' as const, x: 200, y: 14 };
+      simulation = new Simulation(42, undefined, () => [], () => [], (_seed, cell) => cell || !visible ? [] : [pickup]);
       simulation.time = time; simulation.paused = true;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
       world.camera.zoom = zoom; world.camera.centerY = 49;

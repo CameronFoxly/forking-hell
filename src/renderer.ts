@@ -498,8 +498,6 @@ export class WorldRenderer {
           .fillRect(x - 2, y - 2, 5, 5).fillRect(x - 1, y + 3, 3, 1).fillRect(x, y + 4, 1, 1);
         g.fillStyle(C.pale).fillRect(x - 2, y - 3, 1, 2);
       } else {
-        g.fillStyle(C.deep).fillRect(x - 13, y - 13, 26, 26);
-        g.fillStyle(C.violet).fillRect(x - 13, y + 13, 26, 1);
         const sprite = this.pickupSprites[usedPickups] ??= new Phaser.GameObjects.Image(this.scene, x, y, 'copilot').setOrigin(.5);
         sprite.setFrame(`copilot ${pose.frame}.aseprite`).setPosition(x, y).clearTint().setVisible(true);
         authoredImages.push(sprite);

@@ -72,6 +72,7 @@ describe('run-stable shared collectible placement', () => {
         expect(new Set(xs.slice(1).map((x, i) => x - xs[i]!)).size).toBeGreaterThan(3);
       }
       for (const pickup of placements) {
+        expect(pickup.y).toBe(pickup.kind === 'copilot' ? 14 : 30);
         for (const hazard of encounters(seed, Math.floor(pickup.x / 480))) {
           expect(Math.abs(pickup.x - hazard.x)).toBeGreaterThanOrEqual(hazardRadius(hazard) + 18);
         }

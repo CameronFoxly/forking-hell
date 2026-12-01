@@ -202,7 +202,7 @@ export function collectibles(seed: number, cell: number, screenWidth: number, co
   }
   if (!candidates.length) return [];
   const x = candidates[hash(seed ^ 0xc091107, cell) % candidates.length]!;
-  const result: Collectible[] = [{ id: `copilot:${cell}`, kind: 'copilot', x, y: 30 }];
+  const result: Collectible[] = [{ id: `copilot:${cell}`, kind: 'copilot', x, y: Math.round(PLAYER_HEIGHT / 2) }];
   const hearts = candidates.filter(position => Math.abs(position - x) >= 32);
   if (hearts.length) result.push({ id: `heart:${cell}`, kind: 'heart',
     x: hearts[hash(seed ^ 0x4ea17, cell) % hearts.length]!, y: 30 });

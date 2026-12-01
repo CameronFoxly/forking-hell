@@ -1,5 +1,11 @@
 # Validation
 
+## Box-free Copilot head at character mid-height
+
+The pickup has no rectangular backing or border. Only Copilot placement changes from Y30 to Y14; hearts stay at Y30. Its original 18x12 pixels and 700ms/100ms loop remain unchanged, with the shared stepped hover/contact center ranging from Y12 to Y16 independently of player jumps/branches.
+
+The strict build, **26 collectible/tutorial units** and **eight four-profile native rendering/error cases** pass. Every hover bin compares the rendered image with an otherwise identical empty scene: no pixels outside the authored alpha change, including the former backing/border area. Actual desktop/touch walking captures, reversal/idle and collection still measure exactly five action seconds. Final pickup appearance evidence is now `copilot-floating/` (MP4s, screenshots, traces and logs); the older boxed `copilot-review/` images are superseded.
+
 ## Stronger jumper wind-up
 
 The horizontal prejump coefficient is now four native world pixels instead of two. Frequency, sine envelope, anticipation duration, 33ms/200ms frames, flight cadence, height and travel are unchanged. Shared clearance and nearby-query bounds include the larger excursion; rendering and contact still use the same signed-time pose.

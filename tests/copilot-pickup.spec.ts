@@ -14,8 +14,15 @@ test('Copilot frames and stepped hover retain authored RGBA, centered registrati
     for (let tick = 0; tick < 14; tick++) for (const [zoom, scale, reverse] of [[1, 1, false], [.48, 3, true]] as const) {
       const probe = await window.pickupProbe(tick / 10 - (reverse ? 1.4 : 0), zoom, scale, true);
       const raw = await read(probe.authored), filtered = await read(probe.filtered), screen = await read(probe.screen);
+      const background = await read((await window.pickupProbe(tick / 10 - (reverse ? 1.4 : 0), zoom, scale, true, false)).filtered);
       const frame = Math.max(0, tick - 6), [left, top] = probe.rect;
-      let nativeWrong = 0, paletteWrong = 0, physicalWrong = 0, checked = 0;
+      let nativeWrong = 0, paletteWrong = 0, physicalWrong = 0, checked = 0, outsideChanged = 0;
+      for (let y = -8; y < 21; y++) for (let x = -6; x < 24; x++) {
+        const source = (y * 144 + frame * 18 + x) * 4;
+        if (x >= 0 && x < 18 && y >= 0 && y < 12 && sheet.data[source + 3]) continue;
+        const target = ((top! + y) * filtered.width + left! + x) * 4;
+        if ([0, 1, 2, 3].some(channel => filtered.data[target + channel] !== background.data[target + channel])) outsideChanged++;
+      }
       for (let y = 0; y < 12; y++) for (let x = 0; x < 18; x++) {
         const source = (y * 144 + frame * 18 + x) * 4, target = ((top! + y) * raw.width + left! + x) * 4;
         if ([0, 1, 2, 3].some(channel => raw.data[target + channel] !== sheet.data[source + channel])) nativeWrong++;
@@ -30,7 +37,7 @@ test('Copilot frames and stepped hover retain authored RGBA, centered registrati
         if ([0, 1, 2, 3].some(channel => filtered.data[source + channel] !== screen.data[target + channel])) physicalWrong++;
         checked++;
       }
-      results.push({ tick, zoom, scale, frame: probe.pose.frame, unchanged: probe.unchanged, nativeWrong, paletteWrong, physicalWrong, checked });
+      results.push({ tick, zoom, scale, frame: probe.pose.frame, y: probe.pose.y, unchanged: probe.unchanged, nativeWrong, paletteWrong, physicalWrong, outsideChanged, checked });
     }
     return results;
   });
@@ -39,6 +46,8 @@ test('Copilot frames and stepped hover retain authored RGBA, centered registrati
     expect(result.nativeWrong, JSON.stringify(result)).toBe(0);
     expect(result.paletteWrong, JSON.stringify(result)).toBe(0);
     expect(result.physicalWrong, JSON.stringify(result)).toBe(0);
+    expect(result.outsideChanged, JSON.stringify(result)).toBe(0);
+    expect(result.y).toBeGreaterThanOrEqual(12); expect(result.y).toBeLessThanOrEqual(16);
     expect(result.checked).toBeGreaterThan(100);
   }
 });
