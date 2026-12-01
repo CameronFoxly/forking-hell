@@ -13,6 +13,7 @@ import { connectorFringe, platformFringe } from './motion-geometry';
 import { starsInView } from './starfield';
 import { TurretRenderer } from './turret-shader';
 import { TURRET } from './turret';
+import { walkerFrame } from './walker';
 
 export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
@@ -61,7 +62,7 @@ export class WorldRenderer {
     return { x: this.camera.x(this.keyOrigin.x), y: this.camera.y(this.keyOrigin.y), scale: this.camera.zoom / this.keyOrigin.zoom };
   }
   private visibleEncounters = new Set<string>();
-  private readonly enemyPixels: ImageData;
+  private readonly enemyPixels = new Map<string, ImageData>();
   private readonly frameBounds = new Map<string, Phaser.Geom.Rectangle>();
   animation: { clip: Clip; index: number; facing: number; hitFlash: HitFlash } = { clip: 'Idle', index: 0, facing: 1, hitFlash: null };
   characterLighting: CharacterLighting | null = null;
@@ -111,9 +112,27 @@ export class WorldRenderer {
       context.drawImage(image, 0, 0);
       return context.getImageData(0, 0, canvas.width, canvas.height);
     };
-    this.enemyPixels = pixels('hazards');
+    this.enemyPixels.set('hazards', pixels('hazards'));
+    const walker = pixels('walker');
+    if (walker.width !== 104 || walker.height !== 26) throw new Error('Walker artwork must contain four 26 x 26 frames in a 104 x 26 sheet.');
+    this.enemyPixels.set('walker', walker);
     this.turrets = new TurretRenderer(scene, pixels('shooter'));
     validateCharacterLighting(pixels('octocat'), pixels('octocat-lighting'));
+    const activated = new ImageData(new Uint8ClampedArray(walker.data), walker.width, walker.height);
+    const colors: Record<number, number> = { 0xa88ae1: C.cyan, 0xdbc3fb: C.white };
+    for (let i = 0; i < activated.data.length; i += 4) {
+      const color = colors[(activated.data[i]! << 16) | (activated.data[i + 1]! << 8) | activated.data[i + 2]!];
+      if (color === undefined) continue;
+      activated.data[i] = color >> 16 & 255; activated.data[i + 1] = color >> 8 & 255; activated.data[i + 2] = color & 255;
+    }
+    this.enemyPixels.set('walker-active', activated);
+    if (!scene.textures.exists('walker-active')) {
+      canvas.width = walker.width; canvas.height = walker.height; context.putImageData(activated, 0, 0);
+      const texture = scene.textures.addCanvas('walker-active', canvas);
+      if (!texture) throw new Error('The staged walker palette could not initialize.');
+      texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      for (let i = 0; i < 4; i++) texture.add(i, 0, i * 26, 0, 26, 26);
+    }
     scene.events.once('shutdown', () => {
       this.g.destroy(); this.cat.destroy(); this.composition.destroy();
       this.projectileGraphics.destroy();
@@ -135,12 +154,12 @@ export class WorldRenderer {
     return game === this.previousGame ? [...this.visibleEncounters] : [];
   }
 
-  private opaqueBounds(frame: Phaser.Textures.Frame): Phaser.Geom.Rectangle {
-    const key = String(frame.name), cached = this.frameBounds.get(key);
+  private opaqueBounds(frame: Phaser.Textures.Frame, pixels: ImageData): Phaser.Geom.Rectangle {
+    const key = `${frame.texture.key}/${frame.name}`, cached = this.frameBounds.get(key);
     if (cached) return cached;
     let left = frame.width, top = frame.height, right = 0, bottom = 0;
     for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
-      if (this.enemyPixels.data[((frame.cutY + y) * this.enemyPixels.width + frame.cutX + x) * 4 + 3]) {
+      if (pixels.data[((frame.cutY + y) * pixels.width + frame.cutX + x) * 4 + 3]) {
         left = Math.min(left, x); top = Math.min(top, y);
         right = Math.max(right, x + 1); bottom = Math.max(bottom, y + 1);
       }
@@ -227,7 +246,8 @@ export class WorldRenderer {
     const projectiles = this.projectileGraphics.clear();
     this.usedEnemies = 0;
     this.enemyDraws.length = 0;
-    const turretImages: Phaser.GameObjects.Image[] = [];
+    const authoredImages: Phaser.GameObjects.Image[] = [];
+    let usedTurrets = 0;
     this.visibleEncounters.clear();
     if (game !== this.previousGame) {
       if (!view.lesson || !this.tutorialCamera) this.camera.reset(game.config.camera);
@@ -360,32 +380,36 @@ export class WorldRenderer {
         this.renderedHazards++;
         if (game.isOrdinaryActive(depth, hazard) && hazard.kind === 'shooter') {
           const turret = game.turretPose(depth, hazard);
-          const image = this.turrets.draw(turretImages.length, turret.aim, turret.charge, activated)
+          const image = this.turrets.draw(usedTurrets++, turret.aim, turret.charge, activated)
             .setPosition(screenX(turret.pivot.x), screenY(turret.pivot.y)).setAlpha(active ? 1 : effects.inactiveOpacity);
-          turretImages.push(image); this.enemyDraws.push(image);
+          authoredImages.push(image); this.enemyDraws.push(image);
           if (image.alpha > 0) this.recordVisible(hazard.id, image.x - 16, image.y - 16, TURRET.texture, TURRET.texture,
             (x, y) => this.turrets.opaque(x, y, turret.aim));
           this.motion.sprite(`enemy:${branch.id}:${hazard.id}`, image, turret.pivot.x, turret.pivot.y);
         } else if (game.isOrdinaryActive(depth, hazard)) {
-          const normalFrame = hazard.kind === 'patrol' ? `patrol-${Math.sin(pose.angle) > 0 ? 1 : 0}` :
-            hazard.kind === 'jumper' ? `jumper-${pose.frame}` :
+          const walking = hazard.kind === 'patrol';
+          const normalFrame = hazard.kind === 'jumper' ? `jumper-${pose.frame}` :
             hazard.kind === 'spinner' ? `spinner-${((Math.floor(pose.angle / (Math.PI / 8)) % 16) + 16) % 16}` :
             hazard.kind === 'gate' ? (pose.active ? 'gate-up' : 'gate-down') : 'shooter';
-          const frame = `${activated ? 'activated-' : ''}${normalFrame}`;
+          const texture = walking ? (activated ? 'walker-active' : 'walker') : 'hazards';
+          const frame = walking ? walkerFrame(game.time) : `${activated ? 'activated-' : ''}${normalFrame}`;
           let enemy = this.enemies[this.usedEnemies];
           if (!enemy) {
-            enemy = new Phaser.GameObjects.Image(this.scene, 0, 0, 'hazards', frame).setOrigin(0.5, 1);
+            enemy = new Phaser.GameObjects.Image(this.scene, 0, 0, texture, frame);
             this.enemies.push(enemy);
           }
           this.usedEnemies++;
           this.enemyDraws.push(enemy);
+          if (walking) authoredImages.push(enemy);
           const worldY = game.surfaceAt(depth, pose.x).height + pose.y - (hazard.kind === 'spinner' ? 8 : 0);
-          enemy.setFrame(frame).setPosition(screenX(pose.x), screenY(worldY)).setFlipX(pose.facing === -1).setVisible(true).setAlpha(active ? 1 : effects.inactiveOpacity);
+          enemy.setTexture(texture, frame).setOrigin(.5, walking ? 25 / 26 : 1)
+            .setPosition(screenX(pose.x), screenY(worldY)).setFlipX(pose.facing === -1).setVisible(true).setAlpha(active ? 1 : effects.inactiveOpacity);
           if (enemy.alpha > 0) {
-            const bounds = this.opaqueBounds(enemy.frame);
+            const pixels = this.enemyPixels.get(texture)!;
+            const bounds = this.opaqueBounds(enemy.frame, pixels);
             const left = enemy.flipX ? enemy.width - bounds.x - bounds.width : bounds.x;
-            this.recordVisible(hazard.id, enemy.x - enemy.width / 2 + left, enemy.y - enemy.height + bounds.y, bounds.width, bounds.height,
-              (x, y) => this.enemyPixels.data[((enemy.frame.cutY + bounds.y + y) * this.enemyPixels.width + enemy.frame.cutX + bounds.x + (enemy.flipX ? bounds.width - 1 - x : x)) * 4 + 3]! > 0);
+            this.recordVisible(hazard.id, enemy.x - enemy.displayOriginX + left, enemy.y - enemy.displayOriginY + bounds.y, bounds.width, bounds.height,
+              (x, y) => pixels.data[((enemy.frame.cutY + bounds.y + y) * pixels.width + enemy.frame.cutX + bounds.x + (enemy.flipX ? bounds.width - 1 - x : x)) * 4 + 3]! > 0);
           }
           this.motion.sprite(`enemy:${branch.id}:${hazard.id}`, enemy, pose.x, worldY);
         }
@@ -533,8 +557,8 @@ export class WorldRenderer {
     };
     if (hitFlash) this.motion.tracker.sample('player', game.player.x, game.playerWorldY);
     else this.motion.sprite('player', this.cat, game.player.x, game.playerWorldY);
-    this.authored.setVisible(turretImages.length > 0);
-    if (turretImages.length) this.authored.clear().draw(turretImages).render();
+    this.authored.setVisible(authoredImages.length > 0);
+    if (authoredImages.length) this.authored.clear().draw(authoredImages).render();
     this.composition.clear().draw([this.g, ...this.enemyDraws, projectiles, ...this.pickupSprites.slice(0, usedPickups),
       ...this.ghosts.slice(0, this.ghostPoses.length), ...(this.cat.visible ? [this.cat] : [])]);
     this.composition.render();

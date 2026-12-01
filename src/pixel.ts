@@ -61,7 +61,7 @@ class PaletteNode extends Phaser.Renderer.WebGL.RenderNodes.BaseFilterShader {
     this.programManager.setUniform('uLightingSampler', 2);
     if (this.authored) {
       const source = this.authored.texture.source[0]?.glTexture;
-      if (!source) throw new Error('Authored turret colors could not initialize on the GPU. Reload the page to try again.');
+      if (!source) throw new Error('Authored enemy colors could not initialize on the GPU. Reload the page to try again.');
       this.programManager.setUniform('uAuthoredSampler', textures.length);
       textures.push(source);
     }

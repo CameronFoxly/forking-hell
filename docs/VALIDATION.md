@@ -1,5 +1,13 @@
 # Validation
 
+## Authored walker
+
+The supplied 104x26 sheet is stored byte-for-byte. Four 26x26 frames play in authored order at 100ms per frame on signed environmental time, independently of patrol period/speed. The native GPU output matches all four supplied frames and all four cyan/white staged variants with **zero differing RGBA pixels**. The grounded (13,25) origin accounts for the transparent last row without changing collisions or movement.
+
+Session `walker-review/build.log`, `unit.log` and `browser.log` record a successful strict production build, **47 focused unit checks**, and **32 passing browser cases** across Chromium, Firefox, WebKit and DPR3 touch. Coverage includes exact/near-boundary/negative timing, fixed-step reversal, jump/idle/pause stability, authored colors and alpha, native and physical sampling, two living staged copies, top-switch eligibility, merge removal, explicit artwork-load failure, all four frames at viewport edges, existing turret appearance, world pixels/stars and exact tutorial boundary/replay continuity. The physical checks retain the existing 1/16-texel GPU edge-tie envelope; native comparisons remain exact. No unrelated pre-existing browser cases are counted in this selection.
+
+`desktop.mp4` (1280x800, 9.40s) and `touch.mp4` (844x390, 13.87s) are silent H.264/30fps **actual keyboard/native-touch gameplay**. They show the walker moving forward/reverse, remaining frozen during a player jump, staging, nested copies and merge conversion. Read-only frame traces in `desktop.json`/`touch.json` confirm each displayed frame, native scale and unchanged full v5 defaults. `reference-contact-sheet.png` is explicitly a controlled-renderer comparison; `reference-comparison.json` records its eight exact matches. One batched desktop/touch visual review needed no rendering correction. No user-browser/settings changes or public deployment were made.
+
 ## Authored turret and procedural cannon
 
 The supplied sheet/atlas are stored byte-for-byte. The actual neutral-left shader output matches the supplied finished reference in all 26x26 RGBA pixels (zero differences). The barrel sits behind the base/head, pivots at (13,13), has the measured 17x7 beveled silhouette and emits from a 13-world-pixel tip. Eight cardinal/diagonal orientations retain the fixed base, one-native-pixel world-up rims and unchanged native samples through zoom and physical scale. Final display checks use the existing 1/16-texel GPU edge-tie envelope; native/reference comparisons have no such exclusion.

@@ -30,7 +30,15 @@ type LightingView = {
   settings?: Partial<Tuning['characterLighting']>; zoom?: number; scale?: number; pan?: number;
   reduced?: boolean; hitFlash?: HitFlash; health?: number; invulnerable?: number; powered?: boolean; at?: number;
 };
+type WalkerView = {
+  time: number; period?: number; speed?: number; zoom?: number; scale?: number;
+  depth?: number; activated?: boolean; opacity?: number; merges?: number;
+};
 declare global { interface Window {
+  walkerProbe: (view: WalkerView) => Promise<{
+    authored: string; filtered: string; screen: string; rects: number[][]; screenRects: number[][];
+    pitch: number; time: number; switches: number; converted: boolean; authoredVisible: boolean;
+  }>;
   turretProbe: (view: { angle: number; charge?: number; zoom?: number; scale?: number; pan?: number; activated?: boolean; opacity?: number }) =>
     Promise<{ authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; aim: { x: number; y: number } }>;
   lightingProbe: (view: LightingView) => Promise<{
@@ -46,7 +54,7 @@ declare global { interface Window {
   effectProbe: (enabled: boolean, config?: Partial<Tuning['crt']>, started?: boolean, mobile?: boolean) => Promise<string>;
   muzzleProbe: (kind: 'branch' | 'merge') => Promise<{ image: string; left: number; top: number; points: { x: number; y: number }[] }>;
   shakeProbe: () => Promise<{ before: number; midair: number; landed: number; pulse: number; paused: number; reduced: number; expired: number; restarted: number; motion: number; time: number }>;
-  forkViewProbe: (zoom: number, scale: number, side: string, offset: number, kind: 'shooter' | 'patrol' | 'jumper' | 'switch') => Promise<{ baseline: string; image: string; visible: boolean; covered: boolean; afterPan: boolean; rendered: number }>;
+  forkViewProbe: (zoom: number, scale: number, side: string, offset: number, kind: 'shooter' | 'patrol' | 'jumper' | 'switch', time?: number) => Promise<{ baseline: string; image: string; visible: boolean; covered: boolean; afterPan: boolean; rendered: number }>;
   crawlerProbe: (depth: number, staged: boolean) => Promise<CrawlerFrame[]>;
   coinFlightProbe: (zoom: number, pan: number, scale: number) => Promise<{
     endpoint: { id: string; x: number; y: number; alpha: number }; changedGold: number[]; hudGold: number; reducedTravel: number;
@@ -61,6 +69,7 @@ class Probe extends Phaser.Scene {
     this.load.json('octocat-atlas', '/assets/octocat.json');
     this.load.atlas('hazards', '/assets/hazards.png', '/assets/hazards.json');
     this.load.atlas('shooter', '/assets/shooter.png', '/assets/shooter.json');
+    this.load.spritesheet('walker', '/assets/walker.png', { frameWidth: 26, frameHeight: 26 });
   }
   create(): void {
     const atlas = parseCharacterAtlas(this.cache.json.get('octocat-atlas'), 130, 135);
@@ -74,6 +83,39 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.walkerProbe = async view => {
+      const source = { id: '0:0', kind: 'patrol' as const, x: 160, phase: 0, period: view.period ?? 3.6 };
+      simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [source], () => [], () => []);
+      simulation.time = view.time;
+      simulation.config.enemies.patrolSpeed = view.speed ?? simulation.config.enemies.patrolSpeed;
+      simulation.config.effects.inactiveOpacity = view.opacity ?? 1;
+      for (let depth = 0; depth < (view.depth ?? 0); depth++) {
+        simulation.branch([source.id]); while (simulation.transition) simulation.step();
+      }
+      if (view.activated) simulation.stage(source.id);
+      for (let i = 0; i < (view.merges ?? 0); i++) {
+        simulation.merge(); while (simulation.transition) simulation.step();
+      }
+      simulation.paused = true;
+      const scale = view.scale ?? 1;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      world.camera.zoom = view.zoom ?? 1; world.camera.centerX = 240; world.camera.centerY = 49;
+      draw(); crt.suspend();
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
+        texture.snapshot(image => image instanceof HTMLImageElement ? resolve(image.src) : reject(new Error('Walker snapshot failed')));
+      });
+      const pose = simulation.pose(source);
+      const rects = simulation.branches.flatMap((_branch, depth) => simulation.isOrdinaryActive(depth, source) ?
+        [[Math.round(pose.x) - 13 - world.sourceLeft, world.sourceTop - Math.round(simulation.surfaceAt(depth, pose.x).height) - 25, 26, 26]] : []);
+      return {
+        authored: await capture(world.authored), filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(), rects,
+        screenRects: rects.map(rect => [world.presentation.x + rect[0]! * world.presentation.scaleX, world.presentation.y + rect[1]! * world.presentation.scaleY]),
+        pitch: world.presentation.scaleX, time: simulation.time, converted: simulation.isConverted(0, source.id),
+        switches: simulation.branches.filter((_branch, depth) => simulation.isSwitch(depth, source.id)).length,
+        authoredVisible: world.authored.visible,
+      };
+    };
     window.turretProbe = async view => {
       const source = { ...firstShooter(), x: 160 };
       simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [source], () => [], () => []);
@@ -332,8 +374,9 @@ class Probe extends Phaser.Scene {
       }
       return frames;
     };
-    window.forkViewProbe = async (zoom, scale, side, offset, kind) => {
+    window.forkViewProbe = async (zoom, scale, side, offset, kind, time = 0) => {
       simulation = new Simulation(SHOOTER_SEED);
+      simulation.time = time;
       const shooter = { ...firstShooter(), kind: kind === 'patrol' || kind === 'jumper' ? kind : 'shooter' as const, phase: Math.PI / 2 };
       const chunk = Math.floor(shooter.x / 480);
       simulation.player.x = shooter.x - 100;

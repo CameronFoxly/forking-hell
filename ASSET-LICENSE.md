@@ -10,6 +10,8 @@ Octocat, GitHub and associated character/trademark rights belong to their respec
 
 ## Original project assets
 
+The supplied walker sheet (`public/assets/walker.png`, original name `walker_01.png`) is CameronFoxly's authored artwork, stored byte-for-byte under the reserved-artwork terms above. Its four 26x26 frames retain their original colors, transparent silhouette and order. The staged cyan/white appearance is a runtime palette variant, not a modification to the source file. The old AI-assisted patrol frames remain only as unused legacy atlas data.
+
 The supplied turret sheet and atlas (`public/assets/shooter.png/json`, original names `shooter_01.png/json`) are also CameronFoxly's authored artwork, retained without modification under the same reserved-artwork terms above. The first pair supplies the neutral/charged base. Code recreates the companion barrel's measured silhouette and colors with a world-up-lit procedural shader; it does not rotate or resample the authored barrel image. The neutral-left reference image is used for development comparison and is not included in the published assets. The original AI-assisted shooter remains only as unused legacy atlas data.
 
 The hazard atlas (`public/assets/hazards.png/json`) including activated palette variants, its generator, bitmap interface glyphs, original pixel keycap icons (`src/control-icons.ts`), graph geometry, particle effects and synthesized sound/audio implementation were created for this project with AI assistance. These original project contributions are covered by the repository's MIT license.

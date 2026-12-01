@@ -106,7 +106,8 @@ test('world texels survive zoom and slow panning until the final physical displa
         for (let y = top!; y < top! + height!; y++) for (let x = left!; x < left! + width!; x++) {
           patch.push(color(native, x - probe.left, y + probe.top));
           if (color(native, x - probe.left, y + probe.top) === 0x001c4d) sourceInk++;
-          if (left !== 147 && color(filtered, x - probe.left, y + probe.top) !== quantize(color(native, x - probe.left, y + probe.top))) nativeMismatches++;
+          const raw = color(native, x - probe.left, y + probe.top);
+          if (left !== 147 && color(filtered, x - probe.left, y + probe.top) !== (left === 219 ? raw : quantize(raw))) nativeMismatches++;
         }
         patches.push(patch);
         const x0 = Math.ceil(probe.x + (left! - probe.left) * probe.pitch);
