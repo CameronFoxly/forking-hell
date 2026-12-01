@@ -133,7 +133,9 @@ test('keyboard-driven nested lift, rewind, merge and recross never emit from a c
   const replay = await page.evaluate(() => window.forkingHell.projectiles());
   for (const shot of replay.shots.filter(shot => shot.sourceId === shooter.id)) {
     const source = replay.sources.find(source => source.id === `${shot.branchId}/${shot.sourceId}`)!;
-    expect(shot.y).toBeCloseTo(source.muzzle.y);
+    const speed = Math.hypot(shot.vx, shot.vy);
+    expect(shot.x).toBeCloseTo(source.pivot.x + 13 * shot.vx / speed);
+    expect(shot.y).toBeCloseTo(source.pivot.y + 13 * shot.vy / speed);
   }
   await page.keyboard.down('KeyD'); await page.waitForFunction(x => window.forkingHell.snapshot().x >= x - 10, shooter.x);
   await page.waitForFunction(id => window.forkingHell.snapshot().staged.includes(id), shooter.id);

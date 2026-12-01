@@ -38,11 +38,14 @@ describe('projectile emission and permanent source lifetime', () => {
     for (let n = 0; n < 5; n++) game.step();
     const depth = game.depth - 1, copy = game.branches[depth]!.id;
     const eventAge = game.transition!.age + STEP / 2;
-    const expected = game.surfaceAt(depth, shooter.x, eventAge).height + 12;
+    const pivotY = game.surfaceAt(depth, shooter.x, eventAge).height + 13;
     const birth = firingTime(shooter, game.seed, copy, 0);
     emit(game, birth);
     const shot = [...game.shots.values()].find(s => s.branchId === copy && s.birth === birth)!;
-    expect(shot.x).toBe(shooter.x); expect(shot.y).toBeCloseTo(expected, 8);
+    const speed = Math.hypot(shot.vx, shot.vy);
+    expect(shot.x).toBeCloseTo(shooter.x + 13 * shot.vx / speed, 8);
+    expect(shot.y).toBeCloseTo(pivotY + 13 * shot.vy / speed, 8);
+    expect(game.shooterMuzzle(depth, shooter, birth, eventAge)).toEqual({ x: shot.x, y: shot.y });
     const launch = { ...shot };
     game.step();
     expect(shot).toEqual(launch);
@@ -62,7 +65,9 @@ describe('projectile emission and permanent source lifetime', () => {
     game.time = boundary === 'crossing' ? birth - STEP : birth; game.step();
     if (boundary === 'crossing') emit(game, birth); else game.step(right);
     expect(game.shots.size).toBe(count);
-    expect(game.shots.get(shot.id)!.y).toBeCloseTo(game.surfaceAt(1, shooter.x).height + 12);
+    const speed = Math.hypot(launch.vx, launch.vy);
+    expect(game.shots.get(shot.id)!.x).toBeCloseTo(shooter.x + 13 * launch.vx / speed);
+    expect(game.shots.get(shot.id)!.y).toBeCloseTo(game.surfaceAt(1, shooter.x).height + 13 + 13 * launch.vy / speed);
     expect(game.shots.get(shot.id)!.vx).toBe(launch.vx);
     expect(game.shots.get(shot.id)!.vy).toBe(launch.vy);
   });

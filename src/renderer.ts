@@ -11,6 +11,8 @@ import { CameraRig } from './camera';
 import { MotionFringes } from './motion-fringes';
 import { connectorFringe, platformFringe } from './motion-geometry';
 import { starsInView } from './starfield';
+import { TurretRenderer } from './turret-shader';
+import { TURRET } from './turret';
 
 export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
@@ -22,6 +24,7 @@ const WORLD_WIDTH = 1008, WORLD_HEIGHT = 572;
 
 export class WorldRenderer {
   private g: Phaser.GameObjects.Graphics;
+  private projectileGraphics: Phaser.GameObjects.Graphics;
   private hud: Phaser.GameObjects.Graphics;
   private pickupGraphics: Phaser.GameObjects.Graphics;
   private pickupLayer: Phaser.GameObjects.RenderTexture;
@@ -30,6 +33,9 @@ export class WorldRenderer {
   private cat: Phaser.GameObjects.Sprite;
   private enemies: Phaser.GameObjects.Image[] = [];
   private usedEnemies = 0;
+  private readonly turrets: TurretRenderer;
+  private readonly enemyDraws: Phaser.GameObjects.Image[] = [];
+  readonly authored: Phaser.GameObjects.RenderTexture;
   private pickupSprites: Phaser.GameObjects.Image[] = [];
   private ghosts: Phaser.GameObjects.Image[] = [];
   private ghostPoses: { x: number; y: number; frame: string; facing: number; at: number }[] = [];
@@ -60,7 +66,7 @@ export class WorldRenderer {
   animation: { clip: Clip; index: number; facing: number; hitFlash: HitFlash } = { clip: 'Idle', index: 0, facing: 1, hitFlash: null };
   characterLighting: CharacterLighting | null = null;
   get pixelScales(): number[] {
-    return [this.cat.scaleX, ...this.enemies.slice(0, this.usedEnemies).map(enemy => enemy.scaleX),
+    return [this.cat.scaleX, ...this.enemyDraws.map(enemy => enemy.scaleX),
       ...[...this.pickupSprites, ...this.ghosts].filter(image => image.visible).map(image => image.scaleX)];
   }
   get powerGhosts(): number { return this.ghostPoses.length; }
@@ -68,6 +74,7 @@ export class WorldRenderer {
   constructor(private readonly scene: Phaser.Scene) {
     this.motion = new MotionFringes(scene);
     this.g = new Phaser.GameObjects.Graphics(scene);
+    this.projectileGraphics = new Phaser.GameObjects.Graphics(scene);
     this.cat = new Phaser.GameObjects.Sprite(scene, 64, floorY, 'octocat').setOrigin(0.5, 1);
     if (!scene.textures.exists('copilot-pixel')) {
       const icon = document.createElement('canvas');
@@ -83,6 +90,8 @@ export class WorldRenderer {
     scene.cameras.main.setRoundPixels(false);
     this.composition = new Phaser.GameObjects.RenderTexture(scene, 0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0).setVertexRoundMode('off');
     this.composition.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.authored = new Phaser.GameObjects.RenderTexture(scene, 0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0);
+    this.authored.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
     this.presentation = scene.add.renderTexture(0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0).setVertexRoundMode('off');
     this.presentation.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
     this.hud = scene.add.graphics().setDepth(3);
@@ -103,9 +112,12 @@ export class WorldRenderer {
       return context.getImageData(0, 0, canvas.width, canvas.height);
     };
     this.enemyPixels = pixels('hazards');
+    this.turrets = new TurretRenderer(scene, pixels('shooter'));
     validateCharacterLighting(pixels('octocat'), pixels('octocat-lighting'));
     scene.events.once('shutdown', () => {
       this.g.destroy(); this.cat.destroy(); this.composition.destroy();
+      this.projectileGraphics.destroy();
+      this.turrets.destroy(); this.authored.destroy();
       this.pickupGraphics.destroy();
       this.motion.destroy();
       for (const enemy of this.enemies) enemy.destroy();
@@ -212,7 +224,10 @@ export class WorldRenderer {
 
   draw(game: Simulation, view: ViewState, frame: CharacterFrame, clip: Clip, index: number): void {
     let g = this.g.clear();
+    const projectiles = this.projectileGraphics.clear();
     this.usedEnemies = 0;
+    this.enemyDraws.length = 0;
+    const turretImages: Phaser.GameObjects.Image[] = [];
     this.visibleEncounters.clear();
     if (game !== this.previousGame) {
       if (!view.lesson || !this.tutorialCamera) this.camera.reset(game.config.camera);
@@ -231,6 +246,7 @@ export class WorldRenderer {
     const height = Math.ceil((270 / minimumZoom + 8) / 2) * 2;
     if (width > this.composition.width || height > this.composition.height) {
       this.composition.resize(width, height);
+      this.authored.resize(width, height);
       this.presentation.resize(width, height);
     }
     const worldWidth = this.composition.width, worldHeight = this.composition.height;
@@ -250,6 +266,7 @@ export class WorldRenderer {
       viewport: `${this.scene.game.canvas.width}:${this.scene.game.canvas.height}:${this.density}`, poseTime: game.realTime,
     }, game.config.motion, this.sourceLeft, this.sourceTop);
     this.composition.camera.setScroll(this.sourceLeft, -this.sourceTop);
+    this.authored.camera.setScroll(this.sourceLeft, -this.sourceTop);
     this.presentation.setScale(this.camera.zoom * this.outputScale).setPosition(
       Math.round(this.camera.originX * this.outputScale) + (this.sourceLeft + shake) * this.camera.zoom * this.outputScale,
       Math.round(this.camera.originY * this.outputScale) - this.sourceTop * this.camera.zoom * this.outputScale,
@@ -341,7 +358,15 @@ export class WorldRenderer {
         const stagedDepth = staged.get(hazard.id);
         const activated = stagedDepth !== undefined && depth <= stagedDepth;
         this.renderedHazards++;
-        if (game.isOrdinaryActive(depth, hazard)) {
+        if (game.isOrdinaryActive(depth, hazard) && hazard.kind === 'shooter') {
+          const turret = game.turretPose(depth, hazard);
+          const image = this.turrets.draw(turretImages.length, turret.aim, turret.charge, activated)
+            .setPosition(screenX(turret.pivot.x), screenY(turret.pivot.y)).setAlpha(active ? 1 : effects.inactiveOpacity);
+          turretImages.push(image); this.enemyDraws.push(image);
+          if (image.alpha > 0) this.recordVisible(hazard.id, image.x - 16, image.y - 16, TURRET.texture, TURRET.texture,
+            (x, y) => this.turrets.opaque(x, y, turret.aim));
+          this.motion.sprite(`enemy:${branch.id}:${hazard.id}`, image, turret.pivot.x, turret.pivot.y);
+        } else if (game.isOrdinaryActive(depth, hazard)) {
           const normalFrame = hazard.kind === 'patrol' ? `patrol-${Math.sin(pose.angle) > 0 ? 1 : 0}` :
             hazard.kind === 'jumper' ? `jumper-${pose.frame}` :
             hazard.kind === 'spinner' ? `spinner-${((Math.floor(pose.angle / (Math.PI / 8)) % 16) + 16) % 16}` :
@@ -353,6 +378,7 @@ export class WorldRenderer {
             this.enemies.push(enemy);
           }
           this.usedEnemies++;
+          this.enemyDraws.push(enemy);
           const worldY = game.surfaceAt(depth, pose.x).height + pose.y - (hazard.kind === 'spinner' ? 8 : 0);
           enemy.setFrame(frame).setPosition(screenX(pose.x), screenY(worldY)).setFlipX(pose.facing === -1).setVisible(true).setAlpha(active ? 1 : effects.inactiveOpacity);
           if (enemy.alpha > 0) {
@@ -442,9 +468,9 @@ export class WorldRenderer {
       const x = screenX(pos.x), y = screenY(pos.y);
       if (x < this.cameraX - 6 || x > right + 6 || pos.y < this.camera.bottom - 6 || pos.y > this.camera.top + 6) continue;
       this.renderedShots++;
-      g.fillStyle(C.danger).fillRect(x - 2, y - 2, 5, 5);
-      g.fillStyle(C.gold).fillRect(x, y, 1, 1);
-      g.fillStyle(C.muted).fillRect(Math.round(x - shot.vx * 0.04), Math.round(y + shot.vy * 0.04), 2, 2);
+      projectiles.fillStyle(C.danger).fillRect(x - 2, y - 2, 5, 5);
+      projectiles.fillStyle(C.gold).fillRect(x, y, 1, 1);
+      projectiles.fillStyle(C.muted).fillRect(Math.round(x - shot.vx * 0.04), Math.round(y + shot.vy * 0.04), 2, 2);
       this.motion.rect(`shot:${shot.id}`, pos.x, pos.y, 5, 5, C.danger);
     }
     for (const burst of game.bursts) {
@@ -507,7 +533,9 @@ export class WorldRenderer {
     };
     if (hitFlash) this.motion.tracker.sample('player', game.player.x, game.playerWorldY);
     else this.motion.sprite('player', this.cat, game.player.x, game.playerWorldY);
-    this.composition.clear().draw([this.g, ...this.enemies.slice(0, this.usedEnemies), ...this.pickupSprites.slice(0, usedPickups),
+    this.authored.setVisible(turretImages.length > 0);
+    if (turretImages.length) this.authored.clear().draw(turretImages).render();
+    this.composition.clear().draw([this.g, ...this.enemyDraws, projectiles, ...this.pickupSprites.slice(0, usedPickups),
       ...this.ghosts.slice(0, this.ghostPoses.length), ...(this.cat.visible ? [this.cat] : [])]);
     this.composition.render();
     this.presentation.clear().draw(this.composition);

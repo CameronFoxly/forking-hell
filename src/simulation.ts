@@ -3,7 +3,8 @@ import type { Tuning } from './tuning';
 import { openingMapStart } from './camera';
 import { COIN_FLIGHT_TIME, COIN_LAUNCH_INTERVAL, MAX_COIN_FLIGHTS } from './coin-flight';
 import type { CoinFlight } from './coin-flight';
-import { interceptTime } from './intercept';
+import { recordAim, sampleAim, TURRET, turretAim, turretMuzzle } from './turret';
+import type { AimSample, Vector } from './turret';
 
 export const STEP = 1 / 60;
 export const UNIT = 24;
@@ -71,6 +72,17 @@ export function firingTime(hazard: Encounter, seed: number, branchId: number, cy
   for (const character of hazard.id) source = hash(source, character.charCodeAt(0));
   const spread = cycle === 0 ? Math.min(hazard.period * SHOT_JITTER, Math.abs(hazard.phase) * .25) : hazard.period * SHOT_JITTER;
   return hazard.phase + cycle * hazard.period + (hash(source, cycle) / 0xffffffff * 2 - 1) * spread;
+}
+
+export function firingWindow(hazard: Encounter, seed: number, branchId: number, time: number): { cycle: number; birth: number; charge: number } {
+  let cycle = Math.floor((time - hazard.phase) / hazard.period);
+  while (firingTime(hazard, seed, branchId, cycle) > time) cycle--;
+  while (firingTime(hazard, seed, branchId, cycle + 1) <= time) cycle++;
+  const previous = firingTime(hazard, seed, branchId, cycle);
+  const birth = firingTime(hazard, seed, branchId, cycle + 1);
+  // Very high live firing rates can interrupt the fixed-duration fade, but never delay a shot.
+  const start = Math.max(previous, birth - TURRET.chargeTime);
+  return { cycle: cycle + 1, birth, charge: Math.max(0, Math.min(1, (time - start) / TURRET.chargeTime)) };
 }
 
 export function encounters(seed: number, chunk: number, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers): Encounter[] {
@@ -290,6 +302,8 @@ export class Simulation {
   private readonly sourceShots = new Map<string, Set<Shot>>();
   private readonly orphanedShots = new Set<Shot>();
   private readonly detachedShots = new Set<Shot>();
+  private readonly turretAims = new Map<string, AimSample[]>();
+  private aimTarget: { position: Vector; velocity: Vector } | null = null;
   private readonly coinBuckets = new Map<number, Set<Coin>>();
   private readonly coinCells = new Map<string, Set<Coin>>();
   coinPhysicsCount = 0;
@@ -405,9 +419,26 @@ export class Simulation {
   get transitionDuration(): number { return this.transition?.kind === 'merge' ? this.config.branches.collapseDuration : this.config.branches.liftDuration; }
   pose(hazard: Encounter, time = this.time): ReturnType<typeof hazardPose> { return hazardPose(hazard, time, this.config.enemies, this.config.jumpers); }
   shotPose(shot: Shot): ReturnType<typeof shotPosition> { return shot.retired ? null : shotPosition(shot, this.time, this.config.enemies.shotLife); }
-  shooterMuzzle(depth: number, hazard: Encounter, time = this.time, age = this.transition?.age ?? 0): { x: number; y: number } {
+  shooterPivot(depth: number, hazard: Encounter, time = this.time, age = this.transition?.age ?? 0): Vector {
     const pose = this.pose(hazard, time);
-    return { x: pose.x, y: this.surfaceAt(depth, pose.x, age).height + pose.y + 12 };
+    return { x: pose.x, y: this.surfaceAt(depth, pose.x, age).height + pose.y + TURRET.pivot };
+  }
+  turretPose(depth: number, hazard: Encounter, time = this.time, age = this.transition?.age ?? 0) {
+    const branch = this.branches[depth]!, source = `${branch.id}/${hazard.id}`;
+    const pivot = this.shooterPivot(depth, hazard, time, age);
+    const window = firingWindow(hazard, this.seed, branch.id, time);
+    const target = this.aimTarget ?? { position: { x: this.player.x, y: this.playerWorldY + PLAYER_HEIGHT / 2 }, velocity: { x: 0, y: 0 } };
+    const committed = this.shots.get(`${source}/${window.cycle}`);
+    const previous = this.shots.get(`${source}/${window.cycle - 1}`);
+    const atBirth = previous && Math.abs(previous.birth - time) < 1e-9 ? previous : null;
+    const aim = atBirth ? { x: atBirth.vx / Math.hypot(atBirth.vx, atBirth.vy), y: atBirth.vy / Math.hypot(atBirth.vx, atBirth.vy) } :
+      sampleAim(this.turretAims.get(source) ?? [], time) ??
+      (committed && window.charge > 0 ? { x: committed.vx / Math.hypot(committed.vx, committed.vy), y: committed.vy / Math.hypot(committed.vx, committed.vy) } :
+        turretAim(pivot, target.position, target.velocity, this.config.enemies.shotSpeed, this.config.enemies.shotLife));
+    return { pivot, aim, muzzle: turretMuzzle(pivot, aim), charge: window.charge, nextShot: window.birth };
+  }
+  shooterMuzzle(depth: number, hazard: Encounter, time = this.time, age = this.transition?.age ?? 0): Vector {
+    return this.turretPose(depth, hazard, time, age).muzzle;
   }
   switchPose(depth: number, hazard: Encounter, time = this.time, transitionAge = this.transition?.age ?? 0): { x: number; y: number } {
     const x = this.pose(hazard, time).x;
@@ -941,21 +972,19 @@ export class Simulation {
       if (birth < start || birth > end) continue;
       const ratio = Math.max(0, Math.min(1, (birth - start) / (end - start)));
       const age = Math.min(this.transitionDuration, oldAge + dt * ratio);
-      const { x, y } = this.shooterMuzzle(depth, hazard, birth, age);
+      const pivot = this.shooterPivot(depth, hazard, birth, age);
       const targetX = oldX + (this.player.x - oldX) * ratio;
-      const dx = targetX - x;
-      const dy = oldY + (this.playerWorldY - oldY) * ratio + PLAYER_HEIGHT / 2 - y;
-      const distance = Math.hypot(dx, dy);
-      if (distance > this.attackRange) continue;
+      const target = { x: targetX, y: oldY + (this.playerWorldY - oldY) * ratio + PLAYER_HEIGHT / 2 };
       const vx = (this.player.x - oldX) / (end - start);
       const slope = this.surfaceAt(this.depth, targetX + .5, age).height - this.surfaceAt(this.depth, targetX - .5, age).height;
       const vy = this.player.grounded ? slope * vx : (this.player.vy + this.config.physics.gravity * dt * (1 - ratio)) * dt / (end - start);
-      const intercept = interceptTime({ x: dx, y: dy }, { x: vx, y: vy }, this.config.enemies.shotSpeed, this.config.enemies.shotLife) ?? 0;
-      const aimX = dx + vx * intercept, aimY = dy + vy * intercept, aimDistance = Math.hypot(aimX, aimY);
+      const aim = previous ? { x: previous.vx / Math.hypot(previous.vx, previous.vy), y: previous.vy / Math.hypot(previous.vx, previous.vy) } :
+        turretAim(pivot, target, { x: vx, y: vy }, this.config.enemies.shotSpeed, this.config.enemies.shotLife);
+      const { x, y } = turretMuzzle(pivot, aim);
+      if (Math.hypot(target.x - x, target.y - y) > this.attackRange) continue;
       const shot: Shot = previous ?? {
         id, branchId: branch.id, sourceId: hazard.id, birth, x, y,
-        vx: aimDistance > 0 ? aimX / aimDistance * this.config.enemies.shotSpeed : -this.config.enemies.shotSpeed,
-        vy: aimDistance > 0 ? aimY / aimDistance * this.config.enemies.shotSpeed : 0,
+        vx: aim.x * this.config.enemies.shotSpeed, vy: aim.y * this.config.enemies.shotSpeed,
       };
       // A living re-emission may have a new action-clock support, but an airborne shot never follows it.
       if (previous) { this.unindexShot(shot); shot.x = x; shot.y = y; shot.retired = false; this.orphanedShots.delete(shot); }
@@ -965,6 +994,8 @@ export class Simulation {
       this.branchShots.set(branch.id, owned);
       const source = `${branch.id}/${hazard.id}`, emitted = this.sourceShots.get(source) ?? new Set<Shot>();
       emitted.add(shot); this.sourceShots.set(source, emitted);
+      const track = this.turretAims.get(source)!;
+      recordAim(track, birth, aim); recordAim(track, end, aim);
       for (const key of this.shotBucketKeys(shot)) {
         const bucket = this.shotBuckets.get(key) ?? new Set<Shot>();
         bucket.add(shot);
@@ -1188,16 +1219,31 @@ export class Simulation {
         this.playerWorldY > this.surfaceAt(depth, pose.x).height + pose.y + height) this.departingSwitchBodies.delete(key);
     }
 
-    // Only covered top copies become switches; every other living source fires.
+    if (this.time !== oldTime) {
+      const vx = (this.player.x - oldX) / (this.time - oldTime);
+      const slope = this.surfaceAt(this.depth, this.player.x + .5).height - this.surfaceAt(this.depth, this.player.x - .5).height;
+      this.aimTarget = {
+        position: { x: this.player.x, y: this.playerWorldY + PLAYER_HEIGHT / 2 },
+        velocity: { x: vx, y: this.player.grounded ? slope * vx : this.player.vy * dt / (this.time - oldTime) },
+      };
+    }
+    // Aim is sampled only on signed simulation steps; rendering never creates history or shots.
+    const liveTurrets = new Set<string>();
     for (let depth = 0; depth <= this.depth; depth++) {
       const branch = this.branches[depth]!;
       for (const hazard of hazards) {
         if (hazard.kind === 'shooter' && hazard.x >= branch.forkX && this.isOrdinaryActive(depth, hazard) &&
           Math.abs(heightAt(depth, hazard.x) - this.playerWorldY) <= this.attackRange) {
+          const key = `${branch.id}/${hazard.id}`;
+          liveTurrets.add(key);
+          const track = this.turretAims.get(key) ?? [];
+          const aim = this.turretPose(depth, hazard).aim;
+          recordAim(track, this.time, aim); this.turretAims.set(key, track);
           this.emitShots(hazard, depth, oldTime, this.time, oldTransitionAge, dt, oldX, oldWorldY);
         }
       }
     }
+    for (const key of this.turretAims.keys()) if (!liveTurrets.has(key)) this.turretAims.delete(key);
     const worldY = this.playerWorldY;
     for (const shot of this.shotsNear(Math.min(oldX, this.player.x) - PLAYER_WIDTH, Math.max(oldX, this.player.x) + PLAYER_WIDTH, Math.min(oldWorldY, worldY) - 12, Math.max(oldWorldY, worldY) + 30)) {
       if (shot.retired) continue;

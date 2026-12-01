@@ -38,7 +38,11 @@ declare global {
       };
       projectiles(): {
         time: number;
-        sources: { id: string; branchId: number; sourceId: string; muzzle: { x: number; y: number }; converted: boolean; active: boolean }[];
+        sources: {
+          id: string; branchId: number; sourceId: string; muzzle: { x: number; y: number };
+          pivot: { x: number; y: number }; aim: { x: number; y: number }; charge: number; nextShot: number;
+          converted: boolean; active: boolean;
+        }[];
         shots: (import('./simulation').Shot & { pose: { x: number; y: number } })[];
       };
     };

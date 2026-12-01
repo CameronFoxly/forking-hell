@@ -1,11 +1,11 @@
 type Vector = { x: number; y: number };
 
-export function interceptTime(offset: Vector, velocity: Vector, speed: number, lifetime: number): number | null {
+export function interceptTime(offset: Vector, velocity: Vector, speed: number, lifetime: number, launchDistance = 0): number | null {
   const velocitySquared = velocity.x ** 2 + velocity.y ** 2;
   const a = velocitySquared - speed ** 2;
-  const b = 2 * (offset.x * velocity.x + offset.y * velocity.y);
-  const c = offset.x ** 2 + offset.y ** 2;
-  if (c === 0 || speed <= 0 || lifetime <= 0) return null;
+  const b = 2 * (offset.x * velocity.x + offset.y * velocity.y - speed * launchDistance);
+  const c = offset.x ** 2 + offset.y ** 2 - launchDistance ** 2;
+  if (c <= 0 || speed <= 0 || lifetime <= 0) return null;
   let roots: number[];
   if (Math.abs(a) <= 1e-10 * Math.max(1, velocitySquared, speed ** 2)) {
     if (b === 0) return null;

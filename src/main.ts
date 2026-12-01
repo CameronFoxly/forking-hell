@@ -364,6 +364,7 @@ class GameScene extends Phaser.Scene {
     this.load.image('octocat-lighting', `${import.meta.env.BASE_URL}assets/octocat-lighting.png`);
     this.load.json('octocat-atlas', `${import.meta.env.BASE_URL}assets/octocat.json`);
     this.load.atlas('hazards', `${import.meta.env.BASE_URL}assets/hazards.png`, `${import.meta.env.BASE_URL}assets/hazards.json`);
+    this.load.atlas('shooter', `${import.meta.env.BASE_URL}assets/shooter.png`, `${import.meta.env.BASE_URL}assets/shooter.json`);
     this.load.on('loaderror', () => showError('The game artwork could not load. Reload the page to try again.'));
   }
 
@@ -380,7 +381,7 @@ class GameScene extends Phaser.Scene {
     character = new CharacterAnimation(atlas, tuning.character);
     try {
       this.world = new WorldRenderer(this);
-      this.palette = applyPixelComposition(this, this.world.composition, 'ForkPalette', () => this.world.characterLighting);
+      this.palette = applyPixelComposition(this, this.world.composition, 'ForkPalette', () => this.world.characterLighting, this.world.authored);
       this.crt = attachCrt(this, notify, clearNotice);
     } catch (error) {
       showError(error instanceof Error ? error.message : 'Character lighting could not initialize. Reload the page to try again.');
@@ -456,7 +457,7 @@ class GameScene extends Phaser.Scene {
         sources: simulation.nearby(simulation.player.x - 350, simulation.player.x + 350)
           .filter(hazard => hazard.kind === 'shooter').flatMap(hazard => simulation.branches.map((branch, depth) => ({
             id: `${branch.id}/${hazard.id}`, branchId: branch.id, sourceId: hazard.id,
-            muzzle: simulation.shooterMuzzle(depth, hazard), converted: simulation.isConverted(depth, hazard.id),
+            ...simulation.turretPose(depth, hazard), converted: simulation.isConverted(depth, hazard.id),
             active: simulation.isOrdinaryActive(depth, hazard),
           }))),
         shots: [...simulation.shotsNear(simulation.player.x - 350, simulation.player.x + 350, simulation.playerWorldY - 300, simulation.playerWorldY + 300)]

@@ -9,6 +9,7 @@ import { attachCrt } from '../src/crt';
 import type { Tuning } from '../src/tuning';
 import { COIN_HUD } from '../src/coin-flight';
 import { starsInView } from '../src/starfield';
+import { turretMuzzle } from '../src/turret';
 
 type ProbeResult = { native: string; filtered: string; screen: string; left: number; top: number; x: number; y: number; pitch: number; filter: number[] };
 type JunctionResult = { image: string; left: number; top: number; forks: { x: number; y: number; end: number }[]; supports: number[]; depth: number; danger: boolean; converted: boolean };
@@ -30,6 +31,8 @@ type LightingView = {
   reduced?: boolean; hitFlash?: HitFlash; health?: number; invulnerable?: number; powered?: boolean; at?: number;
 };
 declare global { interface Window {
+  turretProbe: (view: { angle: number; charge?: number; zoom?: number; scale?: number; pan?: number; activated?: boolean; opacity?: number }) =>
+    Promise<{ authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; aim: { x: number; y: number } }>;
   lightingProbe: (view: LightingView) => Promise<{
     native: string; filtered: string; screen: string; rect: number[];
     distance: number; strength: number; enabled: boolean; passes: number;
@@ -57,6 +60,7 @@ class Probe extends Phaser.Scene {
     this.load.image('octocat-lighting', '/assets/octocat-lighting.png');
     this.load.json('octocat-atlas', '/assets/octocat.json');
     this.load.atlas('hazards', '/assets/hazards.png', '/assets/hazards.json');
+    this.load.atlas('shooter', '/assets/shooter.png', '/assets/shooter.json');
   }
   create(): void {
     const atlas = parseCharacterAtlas(this.cache.json.get('octocat-atlas'), 130, 135);
@@ -65,11 +69,41 @@ class Probe extends Phaser.Scene {
     simulation.player.x = 160;
     simulation.paused = true;
     const world = new WorldRenderer(this);
-    const palette = applyPixelComposition(this, world.composition, 'ForkPalette', () => world.characterLighting);
+    const palette = applyPixelComposition(this, world.composition, 'ForkPalette', () => world.characterLighting, world.authored);
     const crt = attachCrt(this);
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.turretProbe = async view => {
+      const source = { ...firstShooter(), x: 160 };
+      simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [source], () => [], () => []);
+      if (view.activated || view.opacity !== undefined) {
+        simulation.branch([source.id]); while (simulation.transition) simulation.step();
+        if (view.activated) simulation.stage(source.id);
+      }
+      simulation.config.effects.inactiveOpacity = view.opacity ?? 1;
+      simulation.paused = true;
+      const original = simulation.turretPose.bind(simulation);
+      const aim = { x: Math.cos(view.angle), y: Math.sin(view.angle) };
+      simulation.turretPose = (...args) => {
+        const pose = original(...args);
+        return { ...pose, aim, charge: view.charge ?? 0, muzzle: turretMuzzle(pose.pivot, aim) };
+      };
+      const scale = view.scale ?? 1;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      world.camera.zoom = view.zoom ?? 1; world.camera.centerX = 240 + (view.pan ?? 0); world.camera.centerY = 49;
+      draw(); crt.suspend();
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
+        texture.snapshot(image => image instanceof HTMLImageElement ? resolve(image.src) : reject(new Error('Turret snapshot failed')));
+      });
+      const rect = [160 - 16 - world.sourceLeft, world.sourceTop - 13 - 16, 32, 32];
+      return {
+        authored: await capture(world.authored), filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(), rect,
+        screenRect: [world.presentation.x + rect[0]! * world.presentation.scaleX, world.presentation.y + rect[1]! * world.presentation.scaleY, 32, 32],
+        pitch: world.presentation.scaleX, aim,
+      };
+    };
     window.lightingProbe = async view => {
       simulation = new Simulation(42, undefined, () => [], () => [],
         (_seed, cell) => cell || !view.powered ? [] : [{ id: 'probe:copilot', kind: 'copilot', x: 160, y: 30 }]);
