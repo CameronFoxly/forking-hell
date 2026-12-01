@@ -1,5 +1,11 @@
 # Validation
 
+## Walker 02 artwork
+
+The supplied 104x26 PNG is preserved byte-for-byte. Its four frame bounds and transparent bottom row remain unchanged; 102 RGBA texels change, including one newly opaque texel in frame two. New cool accents retain their authored colors. Fixed `(13,25)` registration, existing staged mappings, no-flip facing and signed 100ms frame timing are unchanged.
+
+Session `walker-02/` saves the strict build, **six timing/merge-record units**, **12 four-profile native-frame/palette/staging/culling/error cases**, real desktop/native-touch MP4s and read-only frame/pose traces. Both gameplay runs show all four frames, frozen jumping, reversal, staged copies and merge conversion. No collision, patrol, settings or deployment changes.
+
 ## Jumper 03 artwork
 
 The replacement PNG is byte-identical to `Jumper_03.png`. All eight 26x36 alpha masks and opaque bounds match the prior sheet; 100 colored pixels change, adding blue/lavender accents and deeper dark details. The compatible original atlas, fixed `(13,36)` origin, staged accent mapping and 33ms/200ms timeline remain unchanged.
