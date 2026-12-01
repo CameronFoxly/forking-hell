@@ -201,7 +201,7 @@ test('missing WebGL and denied fullscreen produce explicit explanations', async 
   await expect(page.locator('#start')).toBeDisabled();
 });
 
-test('settings survive reload and focus loss pauses without resuming automatically', async ({ page }) => {
+test('settings survive reload and focus loss preserves playing or manually paused mode', async ({ page }) => {
   await start(page);
   await page.keyboard.press('Escape');
   await page.locator('#sound').uncheck();
@@ -209,8 +209,11 @@ test('settings survive reload and focus loss pauses without resuming automatical
   await page.reload();
   await page.locator('#start').click();
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  expect((await snapshot(page)).paused).toBe(true);
+  expect((await snapshot(page)).paused).toBe(false);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  expect((await snapshot(page)).paused).toBe(false);
+  await page.locator('#pause').click();
+  await page.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
   expect((await snapshot(page)).paused).toBe(true);
   await expect(page.locator('#sound')).not.toBeChecked();
   await expect(page.getByLabel('Ambient audio')).toHaveCount(0);

@@ -65,9 +65,10 @@ test('native game and tutorial starts slide together, hold both clocks and disca
 test('entry interruption, resize and reduced motion leave settled accessible controls', async ({ page, isMobile }) => {
   await page.goto('/'); await page.locator('#start').click();
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await expect(page.locator('#pause-panel')).toBeVisible();
+  await expect(page.locator('#pause-panel')).toBeHidden();
   expect(await page.evaluate(() => window.forkingHell.diagnostics().splash.active)).toBe(false);
-  expect(await page.evaluate(() => window.forkingHell.snapshot())).toMatchObject({ paused: true, x: 64, time: 0 });
+  expect(await page.evaluate(() => window.forkingHell.snapshot())).toMatchObject({ paused: false, x: 64, time: 0 });
+  await page.locator('#pause').click();
   await page.locator('#main-menu').click();
   await page.locator('#tutorial-start').click();
   await page.setViewportSize({ width: isMobile ? 390 : 640, height: 900 });

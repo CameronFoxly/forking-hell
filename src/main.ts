@@ -28,6 +28,7 @@ let simulation = new Simulation(undefined, tuning);
 let started = false;
 let tutorial: TutorialDemo | null = null;
 let ready = false;
+let discardFrame = false;
 const startup = new StartupTimeline();
 const splash = new SplashTimeline();
 let viewportFits = true;
@@ -264,7 +265,7 @@ function replayLesson(): void {
   simulation = tutorial.game; describeLesson();
 }
 installControlIcons();
-controls = new Controls(() => { void audio.unlock(); }, () => ready && !startup.active && !splash.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
+controls = new Controls(() => { void audio.unlock(); }, () => ready && !document.hidden && !startup.active && !splash.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
 function introReady(): boolean {
   return ready && !startup.active && !splash.active && !started && !tutorial && viewportFits && tune.hidden && errorPanel.hidden && sizeWarning.hidden;
 }
@@ -297,12 +298,22 @@ const tuningPanel = mountTuningPanel(() => tuning, (next, newRun) => {
 });
 pauseButton.addEventListener('click', pause);
 element('resume').addEventListener('click', resume);
-window.addEventListener('blur', () => { if (startup.started) startup.finish(); blockedButtonActivation = null; heldMenuKeys.clear(); consumedMenuKeys.clear(); pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (startup.started) startup.finish(); pause(); } });
+function clearInactiveInput(): void {
+  if (startup.started) startup.finish();
+  if (splash.active) completeEntry(false);
+  blockedButtonActivation = null;
+  heldMenuKeys.clear(); consumedMenuKeys.clear();
+  controls.clear(); simulation.endMergeHold();
+  discardFrame = true;
+}
+window.addEventListener('blur', clearInactiveInput);
+window.addEventListener('focus', () => { discardFrame = true; });
+document.addEventListener('visibilitychange', clearInactiveInput);
 window.addEventListener('pagehide', e => {
-  if (e.persisted) pause();
+  if (e.persisted) clearInactiveInput();
   else { audio.destroy(); controls.destroy(); }
 });
+window.addEventListener('pageshow', e => { if (e.persisted) clearInactiveInput(); });
 document.addEventListener('focusin', event => {
   if (notice.contains(event.target as Node) && !notice.contains(event.relatedTarget as Node | null)) {
     noticeReturn = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
@@ -544,6 +555,10 @@ class GameScene extends Phaser.Scene {
     this.frameTimes.push(delta);
     if (this.frameTimes.length > 240) this.frameTimes.shift();
     const now = performance.now();
+    if (discardFrame || document.hidden) {
+      delta = 0; this.accumulator = 0; this.presentationAt = now;
+      discardFrame = false;
+    }
     const entering = splash.active;
     splash.advance(now, reducedMotion);
     if (entering && !splash.active) completeEntry();

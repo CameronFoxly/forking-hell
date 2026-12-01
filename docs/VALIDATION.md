@@ -1,5 +1,11 @@
 # Validation
 
+## Focus loss without automatic pause
+
+Blur clears every keyboard, pointer/touch and button-key owner plus pending edges and merge hold, but leaves gameplay/tutorial mode active. Startup/entry interruption settles safely without stealing focus. Hidden tabs receive zero simulation delta; visibility/focus/page-cache return discards the first elapsed frame. Explicit Pause/Escape, manual-pause persistence, viewport safety and settings remain intact.
+
+The strict build and 16 focused browser checks pass across Chromium, Firefox, WebKit and DPR3 touch. Actual headed Chromium tabs were also driven through isolated raw-CDP contexts, avoiding Playwright's always-focused emulation: real blur/focus and hidden/visible events, held native keyboard/touch controls, 600ms background holds, unchanged environmental/action clocks while hidden, first-frame return without catch-up, persistent manual pause, and automatic tutorial continuation all pass. No application visibility properties or events were synthesized for this evidence. See session `focus-native-evidence.json`, `focus-native.log`, `focus-browser.log` and `focus-build.log`. Earlier Playwright-native-tab attempts never actually hid the emulated page and are not validation evidence.
+
 ## Nine-step tutorial, hierarchy and framing
 
 The final retained original lessons are 1/3/4/6/8/11/12/15/17. All nine run continuously, replay from exact incoming states, stage only the patrol, merge it into three physical rewards, collect all three, and retain full health. Both original enemies are visible and included in real branch coverage after the gated 64-world-pixel rightward entry pan. Normal camera defaults and saved settings are unchanged.

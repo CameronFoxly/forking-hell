@@ -290,16 +290,21 @@ test('every consecutive rendered boundary is identical outside caption UI, inclu
   for (const replay of result.replays) expect(replay).toMatchObject({ pixels: 0, state: true });
 });
 
-test('tutorial focus loss, pause and viewport recovery freeze both clocks until explicit resume', async ({ page }) => {
+test('tutorial focus loss keeps playing while manual pause and viewport safety still hold', async ({ page }) => {
   test.setTimeout(60000);
   await open(page);
   await page.waitForFunction(() => window.forkingHell.tutorial()!.frame >= 40);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const prior = await demo(page);
+  await page.waitForFunction(frame => window.forkingHell.tutorial()!.frame > frame, prior!.frame);
+  expect((await state(page)).paused).toBe(false);
+  await expect(page.locator('#pause-panel')).toBeHidden();
+  await page.locator('#tutorial-pause').click();
   const frozen = await demo(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.waitForTimeout(140);
   expect(await demo(page)).toEqual(frozen);
-  expect((await state(page)).paused).toBe(true);
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   expect((await state(page)).paused).toBe(true);
   await expect(page.locator('#resume')).toBeFocused();
   await page.keyboard.press('Enter');
@@ -309,7 +314,7 @@ test('tutorial focus loss, pause and viewport recovery freeze both clocks until 
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   const airborne = await state(page);
   expect(airborne.airJumpAvailable).toBe(true);
-  await page.locator('#resume').click();
+  expect(airborne.paused).toBe(false);
   await next(page);
   await page.waitForFunction(() => window.forkingHell.snapshot().y === 0);
   expect((await state(page)).airJumpAvailable).toBe(true);
