@@ -12,6 +12,29 @@ function settle(game: Simulation): void {
 }
 
 describe('environmental-time jumpers', () => {
+  it.each([1.5, 4, 7])('plays every authored dwell around the actual apex for period %s', period => {
+    const source = { ...jumper, period }, { flight, total } = jumperTiming(source);
+    const ready = DEFAULTS.jumpers.jiggleDuration, apex = ready + flight / 2;
+    expect(flight).toBe(Math.max(.45, period / 5));
+    const spans = [
+      [0, ready, 2], [ready, ready + .033, 3], [ready + .033, ready + .066, 4], [ready + .066, apex, 5],
+      [apex, apex + .033, 6], [apex + .033, apex + .066, 7], [apex + .066, apex + .099, 8],
+      [apex + .099, apex + .299, 7], [apex + .299, total, 1],
+    ];
+    for (const hop of [-3, -1, 0, 1, 2]) for (const [start, end, frame] of spans) {
+      for (const time of [start!, (start! + end!) / 2, end! - .000001]) {
+        expect(hazardPose(source, hop * total + time).spriteFrame! + 1).toBe(frame);
+      }
+    }
+    expect(total - ready - flight).toBeCloseTo(.16);
+    expect(hazardPose(source, apex).y).toBeCloseTo(60);
+    expect(hazardPose(source, apex + .0001).y).toBeLessThan(60);
+    if (flight / 2 < .299) {
+      expect(hazardPose(source, ready + flight).spriteFrame).toBe(6);
+      expect(hazardPose(source, apex + .299 - .000001).y).toBe(0);
+    }
+  });
+
   it('jiggles, arcs and lands continuously within its envelope, including negative-time cycle seams', () => {
     const interval = .005;
     const maxVerticalStep = 4 * DEFAULTS.jumpers.height / jumperTiming(jumper).flight * interval;
@@ -43,7 +66,13 @@ describe('environmental-time jumpers', () => {
       expect(game.pose(jumper).x).toBeCloseTo(pose.x, 8);
       expect(game.pose(jumper).y).toBeCloseTo(pose.y, 8);
       expect(game.pose(jumper).frame).toBe(pose.frame);
+      expect(game.pose(jumper).spriteFrame).toBe(pose.spriteFrame);
     }
+    game.setPaused(true);
+    const paused = game.clone();
+    game.step({ ...idle, move: 1 });
+    expect(game).toEqual(paused);
+    expect(game.pose(jumper)).toEqual(paused.pose(jumper));
   });
 
   it('collides at the airborne body, not the ground below', () => {
@@ -145,9 +174,10 @@ describe('environmental-time jumpers', () => {
     const game = new Simulation(1, undefined, (_seed, chunk) => chunk === 1 ? [boundary] : []);
     game.config.enemies.patrolRange = 0;
     expect(game.nearby(460, 470)).toContainEqual(boundary);
-    game.time = 3.3;
+    game.time = 2 * jumperTiming(boundary).total + DEFAULTS.jumpers.jiggleDuration + jumperTiming(boundary).flight / 2;
     expect(game.pose(boundary).y).toBeGreaterThan(0);
+    const time = game.time;
     game.setPaused(true); game.step(idle, STEP);
-    expect(game.time).toBe(3.3);
+    expect(game.time).toBe(time);
   });
 });

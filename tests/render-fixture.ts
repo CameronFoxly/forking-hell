@@ -32,12 +32,12 @@ type LightingView = {
 };
 type WalkerView = {
   time: number; period?: number; speed?: number; zoom?: number; scale?: number;
-  depth?: number; activated?: boolean; opacity?: number; merges?: number;
+  depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
   walkerProbe: (view: WalkerView) => Promise<{
     authored: string; filtered: string; screen: string; rects: number[][]; screenRects: number[][];
-    pitch: number; time: number; switches: number; converted: boolean; authoredVisible: boolean;
+    pitch: number; time: number; switches: number; converted: boolean; authoredVisible: boolean; facing: number;
   }>;
   turretProbe: (view: { angle: number; charge?: number; zoom?: number; scale?: number; pan?: number; activated?: boolean; opacity?: number }) =>
     Promise<{ authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; aim: { x: number; y: number } }>;
@@ -70,6 +70,7 @@ class Probe extends Phaser.Scene {
     this.load.atlas('hazards', '/assets/hazards.png', '/assets/hazards.json');
     this.load.atlas('shooter', '/assets/shooter.png', '/assets/shooter.json');
     this.load.spritesheet('walker', '/assets/walker.png', { frameWidth: 26, frameHeight: 26 });
+    this.load.atlas('jumper', '/assets/jumper.png', '/assets/jumper.json');
   }
   create(): void {
     const atlas = parseCharacterAtlas(this.cache.json.get('octocat-atlas'), 130, 135);
@@ -84,7 +85,7 @@ class Probe extends Phaser.Scene {
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
     window.walkerProbe = async view => {
-      const source = { id: '0:0', kind: 'patrol' as const, x: 160, phase: 0, period: view.period ?? 3.6 };
+      const source = { id: '0:0', kind: view.kind ?? 'patrol', x: 160, phase: 0, period: view.period ?? 3.6 };
       simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [source], () => [], () => []);
       simulation.time = view.time;
       simulation.config.enemies.patrolSpeed = view.speed ?? simulation.config.enemies.patrolSpeed;
@@ -106,14 +107,15 @@ class Probe extends Phaser.Scene {
         texture.snapshot(image => image instanceof HTMLImageElement ? resolve(image.src) : reject(new Error('Walker snapshot failed')));
       });
       const pose = simulation.pose(source);
+      const height = source.kind === 'jumper' ? 36 : 26, origin = source.kind === 'jumper' ? 36 : 25;
       const rects = simulation.branches.flatMap((_branch, depth) => simulation.isOrdinaryActive(depth, source) ?
-        [[Math.round(pose.x) - 13 - world.sourceLeft, world.sourceTop - Math.round(simulation.surfaceAt(depth, pose.x).height) - 25, 26, 26]] : []);
+        [[Math.round(pose.x) - 13 - world.sourceLeft, world.sourceTop - Math.round(simulation.surfaceAt(depth, pose.x).height + pose.y) - origin, 26, height]] : []);
       return {
         authored: await capture(world.authored), filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(), rects,
         screenRects: rects.map(rect => [world.presentation.x + rect[0]! * world.presentation.scaleX, world.presentation.y + rect[1]! * world.presentation.scaleY]),
         pitch: world.presentation.scaleX, time: simulation.time, converted: simulation.isConverted(0, source.id),
         switches: simulation.branches.filter((_branch, depth) => simulation.isSwitch(depth, source.id)).length,
-        authoredVisible: world.authored.visible,
+        authoredVisible: world.authored.visible, facing: pose.facing ?? 1,
       };
     };
     window.turretProbe = async view => {

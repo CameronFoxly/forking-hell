@@ -1,5 +1,15 @@
 # Validation
 
+## Authored jumper with revised 33ms action frames
+
+The PNG and atlas match the supplied files byte-for-byte. The signed-time sequence uses 33ms, not 100ms, for frames 3/4/5 and 6/7/8; frame 5 extends to the actual apex and the second frame-7 hold remains 200ms. Original flight/cadence, 60px height, 32px travel, anticipation and 0.16s landing rest are unchanged. The shortest 0.45s flight still leaves 86ms of idle after the final hold.
+
+Session `jumper-review/` saves the strict build, **66 passing focused units** (`unit-33ms.log`) and **28 passing four-profile browser cases** (`browser-33ms.log`): all eight frames, both facings, full 36-row registration, native/physical sampling, activated copies/opacity/conversion, current-frame viewport eligibility, explicit missing/malformed assets, walker/turret preservation and tutorial pixel/state replay. Units include short/long flights, exact boundaries, negative wrap, freeze/reversal/pause, cloned state and the existing lower-jump/upper-switch collision threat.
+
+`desktop.mp4`/`touch.mp4` show actual seeded gameplay, forward/frozen/reverse/replay motion and branch copies with unchanged defaults. The separately labeled `frame-timing-comparison.png` is a controlled renderer comparison, not gameplay: all 18 short/long-cycle GPU patches exactly match the source RGBA, including transparent pixels. No visual correction was needed.
+
+A broader legacy browser selection also found five failing scenarios (20 cross-profile failures); all five reproduce on the isolated pre-jumper `9bba402` baseline. They concern obsolete crawler colors, a viewport-edge assertion, old initial shooter visibility expectations, a crawler route losing health and a scripted jumper route exhausting its lives before merge. Those unrelated expectations/mechanics were not changed. `browser.log` and `baseline-browser.log` retain that evidence; they are not passing-suite claims. The earlier 100ms checks are superseded by the explicitly named 33ms logs/media above.
+
 ## Updated shooter sheet
 
 `shooter_02.png` is stored byte-for-byte; all four 26x26 frame alpha masks match the prior sheet. The measured 17x7 barrel, pivot, 13px reach and rim colors are unchanged. The new base has cool blue accents and a darker neutral core; the procedural neutral bore now uses the supplied `#2c1551` rather than the old rim-shadow purple.

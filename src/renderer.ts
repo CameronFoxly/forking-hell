@@ -113,25 +113,39 @@ export class WorldRenderer {
       return context.getImageData(0, 0, canvas.width, canvas.height);
     };
     this.enemyPixels.set('hazards', pixels('hazards'));
-    const walker = pixels('walker');
-    if (walker.width !== 104 || walker.height !== 26) throw new Error('Walker artwork must contain four 26 x 26 frames in a 104 x 26 sheet.');
-    this.enemyPixels.set('walker', walker);
     this.turrets = new TurretRenderer(scene, pixels('shooter'));
     validateCharacterLighting(pixels('octocat'), pixels('octocat-lighting'));
-    const activated = new ImageData(new Uint8ClampedArray(walker.data), walker.width, walker.height);
     const colors: Record<number, number> = { 0xa88ae1: C.cyan, 0xdbc3fb: C.white };
-    for (let i = 0; i < activated.data.length; i += 4) {
-      const color = colors[(activated.data[i]! << 16) | (activated.data[i + 1]! << 8) | activated.data[i + 2]!];
-      if (color === undefined) continue;
-      activated.data[i] = color >> 16 & 255; activated.data[i + 1] = color >> 8 & 255; activated.data[i + 2] = color & 255;
-    }
-    this.enemyPixels.set('walker-active', activated);
-    if (!scene.textures.exists('walker-active')) {
-      canvas.width = walker.width; canvas.height = walker.height; context.putImageData(activated, 0, 0);
-      const texture = scene.textures.addCanvas('walker-active', canvas);
-      if (!texture) throw new Error('The staged walker palette could not initialize.');
-      texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      for (let i = 0; i < 4; i++) texture.add(i, 0, i * 26, 0, 26, 26);
+    for (const { key, height, names } of [
+      { key: 'walker', height: 26, names: [0, 1, 2, 3] },
+      { key: 'jumper', height: 36, names: Array.from({ length: 8 }, (_, i) => `jumper_01 ${i}.aseprite`) },
+    ]) {
+      const source = pixels(key), width = names.length * 26;
+      if (source.width !== width || source.height !== height) throw new Error(`${key} artwork must be a ${width} x ${height} sheet.`);
+      names.forEach((name, i) => {
+        const frame = scene.textures.get(key).get(name);
+        if (String(frame.name) !== String(name) || frame.cutX !== i * 26 || frame.cutY !== 0 || frame.width !== 26 || frame.height !== height)
+          throw new Error(`${key} atlas frame ${name} must be an untrimmed 26 x ${height} rectangle.`);
+      });
+      this.enemyPixels.set(key, source);
+      const activated = new ImageData(new Uint8ClampedArray(source.data), width, height);
+      for (let i = 0; i < activated.data.length; i += 4) {
+        const color = colors[(activated.data[i]! << 16) | (activated.data[i + 1]! << 8) | activated.data[i + 2]!];
+        if (color === undefined) continue;
+        activated.data[i] = color >> 16 & 255; activated.data[i + 1] = color >> 8 & 255; activated.data[i + 2] = color & 255;
+      }
+      this.enemyPixels.set(`${key}-active`, activated);
+      if (!scene.textures.exists(`${key}-active`)) {
+        const staged = document.createElement('canvas');
+        staged.width = width; staged.height = height;
+        const writer = staged.getContext('2d');
+        if (!writer) throw new Error(`The staged ${key} palette needs a 2D image writer.`);
+        writer.putImageData(activated, 0, 0);
+        const texture = scene.textures.addCanvas(`${key}-active`, staged);
+        if (!texture) throw new Error(`The staged ${key} palette could not initialize.`);
+        texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+        names.forEach((name, i) => texture.add(name, 0, i * 26, 0, 26, height));
+      }
     }
     scene.events.once('shutdown', () => {
       this.g.destroy(); this.cat.destroy(); this.composition.destroy();
@@ -294,7 +308,7 @@ export class WorldRenderer {
     const right = Math.ceil(this.camera.right);
     const screenY = (worldY: number): number => -Math.round(worldY);
     const screenX = (x: number): number => Math.round(x);
-    const lowest = Math.max(0, Math.floor((this.camera.bottom - Math.max(35, game.config.jumpers.height + 27)) / LANE));
+    const lowest = Math.max(0, Math.floor((this.camera.bottom - Math.max(35, game.config.jumpers.height + 36)) / LANE));
     const highest = Math.min(game.depth, Math.ceil((this.camera.top + 45) / LANE));
     const depths = new Set<number>([game.currentDepth]);
     for (let depth = lowest; depth <= highest; depth++) depths.add(depth);
@@ -387,12 +401,12 @@ export class WorldRenderer {
             (x, y) => this.turrets.opaque(x, y, turret.aim));
           this.motion.sprite(`enemy:${branch.id}:${hazard.id}`, image, turret.pivot.x, turret.pivot.y);
         } else if (game.isOrdinaryActive(depth, hazard)) {
-          const walking = hazard.kind === 'patrol';
-          const normalFrame = hazard.kind === 'jumper' ? `jumper-${pose.frame}` :
-            hazard.kind === 'spinner' ? `spinner-${((Math.floor(pose.angle / (Math.PI / 8)) % 16) + 16) % 16}` :
+          const walking = hazard.kind === 'patrol', jumping = hazard.kind === 'jumper', authored = walking || jumping;
+          const normalFrame = hazard.kind === 'spinner' ? `spinner-${((Math.floor(pose.angle / (Math.PI / 8)) % 16) + 16) % 16}` :
             hazard.kind === 'gate' ? (pose.active ? 'gate-up' : 'gate-down') : 'shooter';
-          const texture = walking ? (activated ? 'walker-active' : 'walker') : 'hazards';
-          const frame = walking ? walkerFrame(game.time) : `${activated ? 'activated-' : ''}${normalFrame}`;
+          const key = walking ? 'walker' : 'jumper';
+          const texture = authored ? `${key}${activated ? '-active' : ''}` : 'hazards';
+          const frame = walking ? walkerFrame(game.time) : jumping ? `jumper_01 ${pose.spriteFrame}.aseprite` : `${activated ? 'activated-' : ''}${normalFrame}`;
           let enemy = this.enemies[this.usedEnemies];
           if (!enemy) {
             enemy = new Phaser.GameObjects.Image(this.scene, 0, 0, texture, frame);
@@ -400,7 +414,7 @@ export class WorldRenderer {
           }
           this.usedEnemies++;
           this.enemyDraws.push(enemy);
-          if (walking) authoredImages.push(enemy);
+          if (authored) authoredImages.push(enemy);
           const worldY = game.surfaceAt(depth, pose.x).height + pose.y - (hazard.kind === 'spinner' ? 8 : 0);
           enemy.setTexture(texture, frame).setOrigin(.5, walking ? 25 / 26 : 1)
             .setPosition(screenX(pose.x), screenY(worldY)).setFlipX(pose.facing === -1).setVisible(true).setAlpha(active ? 1 : effects.inactiveOpacity);

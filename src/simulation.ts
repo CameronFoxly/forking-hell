@@ -209,14 +209,20 @@ export function jumperTiming(hazard: Encounter, settings = DEFAULTS.jumpers): { 
 }
 
 export function hazardPose(hazard: Encounter, time: number, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers): {
-  x: number; y: number; angle: number; active: boolean; frame?: 'idle' | 'ready' | 'air'; facing?: -1 | 1;
+  x: number; y: number; angle: number; active: boolean; frame?: 'idle' | 'ready' | 'air'; spriteFrame?: number; facing?: -1 | 1;
 } {
   const speed = hazard.kind === 'patrol' ? settings.patrolSpeed : hazard.kind === 'spinner' ? settings.spinSpeed : hazard.kind === 'gate' ? settings.gateSpeed : 1;
   const phase = time * speed * (Math.PI * 2 / hazard.period) + hazard.phase;
   if (hazard.kind === 'jumper') {
     const timing = jumperTiming(hazard, jumpers);
     const clock = time / timing.total + hazard.phase / (2 * Math.PI);
-    const hop = Math.floor(clock), age = (clock - hop) * timing.total;
+    const hop = Math.floor(clock + 1e-10), age = Math.max(0, (clock - hop) * timing.total);
+    const flightAge = age - jumpers.jiggleDuration, descentAge = flightAge - timing.flight / 2;
+    const dwell = .033;
+    const spriteFrame = age + 1e-9 < jumpers.jiggleDuration ? 1 :
+      descentAge < -1e-9 ? Math.min(4, 2 + Math.floor((flightAge + 1e-9) / dwell)) :
+      descentAge + 1e-9 < 3 * dwell ? 5 + Math.floor((descentAge + 1e-9) / dwell) :
+      descentAge + 1e-9 < 3 * dwell + .2 ? 6 : 0;
     // Choose a seeded side at the center; edge hops reflect back into the
     // clearance envelope. Each pair ends at center, so arbitrary-time lookup
     // is bounded and reversing never needs history or a random-number stream.
@@ -226,13 +232,13 @@ export function hazardPose(hazard: Encounter, time: number, settings = DEFAULTS.
     const facing = returning ? (side === 1 ? -1 : 1) : side;
     if (age < jumpers.jiggleDuration) {
       const t = age / jumpers.jiggleDuration;
-      return { x: hazard.x + start + 2 * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI), y: 0, angle: phase, active: true, frame: 'ready', facing };
+      return { x: hazard.x + start + 2 * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI), y: 0, angle: phase, active: true, frame: 'ready', spriteFrame, facing };
     }
     if (age < jumpers.jiggleDuration + timing.flight) {
       const t = (age - jumpers.jiggleDuration) / timing.flight;
-      return { x: hazard.x + start + (end - start) * t, y: 4 * jumpers.height * t * (1 - t), angle: phase, active: true, frame: 'air', facing };
+      return { x: hazard.x + start + (end - start) * t, y: 4 * jumpers.height * t * (1 - t), angle: phase, active: true, frame: 'air', spriteFrame, facing };
     }
-    return { x: hazard.x + end, y: 0, angle: phase, active: true, frame: 'idle', facing };
+    return { x: hazard.x + end, y: 0, angle: phase, active: true, frame: 'idle', spriteFrame, facing };
   }
   return {
     x: hazard.x + (hazard.kind === 'patrol' ? Math.sin(phase) * settings.patrolRange : 0),

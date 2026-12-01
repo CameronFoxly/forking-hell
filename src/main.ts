@@ -366,6 +366,7 @@ class GameScene extends Phaser.Scene {
     this.load.atlas('hazards', `${import.meta.env.BASE_URL}assets/hazards.png`, `${import.meta.env.BASE_URL}assets/hazards.json`);
     this.load.atlas('shooter', `${import.meta.env.BASE_URL}assets/shooter.png`, `${import.meta.env.BASE_URL}assets/shooter.json`);
     this.load.spritesheet('walker', `${import.meta.env.BASE_URL}assets/walker.png`, { frameWidth: 26, frameHeight: 26 });
+    this.load.atlas('jumper', `${import.meta.env.BASE_URL}assets/jumper.png`, `${import.meta.env.BASE_URL}assets/jumper.json`);
     this.load.on('loaderror', () => showError('The game artwork could not load. Reload the page to try again.'));
   }
 
