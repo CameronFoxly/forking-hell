@@ -534,7 +534,8 @@ export class WorldRenderer {
     for (const burst of game.bursts) {
       const depth = visibleBranches.get(burst.branchId);
       if (depth === undefined) continue;
-      const x = screenX(burst.x), y = screenY(game.surfaceAt(depth, burst.x).height + 12);
+      const worldY = burst.worldY ?? game.surfaceAt(depth, burst.x).height + 12;
+      const x = screenX(burst.x), y = screenY(worldY);
       const color = burst.kind === 'hit' || burst.kind === 'heal' ? C.danger : burst.kind === 'coin' ? C.gold : C.cyan;
       if (burst.age > effects.particleLife) continue;
       if (!this.burstIds.has(burst)) this.burstIds.set(burst, this.nextBurstId++);
@@ -543,7 +544,7 @@ export class WorldRenderer {
         const radius = burst.age * (25 + i * 4) * effects.particleSpread * (view.reducedMotion ? .35 : 1);
         g.fillStyle(color).fillRect(Math.round(x + Math.cos(angle) * radius), Math.round(y + Math.sin(angle) * radius + burst.age * burst.age * 50), 2, 2);
         this.motion.rect(`burst:${this.burstIds.get(burst)}:${i}`, burst.x + Math.cos(angle) * radius + 1,
-          game.surfaceAt(depth, burst.x).height + 11 - Math.sin(angle) * radius - burst.age * burst.age * 50, 2, 2, color);
+          worldY - 1 - Math.sin(angle) * radius - burst.age * burst.age * 50, 2, 2, color);
       }
     }
     if (!view.reducedMotion) for (const particle of game.jumpParticles) {

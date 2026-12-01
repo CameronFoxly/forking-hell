@@ -178,8 +178,14 @@ export class AudioEngine {
         { frequency: [[0, 280], [.21, 1320]], duration: .32, level: .015, attack: .016, type: 'triangle' },
         { frequency: [[0, 990], [.07, 1320]], delay: .15, duration: .19, level: .016, attack: .012 },
       ]);
+    } else if (event === 'destroy') {
+      this.emit(event, [
+        { frequency: [[0, 600], [.075, 90]], duration: .095, level: .045, type: 'triangle' },
+        { frequency: [[0, 120], [.055, 48]], duration: .08, level: .025 },
+        { frequency: [[0, 1320], [.07, 1980]], delay: .025, duration: .12, level: .018 },
+      ]);
     } else {
-      const settings = { land: [95, 65, .045], destroy: [600, 90, .08], combo: [660, 1320, .32], hit: [150, 44, .15], over: [220, 55, .45] } as const;
+      const settings = { land: [95, 65, .045], combo: [660, 1320, .32], hit: [150, 44, .15], over: [220, 55, .45] } as const;
       const [start, end, duration] = settings[event];
       this.emit(event, [{
         frequency: event === 'combo' ? [[0, start], [.08, start * 1.25], [.16, start * 1.5], [.24, end]] : [[0, start], [duration, end]],

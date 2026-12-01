@@ -18,7 +18,7 @@ All four controls apply live, without restarting movement or changing animation 
 
 ## Timing and feedback
 
-Copilot pickups grant five unpaused action seconds of double horizontal speed, damage immunity and attraction for all materialized coins. Their pixel countdown, purple/teal/white character cycle and short silhouette trail follow action time, not environmental reversal. Reduced effects keeps a steady teal appearance without the trail. Enabled music temporarily uses the recognizable song's original heroic 224-BPM arrangement and then returns to 112 BPM; Music off stays silent.
+Copilot pickups grant five unpaused action seconds of double horizontal speed, enemy-contact destruction and attraction for all materialized coins. Touched enemies pop three physical coins; projectiles remain dangerous, and normal post-hit protection still applies. Their pixel countdown, purple/teal/white character cycle and short silhouette trail follow action time, not environmental reversal. Reduced effects keeps a steady teal appearance without the trail. Enabled music temporarily uses the recognizable song's original heroic 224-BPM arrangement and then returns to 112 BPM; Music off stays silent.
 
 Healing hearts restore one health up to three, without adding protection or score. They only newly appear while health is missing; existing hearts stay available but cannot be consumed at full health. They require physical contact even while powered. Each collectible type has its own hard minimum of two opening-screen widths between placements, measured once as `480 / initial camera.startZoom`. Zoom/resizing/live tuning do not move existing candidates or reset that spacing. There are no additional tuning controls.
 

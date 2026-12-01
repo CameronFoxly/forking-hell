@@ -119,7 +119,7 @@ describe('environmental-time jumpers', () => {
     }
   });
 
-  it('still stages the upper switch under Copilot immunity and restores the lower jumper threat at expiry', () => {
+  it('stages the upper switch while Copilot permanently destroys the touching lower jumper', () => {
     const game = new Simulation(123, undefined, (_seed, chunk) => chunk === 0 ? [jumper] : [], () => [],
       (_seed, cell) => cell ? [] : [{ id: 'copilot:0', kind: 'copilot', x: 64, y: 30 }]);
     game.step(); game.branch([jumper.id]); settle(game);
@@ -130,8 +130,10 @@ describe('environmental-time jumpers', () => {
     expect(game.top.staged.has(jumper.id)).toBe(true);
     expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
     expect(game.events).not.toContain('hit');
+    expect(game.isConverted(0, jumper.id)).toBe(true);
+    expect(game.mergeCommits.size).toBe(0);
     while (game.copilotActive) game.step();
-    expect(game.player.health).toBe(2);
+    expect(game.player.health).toBe(3);
     expect(game.events.filter(event => event === 'stage')).toHaveLength(1);
   });
 

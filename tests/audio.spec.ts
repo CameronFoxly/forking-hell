@@ -24,7 +24,7 @@ test('accepted action voices have exact semitone shifts, directional bends and c
     const audio = new AudioEngine(message => errors.push(message));
     try {
       await audio.unlock(); audio.setPaused(false);
-      for (const kind of ['jump', 'air-jump', 'branch', 'stage', 'merge-start', 'merge'] as const) {
+      for (const kind of ['jump', 'air-jump', 'branch', 'stage', 'merge-start', 'merge', 'destroy'] as const) {
         cue = kind; audio.play(kind, 0);
       }
       const mergeBendStopped = records.filter(record => record.cue === 'merge-start').every(record => !active.has(record.tone));
@@ -34,7 +34,7 @@ test('accepted action voices have exact semitone shifts, directional bends and c
       }));
       audio.sound = false;
       const muted = active.size === 0, before = records.length;
-      audio.play('jump'); audio.play('stage');
+      audio.play('jump'); audio.play('stage'); audio.play('destroy');
       const muteBlocked = records.length === before;
       audio.sound = true; audio.play('stage'); audio.setPaused(true);
       const paused = active.size === 0;
@@ -63,6 +63,11 @@ test('accepted action voices have exact semitone shifts, directional bends and c
   expect(bend.frequencies.at(-1)![0]).toBeLessThan(bend.frequencies[0]![0]!);
   expect(result.mergeBendStopped).toBe(true);
   expect(result.schedules.filter(voice => voice.cue === 'merge').every(voice => voice.frequencies[0]![0]! <= 140)).toBe(true);
+  const destruction = result.schedules.filter(voice => voice.cue === 'destroy');
+  expect(destruction).toHaveLength(3);
+  expect(destruction.every(voice => voice.duration <= .126 && ['sine', 'triangle'].includes(voice.type))).toBe(true);
+  expect(destruction[0]!.frequencies.at(-1)![0]).toBeLessThan(destruction[0]!.frequencies[0]![0]!);
+  expect(destruction[2]!.frequencies.at(-1)![0]).toBeGreaterThan(destruction[2]!.frequencies[0]![0]!);
   expect(result).toMatchObject({ muted: true, muteBlocked: true, paused: true, reset: true, destroyed: true, errors: [] });
 });
 

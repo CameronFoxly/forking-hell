@@ -1,5 +1,11 @@
 # Validation
 
+## Copilot contact destruction instead of invincibility
+
+The strict build and **162 focused units across 14 suites** pass. Twenty-two new cases cover every enemy type, retracted gates, airborne-origin drops, ordinary hit protection, hidden switches/fork departure, swept pickup/expiry/refresh gaps, exactly three physical drops and later arrival credit, separate-copy lineage, snapshot/rewind and merge-only graph marks. Source firing is clipped at the actual kill fraction: a shot born earlier in that same step survives, while a coincident or later scheduled shot never fires. Retiring a destroyed branch copy now clears only its active-depth lookup; a fresh fork of an untouched parent remains eligible, without re-awarding the retired identity.
+
+Four browser/audio profiles verify the short impact/coin-tail schedule and existing mute, pause, reset and node cleanup. Actual default-tuning keyboard footage acquires Copilot, breaks a walker and turret, then reverses/replays without new conversion awards. The focused touch-DPR3 footage walks into a walker and follows all three resulting coin IDs through HUD arrival. Contact drops retain their initial physical pop before magnet attraction; projectile damage remains visible in both runs. Final MP4s, screenshots, read-only traces, scripts and logs are in `copilot-contact/`. This supersedes the older body/projectile-immunity expectations below; no deployment or saved-user-setting change was made.
+
 ## Box-free Copilot head at character mid-height
 
 The pickup has no rectangular backing or border. Only Copilot placement changes from Y30 to Y14; hearts stay at Y30. Its original 18x12 pixels and 700ms/100ms loop remain unchanged, with the shared stepped hover/contact center ranging from Y12 to Y16 independently of player jumps/branches.

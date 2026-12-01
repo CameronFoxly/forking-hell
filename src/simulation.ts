@@ -48,11 +48,12 @@ export type Shot = { id: string; branchId: number; sourceId: string; birth: numb
 export type Coin = {
   id: string; readonly originId: string; branchId: number; kind: 'drop' | 'path'; phase: number;
   x: number; y: number; vx: number; vy: number; bornAt: number; collected: boolean;
+  magnetAt?: number;
   attraction?: { y: number; speed: number };
 };
 export type Collectible = { id: string; kind: 'copilot' | 'heart'; x: number; y: number };
 export type CollectibleSource = typeof collectibles;
-export type Burst = { x: number; branchId: number; age: number; kind: 'stage' | 'merge' | 'coin' | 'hit' | 'fork' | 'heal' };
+export type Burst = { x: number; branchId: number; age: number; worldY?: number; kind: 'stage' | 'merge' | 'coin' | 'hit' | 'fork' | 'heal' };
 export type JumpParticleKind = 'first' | 'second' | 'trail';
 export type JumpParticle = { id: number; kind: JumpParticleKind; x: number; y: number; vx: number; vy: number; bornAt: number; life: number; size: number };
 export const MAX_JUMP_PARTICLES = 128;
@@ -407,16 +408,19 @@ export class Simulation {
     return { x: pickup.x, y: pickup.y + pose.hover, frame: pose.frame };
   }
 
-  private collectPowerups(oldX: number, oldY: number, oldTime: number): void {
+  private collectPowerups(oldX: number, oldY: number, oldTime: number): number | null {
+    let acquired: number | null = null;
     for (const pickup of this.collectiblesNear(this.player.x - CHUNK, this.player.x + CHUNK * 2)) {
       if (pickup.kind === 'heart' && this.player.health >= MAX_HEALTH) continue;
       const radius = pickup.kind === 'heart' ? 4 : 10;
       const before = this.collectiblePose(pickup, oldTime), after = this.collectiblePose(pickup);
-      if (sweptContact(oldX - before.x, oldY + PLAYER_HEIGHT / 2 - before.y,
+      const contact = sweptContact(oldX - before.x, oldY + PLAYER_HEIGHT / 2 - before.y,
         this.player.x - after.x, this.playerWorldY + PLAYER_HEIGHT / 2 - after.y,
-        PLAYER_WIDTH / 2 + radius, PLAYER_HEIGHT / 2 + radius) === null) continue;
+        PLAYER_WIDTH / 2 + radius, PLAYER_HEIGHT / 2 + radius);
+      if (contact === null) continue;
       this.claimedCollectibles.add(pickup.id); this.worldCollectibles.delete(pickup.id);
       if (pickup.kind === 'copilot') {
+        acquired = Math.min(acquired ?? 1, contact);
         this.copilotStarted = this.realTime; this.copilotUntil = this.realTime + COPILOT_DURATION;
         this.pushVelocity = 0;
       } else {
@@ -424,6 +428,7 @@ export class Simulation {
         this.bursts.push({ x: pickup.x, branchId: 0, age: 0, kind: 'heal' });
       }
     }
+    return acquired;
   }
 
   get top(): Branch { return this.branches[this.branches.length - 1]!; }
@@ -591,6 +596,34 @@ export class Simulation {
     return true;
   }
 
+  private convertTarget(depth: number, target: Encounter, x: number, contact?: { worldY: number; time: number }): boolean {
+    if (this.isConverted(depth, target.id)) return false;
+    const branch = this.branches[depth]!, id = target.id, chunkIndex = Number(id.split(':')[0]);
+    branch.converted.add(id);
+    this.firstConvertedDepth.set(id, Math.min(this.firstConvertedDepth.get(id) ?? Infinity, depth));
+    if (target.kind === 'shooter') for (const copy of this.branches.slice(depth)) {
+      this.retainAirborneShots(this.sourceShots.get(`${copy.id}/${id}`) ?? [], contact?.time);
+    }
+    const rewardId = `${branch.id}/${id}`;
+    if (!this.awarded.has(rewardId)) {
+      this.awarded.add(rewardId);
+      for (let i = 0; i < 3; i++) {
+        const coinId = `${rewardId}/${i}`, coinX = x + (i - 1) * 5;
+        const launch = hash(this.seed, branch.id * 65537 + chunkIndex * 97 + Number(id.split(':')[1]) * 17 + i);
+        this.addCoin({
+          id: coinId, originId: `drop:${coinId}`, branchId: branch.id, kind: 'drop', phase: 0, x: coinX,
+          y: 17 + i * 2 + (contact ? contact.worldY - this.surfaceAt(depth, coinX).height : 0),
+          vx: (i - 1) * this.config.coins.spread + ((launch >>> 10) % 17) - 8,
+          vy: this.config.coins.popSpeed * (0.8 + (launch % 31) / 100), bornAt: this.realTime, collected: false,
+          ...(contact ? { magnetAt: this.realTime + .12 } : {}),
+        });
+      }
+      this.bursts.push({ x, branchId: branch.id, age: 0, kind: 'merge', ...(contact ? { worldY: contact.worldY + 12 } : {}) });
+      this.events.push('destroy');
+    }
+    return true;
+  }
+
   private convertMergeTargets(): void {
     const child = this.top;
     const parent = this.branches[this.depth - 1]!;
@@ -602,31 +635,10 @@ export class Simulation {
       const height = target.kind === 'gate' ? (pose.active ? 29 : 4) : target.kind === 'spinner' ? 11 : 17;
       const impact = this.surfaceAt(this.depth - 1, pose.x).height + pose.y + height;
       if (this.surfaceAt(this.depth, pose.x).height > impact) continue;
-      if (!this.isConverted(this.depth - 1, id)) {
-        parent.converted.add(id);
+      if (this.convertTarget(this.depth - 1, target, pose.x)) {
         const commits = this.mergeCommits.get(parent.id) ?? new Map<string, number>();
         commits.set(id, pose.x);
         this.mergeCommits.set(parent.id, commits);
-        this.firstConvertedDepth.set(id, Math.min(this.firstConvertedDepth.get(id) ?? Infinity, this.depth - 1));
-        if (target.kind === 'shooter') for (const branch of [parent, child]) {
-          this.retainAirborneShots(this.sourceShots.get(`${branch.id}/${id}`) ?? []);
-        }
-        const rewardId = `${parent.id}/${id}`;
-        if (!this.awarded.has(rewardId)) {
-          this.awarded.add(rewardId);
-          for (let i = 0; i < 3; i++) {
-            const coinId = `${rewardId}/${i}`;
-            const launch = hash(this.seed, parent.id * 65537 + chunkIndex * 97 + Number(id.split(':')[1]) * 17 + i);
-            const coin: Coin = {
-              id: coinId, originId: `drop:${coinId}`, branchId: parent.id, kind: 'drop', phase: 0, x: pose.x + (i - 1) * 5, y: 17 + i * 2,
-              vx: (i - 1) * this.config.coins.spread + ((launch >>> 10) % 17) - 8,
-              vy: this.config.coins.popSpeed * (0.8 + (launch % 31) / 100), bornAt: this.realTime, collected: false,
-            };
-            this.addCoin(coin);
-          }
-          this.bursts.push({ x: pose.x, branchId: parent.id, age: 0, kind: 'merge' });
-          this.events.push('destroy');
-        }
       }
       if (this.depth > 1) parent.staged.add(id);
     }
@@ -651,6 +663,10 @@ export class Simulation {
     }
     this.branchShots.delete(child.id);
     this.branches.pop();
+    // A retired copy cannot hide future forks of its still-living parent.
+    for (const [id, depth] of this.firstConvertedDepth) {
+      if (depth > this.depth) this.firstConvertedDepth.delete(id);
+    }
     if (this.depth > 0) {
       const hidden = [...(this.branchShots.get(parent.id) ?? [])].filter(shot =>
         this.isSwitch(this.depth, shot.sourceId) || this.isConverted(this.depth, shot.sourceId));
@@ -691,6 +707,7 @@ export class Simulation {
     this.magnetActive = true;
     for (const coin of this.coins.values()) {
       if (coin.collected || this.claimedCoinOrigins.has(coin.originId)) continue;
+      if (this.realTime < (coin.magnetAt ?? -Infinity)) continue;
       const startX = coin.x, startY = this.coinWorldY(coin);
       coin.attraction ??= { y: startY, speed: Math.hypot(coin.vx, coin.vy) };
       const speed = coin.attraction.speed = Math.min(720, coin.attraction.speed + 900 * dt);
@@ -924,7 +941,7 @@ export class Simulation {
   }
 
   private hurt(direction: number): void {
-    if (this.copilotActive || this.player.invulnerable > 0) return;
+    if (this.gameOver || this.player.invulnerable > 0) return;
     this.player.health--;
     this.player.invulnerable = this.config.physics.hitProtection;
     this.pushVelocity = (Math.sign(direction) || -this.player.facing) * HIT_PUSH_SPEED;
@@ -965,9 +982,9 @@ export class Simulation {
     if (this.detachedShots.delete(shot)) this.shots.delete(shot.id);
   }
 
-  private retainAirborneShots(shots: Iterable<Shot>): void {
+  private retainAirborneShots(shots: Iterable<Shot>, time = this.time): void {
     for (const shot of shots) {
-      if (!shot.retired && this.time > shot.birth && this.shotPose(shot)) this.orphanedShots.add(shot);
+      if (!shot.retired && time > shot.birth && shotPosition(shot, time, this.config.enemies.shotLife)) this.orphanedShots.add(shot);
       else this.retireShot(shot);
     }
   }
@@ -982,9 +999,10 @@ export class Simulation {
     return shots;
   }
 
-  private stepTurret(hazard: Encounter, depth: number, start: number, end: number, oldAge: number, dt: number, oldX: number, oldY: number): void {
+  private stepTurret(hazard: Encounter, depth: number, start: number, end: number, oldAge: number, dt: number, oldX: number, oldY: number, stop?: number): void {
     const branch = this.branches[depth]!;
     const source = `${branch.id}/${hazard.id}`, span = end - start;
+    const until = start + span * (stop ?? 1);
     const direction = (shot: Shot): Vector => {
       const speed = Math.hypot(shot.vx, shot.vy);
       return { x: shot.vx / speed, y: shot.vy / speed };
@@ -1017,9 +1035,9 @@ export class Simulation {
     if (this.transition || track.settling) track.samples.length = 0;
     if (span < 0) {
       track.firedAt = null;
-      const historical = !supportMoved && !this.transition ? sampleAim(track.samples, end) : null;
+      const historical = !supportMoved && !this.transition ? sampleAim(track.samples, until) : null;
       if (historical) {
-        track.aim = historical; track.time = end;
+        track.aim = historical; track.time = until;
         return;
       }
     }
@@ -1049,11 +1067,11 @@ export class Simulation {
     };
     const phase = hazard.phase, period = firingPeriod(hazard);
     const first = Math.ceil((start - phase) / period - SHOT_JITTER);
-    const last = Math.floor((end - phase) / period + SHOT_JITTER);
+    const last = Math.floor((until - phase) / period + SHOT_JITTER);
     for (let n = first; span > 0 && n <= last; n++) {
       const id = `${branch.id}/${hazard.id}/${n}`;
       const previous = this.shots.get(id), birth = firingTime(hazard, this.seed, branch.id, n);
-      if (birth < start || birth > end || track.firedAt === birth) continue;
+      if (birth < start || birth > until || (stop !== undefined && birth >= until - 1e-10) || track.firedAt === birth) continue;
       const ratio = Math.max(0, Math.min(1, (birth - start) / (end - start)));
       advance(ratio, true);
       const age = Math.min(this.transitionDuration, oldAge + dt * ratio);
@@ -1093,7 +1111,7 @@ export class Simulation {
         this.shotBuckets.set(key, bucket);
       }
     }
-    advance(1); track.time = end;
+    advance(stop ?? 1); track.time = until;
     const turned = Math.abs(aimDelta(initialAim, track.aim));
     if (track.settling && !supportMoved && span === 0 && turned >= 1e-9) track.revision = this.nextAimRevision++;
     if (turned < 1e-9) track.settling = false;
@@ -1138,6 +1156,7 @@ export class Simulation {
   step(input: Input = EMPTY_INPUT, dt = STEP, reducedEffects = false): void {
     if (this.paused || this.gameOver) return;
     if (!(dt > 0 && dt <= 1 / 30)) throw new Error('Simulation requires a positive fixed step of at most 1/30s');
+    const poweredThrough = (this.copilotUntil - this.realTime) / dt;
     const boostedTime = Math.min(dt, Math.max(0, this.copilotUntil - this.realTime));
     this.realTime += dt;
     if (reducedEffects) this.jumpParticles.length = 0;
@@ -1224,6 +1243,7 @@ export class Simulation {
         const edge = from <= left && x > left ? left : from >= right && x < right ? right : null;
         if (edge === null) continue;
         const ratio = (edge - from) / (x - from);
+        if (ratio < poweredThrough - 1e-9) continue;
         const foot = fromFoot + (proposedFoot - fromFoot) * ratio;
         for (let depth = 0; depth <= this.depth; depth++) {
           if (hazard.x < this.branches[depth]!.forkX || !this.isOrdinaryActive(depth, hazard)) continue;
@@ -1262,18 +1282,14 @@ export class Simulation {
     this.direction = Math.sign(displacement);
     this.maxX = Math.max(this.maxX, this.player.x);
     this.ensurePathCoins(this.player.x - CHUNK, this.player.x + CHUNK * 2);
-    this.collectPowerups(oldX, oldWorldY, oldTime);
+    const acquired = this.collectPowerups(oldX, oldWorldY, oldTime);
     if (Math.abs(this.player.x - 64) > UNIT) this.tutorial.moved = true;
     if (this.transition?.kind === 'merge') this.convertMergeTargets();
     this.stepCoins(dt);
     this.stepMagnet(dt, oldX, oldWorldY);
-    // Clip damage to the vulnerable part of an expiry step, never switch contact.
-    const damageContact = (ax: number, ay: number, bx: number, by: number, width: number, height: number, start = 0, end = 1): number | null => {
-      const protectedThrough = (this.copilotUntil - (this.realTime - dt)) / dt;
-      const skip = Math.max(0, Math.min(1, (protectedThrough - start) / Math.max(1e-12, end - start)));
-      const contact = sweptContact(ax + (bx - ax) * skip, ay + (by - ay) * skip, bx, by, width, height);
-      return contact === null ? null : skip + (1 - skip) * contact;
-    };
+    const poweredWindows: [number, number][] = [];
+    if (poweredThrough > 0) poweredWindows.push([0, poweredThrough]);
+    if (acquired !== null) poweredWindows.push([acquired, Infinity]);
 
     for (const hazard of hazards) {
       if (hazard.x < this.branches[physicalDepth]!.forkX || this.isConverted(physicalDepth, hazard.id)) continue;
@@ -1287,22 +1303,57 @@ export class Simulation {
         }
       }
     }
+    const contacts: { at: number; hazard: Encounter; depth: number; destroy: boolean; x: number; worldY: number; direction: number }[] = [];
     for (const hazard of hazards) {
       const before = this.pose(hazard, oldTime);
       const after = this.pose(hazard);
-      if (!(before.active || after.active) || Math.min(before.x, after.x) > Math.max(oldX, this.player.x) + 26 ||
+      if (Math.min(before.x, after.x) > Math.max(oldX, this.player.x) + 26 ||
         Math.max(before.x, after.x) < Math.min(oldX, this.player.x) - 26) continue;
-      const h = hazard.kind === 'gate' ? 29 : hazard.kind === 'spinner' ? 11 : 17;
+      const beforeH = hazard.kind === 'gate' ? (before.active ? 29 : 4) : hazard.kind === 'spinner' ? 11 : 17;
+      const afterH = hazard.kind === 'gate' ? (after.active ? 29 : 4) : beforeH;
       for (let depth = 0; depth <= this.depth; depth++) {
         if (hazard.x < this.branches[depth]!.forkX || !this.isOrdinaryActive(depth, hazard)) continue;
         if (this.departingSwitchBodies.has(`${this.branches[depth]!.id}/${hazard.id}`)) continue;
-        const contact = damageContact(
-          oldX - before.x, oldWorldY + PLAYER_HEIGHT / 2 - heightAt(depth, before.x, true) - before.y - h / 2,
-          this.player.x - after.x, this.playerWorldY + PLAYER_HEIGHT / 2 - heightAt(depth, after.x) - after.y - h / 2,
-          PLAYER_HURT_WIDTH / 2 + (hazard.kind === 'gate' ? 13 : 9), PLAYER_HURT_HEIGHT / 2 + h / 2,
-        );
-        if (contact !== null) this.hurt((oldX - before.x) * (1 - contact) + (this.player.x - after.x) * contact);
+        const beforeY = heightAt(depth, before.x, true) + before.y, afterY = heightAt(depth, after.x) + after.y;
+        const ax = oldX - before.x, bx = this.player.x - after.x;
+        const ay = oldWorldY + PLAYER_HEIGHT / 2 - beforeY - beforeH / 2;
+        const by = this.playerWorldY + PLAYER_HEIGHT / 2 - afterY - afterH / 2;
+        const width = PLAYER_HURT_WIDTH / 2 + (hazard.kind === 'gate' ? 13 : 9);
+        const height = PLAYER_HURT_HEIGHT / 2 + Math.max(beforeH, afterH) / 2;
+        const hit = sweptContact(ax, ay, bx, by, width, height);
+        if (hit === null) continue;
+        let destroyAt: number | null = null;
+        for (const [start, end] of poweredWindows) {
+          const to = Math.min(1, end);
+          if (start > to) continue;
+          const local = sweptContact(ax + (bx - ax) * start, ay + (by - ay) * start,
+            ax + (bx - ax) * to, ay + (by - ay) * to, width, height);
+          if (local === null) continue;
+          const at = start + (to - start) * local;
+          if (at < end - 1e-9) destroyAt = Math.min(destroyAt ?? 1, at);
+        }
+        const add = (at: number, destroy: boolean): void => {
+          contacts.push({ at, hazard, depth, destroy, x: before.x + (after.x - before.x) * at,
+            worldY: beforeY + (afterY - beforeY) * at, direction: ax + (bx - ax) * at });
+        };
+        if ((before.active || after.active) && (destroyAt === null || hit < destroyAt - 1e-9)) add(hit, false);
+        if (destroyAt !== null) add(destroyAt, true);
       }
+    }
+    for (const contact of contacts.sort((a, b) => a.at - b.at || Number(b.destroy) - Number(a.destroy))) {
+      if (this.gameOver || !this.isOrdinaryActive(contact.depth, contact.hazard)) continue;
+      if (contact.destroy) {
+        if (contact.hazard.kind === 'shooter' && contact.at > 0) {
+          for (let depth = contact.depth; depth <= this.depth; depth++) {
+            if (contact.hazard.x >= this.branches[depth]!.forkX && this.isOrdinaryActive(depth, contact.hazard) &&
+              Math.abs(heightAt(depth, contact.hazard.x) - this.playerWorldY) <= this.attackRange) {
+              this.stepTurret(contact.hazard, depth, oldTime, this.time, oldTransitionAge, dt, oldX, oldWorldY, contact.at);
+            }
+          }
+        }
+        this.convertTarget(contact.depth, contact.hazard, contact.x,
+          { worldY: contact.worldY, time: oldTime + (this.time - oldTime) * contact.at });
+      } else this.hurt(contact.direction);
     }
 
     // Keep the whole swept exit step protected; its starting bounds can still overlap.
@@ -1345,11 +1396,11 @@ export class Simulation {
       const endY = shot.y + shot.vy * (endTime - shot.birth);
       const relativeStartX = oldX + (this.player.x - oldX) * startRatio - startX;
       const relativeEndX = oldX + (this.player.x - oldX) * endRatio - endX;
-      const contact = damageContact(
+      const contact = sweptContact(
         relativeStartX,
         oldWorldY + (worldY - oldWorldY) * startRatio + PLAYER_HEIGHT / 2 - startY,
         relativeEndX,
-        oldWorldY + (worldY - oldWorldY) * endRatio + PLAYER_HEIGHT / 2 - endY, PLAYER_HURT_WIDTH / 2 + 2, PLAYER_HURT_HEIGHT / 2 + 2, startRatio, endRatio,
+        oldWorldY + (worldY - oldWorldY) * endRatio + PLAYER_HEIGHT / 2 - endY, PLAYER_HURT_WIDTH / 2 + 2, PLAYER_HURT_HEIGHT / 2 + 2,
       );
       if (contact !== null) this.hurt(relativeStartX * (1 - contact) + relativeEndX * contact || shot.vx * this.direction);
     }

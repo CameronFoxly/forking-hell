@@ -145,7 +145,7 @@ describe('five action-second Copilot boost', () => {
     expect(game.player.health).toBe(3);
   });
 
-  it('stages during simultaneous body/projectile overlap without disabling immunity or making uncovered switches eligible', () => {
+  it('stages during powered body/projectile overlap, destroys the body and still takes projectile damage', () => {
     const target: Encounter = { id: '0:0', kind: 'patrol', x: 190, phase: 0, period: 3.6 };
     const shooter: Encounter = { id: '0:2', kind: 'shooter', x: 322, phase: .2, period: 3.2 };
     const game = fixture([boost], [target, { ...target, id: '0:1' }, shooter]);
@@ -161,17 +161,19 @@ describe('five action-second Copilot boost', () => {
     game.player.x = target.x;
     game.step();
     expect(game.copilotActive).toBe(true);
-    expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
-    expect(game.events).not.toContain('hit');
+    expect(game.player.health).toBe(2); expect(game.player.invulnerable).toBeGreaterThan(0);
+    expect(game.events).toContain('hit');
+    expect(game.isConverted(1, '0:1')).toBe(true);
     expect([...game.top.staged]).toEqual([target.id]);
     expect(game.events.filter(event => event === 'stage')).toHaveLength(1);
+    game.player.x = 100;
     game.merge(); while (game.transition) game.step();
     expect(game.isConverted(0, target.id)).toBe(true);
     expect(game.isConverted(0, '0:1')).toBe(false);
     expect(game.isConverted(0, shooter.id)).toBe(false);
   });
 
-  it('leaves jumps and branch timing unchanged, and a blocked boosted player still freezes environmental time', () => {
+  it('leaves jumps and branch timing unchanged, and a boosted player blocked at the map edge still freezes environmental time', () => {
     const normal = fixture([]), powered = fixture();
     normal.step(); powered.step();
     for (let n = 0; n < 90; n++) {
@@ -185,10 +187,10 @@ describe('five action-second Copilot boost', () => {
       expect(powered.transition).toEqual(normal.transition);
       expect(powered.playerWorldY).toBe(normal.playerWorldY);
     }
-    const blocked = fixture([boost], [{ id: '0:0', kind: 'gate', x: 300, phase: 0, period: 3.2 }]);
-    blocked.step(); blocked.player.x = 274;
-    ticks(blocked, 60, 1);
-    expect(blocked.player.x).toBe(274); expect(blocked.time).toBe(0);
+    const blocked = fixture();
+    blocked.step(); blocked.player.x = blocked.mapStart + 13;
+    ticks(blocked, 60, -1);
+    expect(blocked.player.x).toBe(blocked.mapStart + 13); expect(blocked.time).toBe(0);
     expect(blocked.copilotRemaining).toBeCloseTo(4);
   });
 
@@ -221,29 +223,35 @@ describe('five action-second Copilot boost', () => {
     game.gameOver = true; expect(game.collectiblesNear(0, 2000)).toEqual([]);
   });
 
-  it('blocks body damage/recoil until exact expiry and does not retroactively hit a player leaving during the final protected step', () => {
+  it('permanently destroys a touched body without recoil, but a fresh body hurts after expiry', () => {
     const hazard: Encounter = { id: '0:0', kind: 'patrol', x: 232, phase: 0, period: 3.6 };
     const game = fixture([boost], [hazard]); game.step(); game.player.x = 232;
     ticks(game, 299);
     expect(game.player.health).toBe(3); expect(game.player.x).toBe(232);
+    expect(game.isConverted(0, hazard.id)).toBe(true);
     game.step();
-    expect(game.copilotRemaining).toBe(0); expect(game.player.health).toBe(2);
+    expect(game.copilotRemaining).toBe(0); expect(game.player.health).toBe(3);
     const departing = fixture([boost], [hazard]); departing.config.enemies.patrolRange = 0;
-    departing.step(); ticks(departing, 299); departing.player.x = 250;
-    departing.step({ ...idle, move: 1 });
-    expect(departing.copilotRemaining).toBe(0); expect(departing.player.health).toBe(3);
+    departing.step(); ticks(departing, 300); departing.player.x = 232; departing.step();
+    expect(departing.copilotRemaining).toBe(0); expect(departing.player.health).toBe(2);
+    expect(departing.isConverted(0, hazard.id)).toBe(false);
   });
 
-  it('blocks actual frozen projectiles and restores collision without adding protection', () => {
+  it('takes damage and recoil from actual frozen projectiles while powered, with ordinary post-hit protection', () => {
     const shooter: Encounter = { id: '0:0', kind: 'shooter', x: 300, phase: .05, period: 3.2 };
     const game = fixture([boost], [shooter]);
     game.step(); ticks(game, 5, 1);
     const shot = [...game.shots.values()].find(s => game.shotPose(s))!;
     expect(shot).toBeDefined();
     game.player.x = game.shotPose(shot)!.x;
-    ticks(game, 294);
-    expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
-    game.step(); expect(game.player.health).toBe(2);
+    game.step();
+    expect(game.copilotActive).toBe(true);
+    expect(game.player.health).toBe(2); expect(game.player.invulnerable).toBe(game.config.physics.hitProtection);
+    const x = game.player.x, time = game.time;
+    game.step();
+    expect(game.player.x).not.toBe(x); expect(game.time).toBe(time);
+    game.player.x = game.shotPose(shot)!.x; game.step();
+    expect(game.player.health).toBe(2);
   });
 
   it('attracts cross-branch and newly materialized coins through contact, flights and exactly-once arrival credit', () => {
