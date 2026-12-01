@@ -1,0 +1,5 @@
+export function copilotPose(time: number): { frame: number; hover: number } {
+  // Match exact signed 100ms boundaries despite fixed-step round-off.
+  const tick = ((Math.floor(time * 10 + 1e-9) % 14) + 14) % 14;
+  return { frame: Math.max(0, tick - 6), hover: Math.round(2 * Math.sin(tick * Math.PI / 7)) };
+}

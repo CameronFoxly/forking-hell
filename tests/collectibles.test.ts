@@ -3,6 +3,7 @@ import { collectibles, COPILOT_DURATION, encounters, firingTime, hazardRadius, S
 import type { Collectible, Encounter, PathCoinSource } from '../src/simulation';
 import { DEFAULTS } from '../src/tuning';
 import { TutorialDemo } from '../src/tutorial';
+import { copilotPose } from '../src/copilot-pickup';
 
 const idle = { move: 0, jump: false, branch: false, merge: false };
 const ticks = (game: Simulation, count: number, move = 0): void => {
@@ -12,6 +13,51 @@ const boost: Collectible = { id: 'copilot:0', kind: 'copilot', x: 64, y: 30 };
 const heart: Collectible = { id: 'heart:0', kind: 'heart', x: 300, y: 30 };
 const fixture = (pickups = [boost], hazards: Encounter[] = [], coins: PathCoinSource = () => []) =>
   new Simulation(42, undefined, (_seed, chunk) => chunk === 0 ? hazards : [], coins, (_seed, cell) => cell ? [] : pickups);
+
+describe('authored Copilot pickup clock and contact', () => {
+  it('holds frame one for 700ms then each remaining frame for 100ms, with stepped integer hover', () => {
+    const hover = [0, 1, 2, 2, 2, 2, 1, 0, -1, -2, -2, -2, -2, -1];
+    for (let tick = -42; tick <= 42; tick++) {
+      const phase = ((tick % 14) + 14) % 14;
+      const expected = { frame: Math.max(0, phase - 6), hover: hover[phase] };
+      for (const fraction of [0, .001, .05, .099999]) expect(copilotPose(tick / 10 + fraction)).toEqual(expected);
+    }
+    expect(copilotPose(.699999).frame).toBe(0);
+    expect(copilotPose(.7).frame).toBe(1);
+    expect(copilotPose(1.399999).frame).toBe(7);
+    expect(copilotPose(1.4)).toEqual({ frame: 0, hover: 0 });
+  });
+
+  it('retraces, holds during idle/pause, and restores the same pose after culling without animating hearts', () => {
+    const game = fixture([{ ...boost, x: 300 }]);
+    game.player.x = 100;
+    const poses = [];
+    for (let i = 0; i < 80; i++) { poses.push(game.collectiblePose(boost)); game.step({ ...idle, move: 1 }); }
+    for (let i = 79; i >= 0; i--) { game.step({ ...idle, move: -1 }); expect(game.collectiblePose(boost)).toEqual(poses[i]); }
+    game.time = .55;
+    const pose = game.collectiblePose(boost);
+    ticks(game, 90); expect(game.collectiblePose(boost)).toEqual(pose);
+    game.setPaused(true); ticks(game, 90, 1); expect(game.collectiblePose(boost)).toEqual(pose);
+    game.collectiblesNear(100_000, 104_000);
+    expect(game.collectiblePose(game.collectiblesNear(0, 600)[0]!)).toEqual({ ...pose, x: 300 });
+    expect(game.collectiblePose(heart, -.8)).toEqual(game.collectiblePose(heart, .2));
+    expect(game.clone().collectiblePose(boost)).toEqual(pose);
+  });
+
+  it('collects at the hovered center and retains the previous hover for swept boundary contact', () => {
+    const raised = fixture([{ ...boost, y: 36 }]); raised.time = .2;
+    raised.step(); expect(raised.copilotActive).toBe(false);
+    const lowered = fixture([{ ...boost, y: 38.5 }]); lowered.time = .9;
+    lowered.step(); expect(lowered.copilotRemaining).toBe(COPILOT_DURATION);
+    const boundary = fixture([{ ...boost, y: 37.5 }]);
+    boundary.player.x = boost.x - 22.9; boundary.time = 1.39;
+    expect(boundary.collectiblePose({ ...boost, y: 37.5 }).y).toBe(36.5);
+    boundary.step({ ...idle, move: 1 });
+    expect(boundary.collectiblePose({ ...boost, y: 37.5 }).y).toBe(37.5);
+    expect(boundary.copilotRemaining).toBe(COPILOT_DURATION);
+    ticks(boundary, 300); expect(boundary.copilotActive).toBe(false);
+  });
+});
 
 describe('run-stable shared collectible placement', () => {
   it('keeps independently randomized quotas separated across seeds, cells and chunk seams with safe native-sized art', () => {

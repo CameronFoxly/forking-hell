@@ -35,6 +35,10 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
+  pickupProbe: (time: number, zoom?: number, scale?: number, reenter?: boolean) => Promise<{
+    authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number;
+    pose: { x: number; y: number; frame: number }; unchanged: boolean;
+  }>;
   graphProbe: (view: { depth?: number; staged?: boolean; merges?: number; collapse?: number; zoom?: number; scale?: number; pan?: number; reenter?: boolean }) => Promise<{
     native: string; filtered: string; screen: string; left: number; top: number; x: number; y: number; pitch: number;
     nodes: { x: number; y: number }[]; lines: { y: number; active: boolean }[];
@@ -76,6 +80,7 @@ class Probe extends Phaser.Scene {
     this.load.atlas('shooter', '/assets/shooter.png', '/assets/shooter.json');
     this.load.spritesheet('walker', '/assets/walker.png', { frameWidth: 26, frameHeight: 26 });
     this.load.atlas('jumper', '/assets/jumper.png', '/assets/jumper.json');
+    this.load.atlas('copilot', '/assets/copilot.png', '/assets/copilot.json');
   }
   create(): void {
     const atlas = parseCharacterAtlas(this.cache.json.get('octocat-atlas'), 130, 135);
@@ -89,6 +94,27 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.pickupProbe = async (time, zoom = 1, scale = 1, reenter = false) => {
+      const pickup = { id: 'copilot:0', kind: 'copilot' as const, x: 200, y: 60 };
+      simulation = new Simulation(42, undefined, () => [], () => [], (_seed, cell) => cell ? [] : [pickup]);
+      simulation.time = time; simulation.paused = true;
+      this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
+      world.camera.zoom = zoom; world.camera.centerY = 49;
+      const before = simulation.collectiblePose(pickup);
+      if (reenter) { world.camera.centerX = 5000; draw(); }
+      world.camera.centerX = 240.7; draw(); crt.suspend();
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
+        texture.snapshot(value => value instanceof HTMLImageElement ? resolve(value.src) : reject(new Error('Pickup snapshot failed')));
+      });
+      const pose = simulation.collectiblePose(pickup);
+      const x = Math.round(pose.x) - 9 - world.sourceLeft, y = world.sourceTop - Math.round(pose.y) - 6;
+      return {
+        authored: await capture(world.authored), filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(),
+        rect: [x, y, 18, 12], screenRect: [world.presentation.x + x * world.presentation.scaleX, world.presentation.y + y * world.presentation.scaleY],
+        pitch: world.presentation.scaleX, pose, unchanged: JSON.stringify(before) === JSON.stringify(pose),
+      };
+    };
     window.graphProbe = async view => {
       const target = { id: '0:0', kind: 'patrol' as const, x: 240, phase: 0, period: 3.6 };
       simulation = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [target], () => [], () => []);

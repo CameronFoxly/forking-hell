@@ -1,5 +1,11 @@
 # Validation
 
+## Authored Copilot pickup and stepped hover
+
+The supplied 144x12 PNG and eight-frame atlas are byte-identical to their attachments. The strict build, **38 focused units** and **20 four-profile browser cases** pass. Checks cover every 700ms/100ms boundary, signed wrap, held integer hover, reversal, idle/pause, culling, clone replay, exact authored RGBA/alpha, native/physical pitch and explicit malformed/missing artwork errors. Contact regressions prove both the hovered center and the previous center at a crossed 100ms boundary are used; five-second duration, hearts, powered rendering and tutorial replay remain intact.
+
+Session `copilot-review/` saves the logs and silent 30fps desktop/native-touch actual gameplay MP4s, screenshots and read-only pose/claim/countdown traces. Both runs stage/merge the opening enemies, approach the real seeded pickup, hold idle, reverse/replay and physically collect it. Each observed buff lasts five action seconds before expiry. The bounded visual review required no correction. No defaults, active browser state or public deployment changed.
+
 ## Continuous graph paths and permanent merge records
 
 The strict build, **44 focused units** and **28 four-profile browser cases** pass. Checks cover captured moving-target X, once-only/no-kill/staging behavior, nested receiving identities, retired versus new forks, chunk eviction, reverse time, clone/tutorial replay and unchanged support/rewards. Native/physical pixel checks cover teal-white-teal active spans, purple inactive paths, filled fork centers, removal of periodic noise, actual conversion notches, collapsing supports and early/mid/late nested connectors. Existing world-star sampling, turret tracking and jumper timing remain covered.

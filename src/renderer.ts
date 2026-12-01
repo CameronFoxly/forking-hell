@@ -3,7 +3,6 @@ import { applyPixelComposition, COLORS as C, text, textWidth, WIDTH, HEIGHT } fr
 import { COIN_HUD, coinFlightPosition } from './coin-flight';
 import type { Simulation } from './simulation';
 import { BRANCH_LIMIT_MESSAGE, COPILOT_DURATION } from './simulation';
-import { COPILOT_PATH } from './copilot-icon';
 import type { CharacterFrame, Clip, HitFlash } from './character';
 import { groundDistance, validateCharacterLighting } from './character-lighting';
 import type { CharacterLighting } from './character-lighting';
@@ -77,17 +76,6 @@ export class WorldRenderer {
     this.g = new Phaser.GameObjects.Graphics(scene);
     this.projectileGraphics = new Phaser.GameObjects.Graphics(scene);
     this.cat = new Phaser.GameObjects.Sprite(scene, 64, floorY, 'octocat').setOrigin(0.5, 1);
-    if (!scene.textures.exists('copilot-pixel')) {
-      const icon = document.createElement('canvas');
-      icon.width = icon.height = 24;
-      const reader = icon.getContext('2d');
-      if (!reader) throw new Error('Collectible artwork needs a 2D image reader.');
-      reader.fillStyle = '#ffffff'; reader.fill(new Path2D(COPILOT_PATH));
-      const pixels = reader.getImageData(0, 0, 24, 24);
-      for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = pixels.data[i]! >= 128 ? 255 : 0;
-      reader.putImageData(pixels, 0, 0);
-      scene.textures.addCanvas('copilot-pixel', icon)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
     scene.cameras.main.setRoundPixels(false);
     this.composition = new Phaser.GameObjects.RenderTexture(scene, 0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0).setVertexRoundMode('off');
     this.composition.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -115,6 +103,13 @@ export class WorldRenderer {
     this.enemyPixels.set('hazards', pixels('hazards'));
     this.turrets = new TurretRenderer(scene, pixels('shooter'));
     validateCharacterLighting(pixels('octocat'), pixels('octocat-lighting'));
+    const copilot = pixels('copilot');
+    if (copilot.width !== 144 || copilot.height !== 12) throw new Error('copilot artwork must be a 144 x 12 sheet.');
+    for (let i = 0; i < 8; i++) {
+      const name = `copilot ${i}.aseprite`, frame = scene.textures.get('copilot').get(name);
+      if (frame.name !== name || frame.cutX !== i * 18 || frame.cutY !== 0 || frame.width !== 18 || frame.height !== 12)
+        throw new Error(`copilot atlas frame ${name} must be an untrimmed 18 x 12 rectangle.`);
+    }
     const colors: Record<number, number> = { 0xa88ae1: C.cyan, 0xdbc3fb: C.white };
     for (const { key, height, names } of [
       { key: 'walker', height: 26, names: [0, 1, 2, 3] },
@@ -497,7 +492,7 @@ export class WorldRenderer {
     const visibleBranches = new Map([...depths].map(depth => [game.branches[depth]!.id, depth]));
     let usedPickups = 0;
     for (const pickup of game.collectiblesNear(this.cameraX - 24, right + 24)) {
-      const x = screenX(pickup.x), y = screenY(pickup.y);
+      const pose = game.collectiblePose(pickup), x = screenX(pose.x), y = screenY(pose.y);
       if (pickup.kind === 'heart') {
         g.fillStyle(C.danger).fillRect(x - 3, y - 4, 3, 5).fillRect(x + 1, y - 4, 3, 5)
           .fillRect(x - 2, y - 2, 5, 5).fillRect(x - 1, y + 3, 3, 1).fillRect(x, y + 4, 1, 1);
@@ -505,8 +500,9 @@ export class WorldRenderer {
       } else {
         g.fillStyle(C.deep).fillRect(x - 13, y - 13, 26, 26);
         g.fillStyle(C.violet).fillRect(x - 13, y + 13, 26, 1);
-        const sprite = this.pickupSprites[usedPickups] ??= new Phaser.GameObjects.Image(this.scene, x, y, 'copilot-pixel');
-        sprite.setPosition(x, y).setTint(C.cyan).setVisible(true);
+        const sprite = this.pickupSprites[usedPickups] ??= new Phaser.GameObjects.Image(this.scene, x, y, 'copilot').setOrigin(.5);
+        sprite.setFrame(`copilot ${pose.frame}.aseprite`).setPosition(x, y).clearTint().setVisible(true);
+        authoredImages.push(sprite);
         usedPickups++;
       }
     }

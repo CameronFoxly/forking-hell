@@ -5,6 +5,7 @@ import { COIN_FLIGHT_TIME, COIN_LAUNCH_INTERVAL, MAX_COIN_FLIGHTS } from './coin
 import type { CoinFlight } from './coin-flight';
 import { aimDelta, recordAim, sampleAim, trackAim, TURRET, turretAim, turretMuzzle } from './turret';
 import type { TurretTrack, Vector } from './turret';
+import { copilotPose } from './copilot-pickup';
 
 export const STEP = 1 / 60;
 export const UNIT = 24;
@@ -400,12 +401,18 @@ export class Simulation {
     return [...this.worldCollectibles.values()].filter(pickup => pickup.x >= minX && pickup.x <= maxX);
   }
 
-  private collectPowerups(oldX: number, oldY: number): void {
+  collectiblePose(pickup: Collectible, time = this.time): { x: number; y: number; frame: number } {
+    const pose = pickup.kind === 'copilot' ? copilotPose(time) : { frame: 0, hover: 0 };
+    return { x: pickup.x, y: pickup.y + pose.hover, frame: pose.frame };
+  }
+
+  private collectPowerups(oldX: number, oldY: number, oldTime: number): void {
     for (const pickup of this.collectiblesNear(this.player.x - CHUNK, this.player.x + CHUNK * 2)) {
       if (pickup.kind === 'heart' && this.player.health >= MAX_HEALTH) continue;
       const radius = pickup.kind === 'heart' ? 4 : 10;
-      if (sweptContact(oldX - pickup.x, oldY + PLAYER_HEIGHT / 2 - pickup.y,
-        this.player.x - pickup.x, this.playerWorldY + PLAYER_HEIGHT / 2 - pickup.y,
+      const before = this.collectiblePose(pickup, oldTime), after = this.collectiblePose(pickup);
+      if (sweptContact(oldX - before.x, oldY + PLAYER_HEIGHT / 2 - before.y,
+        this.player.x - after.x, this.playerWorldY + PLAYER_HEIGHT / 2 - after.y,
         PLAYER_WIDTH / 2 + radius, PLAYER_HEIGHT / 2 + radius) === null) continue;
       this.claimedCollectibles.add(pickup.id); this.worldCollectibles.delete(pickup.id);
       if (pickup.kind === 'copilot') {
@@ -1254,7 +1261,7 @@ export class Simulation {
     this.direction = Math.sign(displacement);
     this.maxX = Math.max(this.maxX, this.player.x);
     this.ensurePathCoins(this.player.x - CHUNK, this.player.x + CHUNK * 2);
-    this.collectPowerups(oldX, oldWorldY);
+    this.collectPowerups(oldX, oldWorldY, oldTime);
     if (Math.abs(this.player.x - 64) > UNIT) this.tutorial.moved = true;
     if (this.transition?.kind === 'merge') this.convertMergeTargets();
     this.stepCoins(dt);

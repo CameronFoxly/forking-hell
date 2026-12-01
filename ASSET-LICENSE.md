@@ -10,6 +10,8 @@ Octocat, GitHub and associated character/trademark rights belong to their respec
 
 ## Original project assets
 
+The supplied Copilot pickup sheet and atlas (`public/assets/copilot.png/json`, original names `copilot_01.png/json`) are CameronFoxly's authored artwork, stored byte-for-byte under the reserved-artwork terms above. All eight 18x12 frames retain their colors, alpha and fixed centered registration. The separately requested 700ms first-frame hold overrides the atlas's 100ms preview duration; subsequent frames retain 100ms. This replaces the previous rasterized Primer Octicon. Copilot trademark rights remain separate.
+
 The supplied jumper sheet and atlas (`public/assets/jumper.png/json`, original names `Jumper_01.png/json`) are CameronFoxly's authored artwork, stored byte-for-byte under the reserved-artwork terms above. All eight 26x36 frames retain their colors, transparent margins and common support origin. The runtime honors the separately requested 33ms action frames and final 200ms frame-seven hold, not the atlas's exported preview durations. Its staged cyan/white appearance is a runtime palette variant. The old generated jumper frames remain only as unused legacy atlas data.
 
 The supplied walker sheet (`public/assets/walker.png`, original name `walker_01.png`) is CameronFoxly's authored artwork, stored byte-for-byte under the reserved-artwork terms above. Its four 26x26 frames retain their original colors, transparent silhouette and order. The staged cyan/white appearance is a runtime palette variant, not a modification to the source file. The old AI-assisted patrol frames remain only as unused legacy atlas data.
@@ -23,7 +25,5 @@ The hazard atlas (`public/assets/hazards.png/json`) including activated palette 
 No reference JPG/GIF, reference scenery, prototype audio, private prototype source or development caches are distributed with the game.
 
 ## Runtime dependency
-
-The Copilot collectible uses the MIT-licensed [Primer Octicons copilot-24 icon](https://github.com/primer/octicons/blob/main/icons/copilot-24.svg), rasterized to a binary-alpha 24-pixel grid. Its source is retained in `src/copilot-icon.ts` and its full GitHub Inc. notice in `public/octicons-LICENSE.md`, included in the static build. GitHub/Copilot trademark rights remain separate; this is not an endorsement.
 
 Phaser 4.2.1 is copyright its contributors and licensed under MIT. Its license notice is retained in the bundled JavaScript and a copy is available in `public/phaser-LICENSE.md`, included in the static build. Development dependencies retain their respective licenses and are not game artwork.
