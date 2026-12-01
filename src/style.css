@@ -61,10 +61,9 @@ body[data-state="entering"] #key-diagram { display: none; }
 #start { padding-inline: 24px; }
 #canvas-ui { container-type: inline-size; }
 #tutorial-panel { position: absolute; inset: 0; }
-.tutorial-actions { position: absolute; bottom: 8%; right: 3%; left: 3%; display: flex; justify-content: center; gap: 6px; }
+.tutorial-actions { position: absolute; bottom: 4%; right: 3%; left: 3%; display: flex; justify-content: center; gap: 6px; }
 .tutorial-actions button { font-size: clamp(10px, 2.4cqw, 14px); padding-inline: clamp(6px, 1.5cqw, 14px); }
 .tutorial-actions kbd { display: inline-block; margin-left: 6px; padding: 2px 4px; border: 1px solid currentColor; color: inherit; }
-#tutorial-navigation-hint { position: absolute; bottom: 1%; width: 100%; margin: 0; text-align: center; font-size: clamp(8px, 1.75cqw, 12px); color: #d5b0ff; }
 body[data-tutorial] #key-diagram { display: grid; gap: 3px; }
 body[data-tutorial] #key-diagram [data-icon] { width: 13px; height: 13px; }
 body[data-tutorial][data-state="paused"] #key-diagram { visibility: hidden; }
@@ -140,7 +139,6 @@ a { color: #d5b0ff; text-decoration-color: #6951a6; text-underline-offset: 4px; 
   body[data-tutorial] #game { margin-bottom: 0; }
   body[data-tutorial] #canvas-ui { overflow: visible; }
   body[data-tutorial] .tutorial-actions { bottom: -58px; }
-  body[data-tutorial] #tutorial-navigation-hint { bottom: -78px; }
   #canvas-ui:has(.overlay:not([hidden])) { overflow: visible; }
   #pause-panel, #game-over {
     inset: 50% 0 auto; transform: translateY(-50%);

@@ -493,6 +493,7 @@ class GameScene extends Phaser.Scene {
           id: hazard.id, kind: hazard.kind, ...simulation.pose(hazard),
         })),
         zoom: this.world.camera.zoom, cameraOrigin: [this.world.camera.originX, this.world.camera.originY],
+        tutorialTypography: structuredClone(this.world.tutorialTypography),
         shakePixels: this.world.shakePixels,
         worldPixelScales: this.world.pixelScales,
         highlightedCopies: this.world.highlightedCopies, tuning: tuningDocument(tuning),
@@ -648,7 +649,7 @@ class GameScene extends Phaser.Scene {
     screenUi.style.top = `${parseFloat(canvas.style.top) + insetY / dpr}px`;
     if (splash.active) introActions.style.transform = `translateX(${splash.frame.titleX * scale / dpr * fit}px)`;
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
-    const point: [number, number] = [tutorial ? .06 : placement.x / WIDTH, tutorial ? .23 : placement.y / HEIGHT];
+    const point: [number, number] = [placement.x / WIDTH, placement.y / HEIGHT];
     const [keyX, keyY] = this.crt.active && u ? monitorPoint(...point, u.curvature, u.hud, showingGame) : point;
     keycaps.style.left = `${Math.round(keyX * canvas.width - insetX) / dpr}px`;
     keycaps.style.top = `${Math.round(keyY * canvas.height - insetY) / dpr}px`;

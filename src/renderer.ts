@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { applyPixelComposition, COLORS as C, text, textWidth, WIDTH, HEIGHT } from './pixel';
+import { applyPixelComposition, COLORS as C, text, textWidth, wrapText, WIDTH, HEIGHT } from './pixel';
 import { COIN_HUD, coinCountScale, coinFlightPosition } from './coin-flight';
 import type { Simulation } from './simulation';
 import { BRANCH_LIMIT_MESSAGE, COPILOT_DURATION } from './simulation';
@@ -24,6 +24,7 @@ export type ViewState = {
 };
 const floorY = 184;
 const WORLD_WIDTH = 1008, WORLD_HEIGHT = 572;
+type TextLine = { text: string; x: number; y: number; size: number; width: number };
 
 export class WorldRenderer {
   private g: Phaser.GameObjects.Graphics;
@@ -63,8 +64,10 @@ export class WorldRenderer {
   readonly camera = new CameraRig();
   private previousGame: Simulation | null = null;
   private tutorialCamera = false;
+  tutorialTypography: { title: TextLine; description: TextLine[] } | null = null;
   private keyOrigin = { x: 0, y: 0, zoom: 1 };
   get keycapPlacement(): { x: number; y: number; scale: number } {
+    if (this.tutorialCamera) return { x: WIDTH * .06, y: 44, scale: 1 };
     return { x: this.camera.x(this.keyOrigin.x), y: this.camera.y(this.keyOrigin.y), scale: this.camera.zoom / this.keyOrigin.zoom };
   }
   private visibleEncounters = new Set<string>();
@@ -292,7 +295,10 @@ export class WorldRenderer {
       this.keyOrigin = { x: this.camera.left + WIDTH * .06 / this.camera.zoom, y: this.camera.top - HEIGHT * .23 / this.camera.zoom, zoom: this.camera.zoom };
     }
     this.tutorialCamera = !!view.lesson;
-    if (!view.lesson) this.camera.update(game.paused || game.gameOver ? 0 : view.delta, {
+    if (view.lesson) {
+      this.camera.reset(game.config.camera);
+      this.camera.centerX += 64 * (1 - (1 - (view.entry?.progress ?? 1)) ** 3);
+    } else this.camera.update(game.paused || game.gameOver ? 0 : view.delta, {
       x: game.player.x, ground: game.playerWorldY - game.player.y,
       axis: game.axis, depth: game.depth, physicalDepth: game.currentDepth, mapStart: game.mapStart,
     }, game.config.camera);
@@ -636,10 +642,11 @@ export class WorldRenderer {
     this.presentation.clear().draw(this.composition);
     this.motion.draw(this.presentation);
     this.presentation.render();
+    this.tutorialTypography = null;
     if (view.started) {
       for (const depth of depths) {
         const y = Math.round(this.camera.y(depth * LANE)) + 10;
-        if (y > 76 && y < 230) text(g, depth ? `FORK ${depth}` : 'MAIN', 12, y, depth === game.currentDepth ? C.cyan : C.muted);
+        if (y > 76 && y < 230) text(g, depth ? `BRANCH ${depth}` : 'MAIN', 12, y, depth === game.currentDepth ? C.cyan : C.muted);
       }
       g = this.hudBand;
       g.fillStyle(C.ink).fillRect(0, 0, WIDTH, 34);
@@ -670,12 +677,13 @@ export class WorldRenderer {
       }
       g = this.hud;
       if (!game.gameOver && view.lesson && !view.entry?.active) {
-        const center = WIDTH / 2, top = 50;
-        for (const [line, value] of [`${view.lesson.number}/${view.lesson.total} ${view.lesson.title}`, view.lesson.caption].entries()) {
-          const width = textWidth(value);
-          const left = Math.round(Math.max(14, Math.min(WIDTH - 14 - width, center - width / 2)));
-          g.fillStyle(C.ink).fillRect(left - 4, top + line * 14 - 3, width + 8, 13);
-          text(g, value, left, top + line * 14, line ? C.pale : C.white);
+        const line = (value: string, y: number, size: number): TextLine => ({ text: value, x: 128, y, size, width: textWidth(value, size) });
+        const title = line(`${view.lesson.number}/${view.lesson.total} ${view.lesson.title}`, 37, .75);
+        const description = wrapText(view.lesson.caption, WIDTH - 148, 1.5).map((value, index) => line(value, 48 + index * 14, 1.5));
+        this.tutorialTypography = { title, description };
+        for (const item of [title, ...description]) {
+          g.fillStyle(C.ink).fillRect(item.x - 4, item.y - 3, item.width + 8, 7 * item.size + 6);
+          text(g, item.text, item.x, item.y, item === title ? C.muted : C.white, item.size);
         }
       }
     }

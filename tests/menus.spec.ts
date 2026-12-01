@@ -334,7 +334,7 @@ test('Main menu cancels pending runs, preserves earned best and supports tutoria
   expect(await best()).toBe(0); expect(await music()).toBe(0);
   expect(await page.evaluate(() => window.forkingHell.coinCollection())).toMatchObject({ pending: 0, flights: [] });
   await page.locator('#tutorial-start').click(); await expect.poll(music).toBe(1);
-  for (let lesson = 0; lesson < 11; lesson++) {
+  for (let lesson = 0; lesson < 7; lesson++) {
     await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
     await page.keyboard.press('ArrowRight');
   }

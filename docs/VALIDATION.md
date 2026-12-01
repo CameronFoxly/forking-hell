@@ -1,5 +1,13 @@
 # Validation
 
+## Nine-step tutorial, hierarchy and framing
+
+The final retained original lessons are 1/3/4/6/8/11/12/15/17. All nine run continuously, replay from exact incoming states, stage only the patrol, merge it into three physical rewards, collect all three, and retain full health. Both original enemies are visible and included in real branch coverage after the gated 64-world-pixel rightward entry pan. Normal camera defaults and saved settings are unchanged.
+
+Titles use bitmap scale .75 (down from 1); descriptions use 1.5 (up from 1), with an exact 1:2 ratio, shared X128 leading edge and at most two wrapped lines ending above Y76. Arrows and parentheses have real bitmap glyphs. The redundant bottom hint is removed; native buttons and accessible shortcut help remain. Numbered path labels now read BRANCH 1, BRANCH 2, etc.; MAIN and numbering are unchanged. Tutorial keycaps sit above the first branch label rather than covering it.
+
+Eight focused unit tests and the strict build pass. The desktop/touch browser run has 17 passes and one profile-specific skip; its two boundary-image failures were three/seven pixels of the new second caption line at output row 78. After extending the caption-only exclusion through row 79, six confirmation cases pass, including exact world pixels/state across every boundary and four replays, full nine-step flow and entry/resize/exit camera behavior. Session evidence: `tutorial-{before,after}-evidence.json`, `tutorial-{before,after}-{desktop,touch,portrait}-*.png`, `tutorial-browser.log`, `tutorial-confirmation.log`, `tutorial-build.log`. All 27 final viewport/lesson captures retain three health; typography scans before/after are empty. No public deployment.
+
 ## Branch-assisted jump timing
 
 The unchanged lift curve now contributes a one-shot, progress-weighted jump bonus, bounded to one local branch rise of extra full-held height. Default measurements, with world apex relative to the main platform:

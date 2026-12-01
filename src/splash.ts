@@ -4,6 +4,7 @@ const clamp = (n: number): number => Math.max(0, Math.min(1, n));
 export function splashFrame(seconds: number) {
   return {
     active: seconds < SPLASH_SECONDS,
+    progress: clamp(seconds / SPLASH_SECONDS),
     titleX: seconds <= 0 ? 0 : -480 * clamp(seconds / .22) ** 3,
     hudY: seconds >= SPLASH_SECONDS ? 0 : -34 * (1 - clamp((seconds - .06) / .24)) ** 3,
   };

@@ -27,6 +27,7 @@ declare global {
         cameraX: number; visibleHazards: number; visibleShots: number; retainedShots: number; visibleEncounters: readonly string[];
         encounterPoses: ({ id: string; kind: import('./simulation').HazardKind } & ReturnType<typeof import('./simulation').hazardPose>)[];
         zoom: number; cameraOrigin: number[];
+        tutorialTypography: import('./renderer').WorldRenderer['tutorialTypography'];
         shakePixels: number;
         worldPixelScales: number[];
         highlightedCopies: number; tuning: ReturnType<typeof import('./tuning').tuningDocument>;

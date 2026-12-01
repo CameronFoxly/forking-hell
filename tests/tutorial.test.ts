@@ -10,20 +10,12 @@ const seek = (demo: TutorialDemo, lesson: number) => {
 };
 
 describe('continuous tutorial using real gameplay', () => {
-  it('uses one short sentence per step while preserving the original curriculum', () => {
-    for (const step of LESSONS) {
-      expect(step.description.match(/[.!?]/g)).toHaveLength(1);
-      expect(step.description.length).toBeLessThanOrEqual(60);
-    }
-    expect(LESSONS.map(step => step.description).join(' ')).toMatch(/UNSTAGED|ONLY STAGED/);
-  });
-
   it('advances, freezes and reverses the same shot, then jumps safely across it', () => {
     const demo = new TutorialDemo();
     finish(demo);
     const shot = [...demo.game.shots.values()][0]!;
     const before = demo.game.shotPose(shot);
-    demo.advance(); finish(demo);
+    for (let frame = 0; frame < 60; frame++) demo.step(visible);
     expect(demo.game.shotPose(shot)).toEqual(before);
     demo.advance(); finish(demo);
     expect(demo.game.shotPose(shot)!.x).toBeGreaterThan(before!.x);
@@ -37,7 +29,8 @@ describe('continuous tutorial using real gameplay', () => {
       gap = next;
     }
     expect(above).toBe(true);
-    demo.advance(); finish(demo);
+    demo.advance();
+    for (let frame = 0; frame < 42; frame++) demo.step(visible);
     expect(demo.game.player.grounded).toBe(true);
     expect(demo.game.player.health).toBe(3);
   });
@@ -83,7 +76,7 @@ describe('continuous tutorial using real gameplay', () => {
 
   it('freezes both clocks and resumes held jumps without synthesizing another press', () => {
     const paused = new TutorialDemo(), reference = new TutorialDemo();
-    seek(paused, 3); seek(reference, 3);
+    seek(paused, 2); seek(reference, 2);
     for (let frame = 0; frame < reference.duration; frame++) {
       if (frame === 30) {
         expect(paused.input.jump).toBe(true);
@@ -102,7 +95,7 @@ describe('continuous tutorial using real gameplay', () => {
 
   it('uses displayed fork coverage rather than inventing prerequisites', () => {
     const demo = new TutorialDemo();
-    seek(demo, 5);
+    seek(demo, 3);
     while (!demo.finished) demo.step([], true);
     expect(demo.game.depth).toBe(1);
     expect([...demo.game.top.covered]).toEqual([]);

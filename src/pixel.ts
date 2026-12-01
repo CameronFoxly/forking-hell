@@ -138,10 +138,27 @@ const FONT: Record<string, string> = {
   '+': '000/010/010/111/010/010/000', '/': '00001/00010/00010/00100/01000/01000/10000',
   '!': '1/1/1/1/1/0/1', '?': '1110/0001/0001/0110/0100/0000/0100',
   '<': '001/010/100/010/001/000/000', '>': '100/010/001/010/100/000/000', '=': '000/111/000/111/000/000/000',
+  '(': '001/010/100/100/100/010/001', ')': '100/010/001/001/001/010/100',
+  '\u2192': '00000/00100/00010/11111/00010/00100/00000',
+  '\u2190': '00000/00100/01000/11111/01000/00100/00000',
+  '\u2191': '00100/01110/10101/00100/00100/00100/00000',
+  '\u2193': '00000/00100/00100/00100/10101/01110/00100',
 };
 
 export function textWidth(value: string, size = 1): number {
   return [...value.toUpperCase()].reduce((width, ch) => width + (FONT[ch] ? FONT[ch]!.split('/')[0]!.length + 1 : 4) * size, 0);
+}
+
+export function wrapText(value: string, width: number, size = 1): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of value.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && textWidth(next, size) > width) { lines.push(line); line = word; }
+    else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
 export function text(g: Phaser.GameObjects.Graphics, value: string, x: number, y: number, color = COLORS.pale, size = 1): void {
