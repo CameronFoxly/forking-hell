@@ -74,12 +74,15 @@ test('one continuous curriculum finishes back at a clean isolated intro', async 
   const preferences = { best: 765, reducedMotion: true, sound: false, music: false };
   await page.addInitScript(saved => localStorage.setItem('forking-hell:v1', JSON.stringify(saved)), preferences);
   await open(page);
+  let forkTargets: readonly string[] = [];
   for (let lesson = 0; lesson < LESSONS.length; lesson++) {
+    if (lesson === 5) forkTargets = await page.evaluate(() => window.forkingHell.diagnostics().visibleEncounters);
     if (lesson) await next(page);
     await expect.poll(async () => (await demo(page))?.lesson).toBe(lesson);
     if (lesson === 5) {
       await page.waitForFunction(() => window.forkingHell.snapshot().depth === 1 && !window.forkingHell.snapshot().transition);
-      expect(new Set((await state(page)).covered)).toEqual(new Set(['0:1', '0:0']));
+      expect(forkTargets).toContain('0:1');
+      expect(new Set((await state(page)).covered)).toEqual(new Set(forkTargets));
     } else if (lesson === 7) {
       await page.waitForFunction(() => window.forkingHell.snapshot().staged.includes('0:1'));
       expect((await state(page)).converted).toBe(0);

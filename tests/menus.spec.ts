@@ -171,6 +171,7 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
   await expect(page.locator('#start')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#game')).toBeFocused();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   await page.keyboard.down('KeyD');
   await expect(page.locator('[data-keycap="right"]')).toHaveClass(/pressed/);
   await page.keyboard.press('Escape');

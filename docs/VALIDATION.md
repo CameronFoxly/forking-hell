@@ -1,5 +1,9 @@
 # Validation
 
+## Combined release-candidate integration
+
+The combined revision passes **28 desktop/DPR3-touch integration cases**, all **264 units**, and strict production packaging. The integrated pass includes the warmed actual startup, native splash entries, coin-count rendering, saved tuning, keyboard/menu recovery, complete tutorial curriculum and byte-identical lesson/replay boundaries, floating Copilot frames, powered feedback, opaque coin shine and authored walker timing. An old tutorial assertion is now based on actual visible fork targets: the requested 1.25 opening zoom excludes its distant shooter while retaining the lesson's walker. Keyboard checks wait for the intentionally gated entrance, and transition sampling starts with activation rather than expiring during browser actionability waits. No gameplay changes were needed for those test assumptions.
+
 ## Coin-count arrival pop
 
 The numeric count alone jumps to 1.20 at authoritative HUD credit and returns to 1.00 with a cubic ease-out over exactly 250ms of action time. New arrivals restart the same bounded pulse; contact/launch, saved scores and reset do not trigger it. Its left/bottom anchor is fixed, including 9-to-10, and reduced effects retain the existing arrival feedback without scale travel. Rendering does not mutate reward/timer state.

@@ -12,20 +12,19 @@ test('native game and tutorial starts slide together, hold both clocks and disca
   for (const mode of ['game', 'tutorial'] as const) {
     await page.evaluate(() => {
       window.entrySamples = [];
-      document.getElementById('game')!.addEventListener('focus', () => {
-        for (const [key, code] of [['d', 'KeyD'], [' ', 'Space']]) document.dispatchEvent(
-          new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
-      }, { once: true });
-      const end = performance.now() + 1000;
       const sample = () => {
         const d = window.forkingHell.diagnostics(), s = window.forkingHell.snapshot();
         window.entrySamples.push({ ...d.splash, x: s.x, time: s.time, health: s.health,
           action: window.forkingHell.coinCollection().actionTime, lesson: window.forkingHell.tutorial()?.lesson ?? null,
           domX: new DOMMatrix(getComputedStyle(document.getElementById('intro-actions')!).transform).m41,
           state: document.body.dataset.state });
-        if (performance.now() < end) requestAnimationFrame(sample);
+        if (d.splash.active) requestAnimationFrame(sample);
       };
-      requestAnimationFrame(sample);
+      document.getElementById('game')!.addEventListener('focus', () => {
+        for (const [key, code] of [['d', 'KeyD'], [' ', 'Space']]) document.dispatchEvent(
+          new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
+        sample();
+      }, { once: true });
     });
     const button = page.locator(mode === 'game' ? '#start' : '#tutorial-start');
     if (isMobile) await button.tap();
