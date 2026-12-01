@@ -334,7 +334,7 @@ export class Simulation {
   private mergeWait = 0;
   private comboFlourished = false;
   private mergeBlocked = false;
-  private jumpFlight: { height: number; age: number; rise: number; holdWindow: number; released: boolean } | null = null;
+  private jumpFlight: { height: number; liftVelocity: number; age: number; rise: number; holdWindow: number; released: boolean } | null = null;
   private shakeAt = -Infinity;
   private branchLimitAt = -Infinity;
   private pushVelocity = 0;
@@ -474,13 +474,17 @@ export class Simulation {
     return this.surfaceAt(this.depth, this.player.x).height + this.player.y;
   }
 
+  private branchLift(age: number): number {
+    return 1 - (1 - Math.min(1, age / this.config.branches.liftDuration)) ** this.config.branches.liftEase;
+  }
+
   private surfaceHeight(depth: number, x: number, parent: number, age: number): number {
     const branch = this.branches[depth]!;
     if (x < branch.forkX) return parent;
     const full = branch.forkBase + (depth * this.lane - branch.forkBase) * Math.min(1, (x - branch.forkX) / this.unit);
     if (!this.transition || depth !== this.depth) return full;
     const t = Math.min(1, age / this.transitionDuration);
-    const lift = this.transition.kind === 'branch' ? 1 - (1 - t) ** this.config.branches.liftEase : 1 - t ** this.config.branches.collapseEase;
+    const lift = this.transition.kind === 'branch' ? this.branchLift(age) : 1 - t ** this.config.branches.collapseEase;
     return parent + (full - parent) * lift;
   }
 
@@ -1180,10 +1184,21 @@ export class Simulation {
     if (jump && (this.player.grounded || this.airJumpReady)) {
       const airborne = !this.player.grounded;
       if (airborne) this.airJumpReady = false;
-      this.player.vy = Math.sqrt(2 * this.config.physics.gravity * this.config.physics.jumpHeight);
+      const speed = Math.sqrt(2 * this.config.physics.gravity * this.config.physics.jumpHeight);
+      let liftVelocity = 0;
+      if (this.transition?.kind === 'branch') {
+        const height = this.surfaceAt(this.depth, this.player.x, this.transitionDuration).height -
+          this.surfaceAt(this.depth - 1, this.player.x).height;
+        // Support displacement is still applied once below. This one-shot reward
+        // follows eased progress, not the lift's early-peaking instantaneous speed.
+        const rise = Math.max(0, height);
+        const limit = Math.sqrt(speed * speed + 2 * this.config.physics.gravity * rise) - speed;
+        liftVelocity = Math.min(limit, rise / this.transitionDuration) * this.branchLift(this.transition.age + dt);
+      }
+      this.player.vy = speed + liftVelocity;
       this.jumpFlight = {
-        height: this.config.physics.jumpHeight, age: 0, rise: 0,
-        holdWindow: this.player.vy / this.config.physics.gravity, released: false,
+        height: this.config.physics.jumpHeight, liftVelocity, age: 0, rise: 0,
+        holdWindow: speed / this.config.physics.gravity, released: false,
       };
       this.player.grounded = false;
       if (!reducedEffects) this.emitJumpParticles(airborne ? 'second' : 'first',
@@ -1196,7 +1211,8 @@ export class Simulation {
       flight.released = true;
       const held = Math.max(0, Math.min(1, (flight.age - dt) / Math.max(dt, flight.holdWindow - dt)));
       const target = flight.height * (0.5 + 0.5 * held);
-      if (this.player.vy > 0) this.player.vy = Math.min(this.player.vy, Math.sqrt(2 * this.config.physics.gravity * Math.max(0, target - flight.rise)));
+      const launch = Math.sqrt(2 * this.config.physics.gravity * target) + flight.liftVelocity;
+      if (this.player.vy > 0) this.player.vy = Math.min(this.player.vy, Math.sqrt(Math.max(0, launch * launch - 2 * this.config.physics.gravity * flight.rise)));
     }
     if (this.transition) {
       this.transition.age += dt;

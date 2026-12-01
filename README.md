@@ -10,6 +10,8 @@ No installation or account needed. Use the **arrow keys** to choose **Enter the 
 
 The pause menu controls **Sound effects** and **Music** independently. Music is off by default; enable it for an original, seamless exploring chiptune soundtrack.
 
+Jump while a fork rises for extra lift. Jumping later in the rise gives a stronger launch; releasing Jump still controls the jump height.
+
 Choose **Main menu** while paused to end the run and return to the title screen or Tutorial. Already-earned personal-best coins are saved; unfinished pickups are not credited.
 
 ## Tune

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Simulation, encounters } from '../src/simulation';
+import { Simulation, STEP, encounters } from '../src/simulation';
 import { DEFAULTS, JUMP_EFFECT_SECTIONS, parseTuning, tuningDocument } from '../src/tuning';
 
 const idle = { move: 0, jump: false, branch: false, merge: false };
@@ -25,13 +25,18 @@ describe('variable jump energy', () => {
     expect(Math.abs(peaks.at(-1)! - height)).toBeLessThan(.15);
     expect(peaks).toEqual([...peaks].sort((a, b) => a - b));
   });
-  it('keeps lift motion out of jump energy and freezes hold progression during explicit pause', () => {
+  it('keeps support transport separate from assisted jump energy and freezes holds during pause', () => {
     for (const hold of [1, 1000]) {
       const game = new Simulation();
       game.branch();
-      let peak = 0;
-      for (let n = 0; n < 90; n++) { game.step({ ...idle, jump: n < hold }); peak = Math.max(peak, game.player.y); }
-      expect(Math.abs(peak - game.config.physics.jumpHeight / (hold === 1 ? 2 : 1))).toBeLessThan(.15);
+      game.step({ ...idle, jump: true });
+      const gravity = game.config.physics.gravity, speed = Math.sqrt(2 * gravity * game.config.physics.jumpHeight);
+      const bonus = game.player.vy + gravity * STEP - speed;
+      const launch = (hold === 1 ? speed / Math.SQRT2 : speed) + bonus;
+      let peak = game.player.y;
+      for (let n = 1; n < 90; n++) { game.step({ ...idle, jump: n < hold }); peak = Math.max(peak, game.player.y); }
+      expect(bonus).toBeGreaterThan(0);
+      expect(Math.abs(peak - launch * launch / (2 * gravity))).toBeLessThan(.15);
       expect(game.time).toBe(0);
     }
     const game = new Simulation(); ticks(game, 4, { ...idle, jump: true, move: -1 });
@@ -40,6 +45,85 @@ describe('variable jump energy', () => {
     game.setPaused(false); ticks(game, 90);
     expect(game.player.grounded).toBe(true);
     expect(game.events.filter(event => event === 'jump')).toHaveLength(1);
+  });
+});
+
+describe('eased branch-assisted takeoff', () => {
+  const quiet = () => new Simulation(123, structuredClone(DEFAULTS), () => [], () => [], () => []);
+  it.each([[.34, 3], [.8, 1], [.2, 5]])('rewards later takeoff at duration %s and easing %s without repeating the bonus', (duration, ease) => {
+    const launches: number[] = [], peaks: number[] = [];
+    for (const phase of [0, .2, .5, .9]) {
+      const game = quiet();
+      game.config.branches.liftDuration = duration; game.config.branches.liftEase = ease;
+      if (phase > 0) { game.branch(); ticks(game, Math.floor(phase * duration / STEP)); }
+      const before = game.playerWorldY, age = game.transition?.age ?? 0;
+      game.step({ ...idle, branch: phase === 0, jump: true });
+      const launch = game.player.vy + game.config.physics.gravity * STEP;
+      launches.push(launch);
+      const transport = game.surfaceAt(1, game.player.x, Math.min(duration, age + STEP)).height -
+        game.surfaceAt(1, game.player.x, age).height;
+      expect(game.playerWorldY - before).toBeCloseTo(transport + launch * STEP - .5 * game.config.physics.gravity * STEP * STEP);
+      let peak = game.playerWorldY;
+      for (let n = 0; n < 600 && !game.player.grounded; n++) {
+        const velocity = game.player.vy;
+        game.step({ ...idle, jump: true, branch: true });
+        if (!game.player.grounded) expect(game.player.vy).toBeCloseTo(velocity - game.config.physics.gravity * STEP);
+        peak = Math.max(peak, game.playerWorldY);
+      }
+      expect(game.player.grounded).toBe(true);
+      expect(game.playerWorldY).toBeCloseTo(game.config.branches.height);
+      expect(game.events.filter(event => event === 'jump')).toHaveLength(1);
+      expect(game.events.filter(event => event === 'land')).toHaveLength(1);
+      expect(game.time).toBe(0);
+      peaks.push(peak);
+    }
+    expect(launches[0]).toBeGreaterThan(Math.sqrt(2 * DEFAULTS.physics.gravity * DEFAULTS.physics.jumpHeight));
+    for (let i = 1; i < launches.length; i++) {
+      expect(launches[i]).toBeGreaterThan(launches[i - 1]!);
+      expect(peaks[i]).toBeGreaterThan(peaks[i - 1]!);
+    }
+  });
+
+  it('caps extreme lift speed, adds no merge/parent-path bonus and spends only the available air jump', () => {
+    const game = quiet(), speed = Math.sqrt(2 * game.config.physics.gravity * game.config.physics.jumpHeight);
+    game.config.branches.height = 120; game.config.branches.liftDuration = .1;
+    game.branch(); ticks(game, 4);
+    game.step({ ...idle, jump: true });
+    const launch = game.player.vy + game.config.physics.gravity * STEP;
+    expect(launch * launch / (2 * game.config.physics.gravity)).toBeLessThanOrEqual(game.config.physics.jumpHeight + game.config.branches.height);
+    expect(game.airJumpAvailable).toBe(true);
+    game.step({ ...idle, jump: true, jumpPressed: true });
+    expect(game.airJumpAvailable).toBe(false);
+    game.step({ ...idle, jump: true, jumpPressed: true });
+    expect(game.events.filter(event => event === 'air-jump')).toHaveLength(1);
+    ticks(game, 180);
+    expect(game.player.grounded).toBe(true); expect(game.airJumpAvailable).toBe(true);
+    game.merge(); game.step({ ...idle, jump: true });
+    expect(game.player.vy + game.config.physics.gravity * STEP).toBeCloseTo(speed);
+
+    const parent = quiet(); parent.branch(); ticks(parent, 5);
+    parent.player.x = parent.top.forkX - 1;
+    parent.step({ ...idle, jump: true });
+    expect(parent.player.vy + parent.config.physics.gravity * STEP).toBeCloseTo(speed);
+  });
+
+  it('preserves assisted release energy and launch state through pause, clone and lift completion', () => {
+    const game = quiet(); game.branch(); ticks(game, 10); game.step({ ...idle, jump: true });
+    const copy = game.clone();
+    game.setPaused(true);
+    const before = structuredClone(game.player);
+    ticks(game, 60, { ...idle, jump: true, branch: true });
+    expect(game.player).toEqual(before);
+    game.setPaused(false);
+    for (let n = 0; n < 180; n++) {
+      const input = { ...idle, move: n < 10 ? -1 : n < 20 ? 1 : 0 };
+      game.step(input); copy.step(input);
+      expect(game.player).toEqual(copy.player);
+      expect(game.playerWorldY).toBe(copy.playerWorldY);
+      expect(game.transition).toEqual(copy.transition);
+    }
+    expect(game.player.grounded).toBe(true);
+    expect(game.time).toBeCloseTo(0);
   });
 });
 

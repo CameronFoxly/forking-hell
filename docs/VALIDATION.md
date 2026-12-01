@@ -1,5 +1,21 @@
 # Validation
 
+## Branch-assisted jump timing
+
+The unchanged lift curve now contributes a one-shot, progress-weighted jump bonus, bounded to one local branch rise of extra full-held height. Default measurements, with world apex relative to the main platform:
+
+| Takeoff | Initial velocity (px/s) | World apex (px) | Ballistic rise above support (px) |
+|---|---:|---:|---:|
+| Ordinary | 275.97 | 55.99 | 55.99 |
+| Simultaneous branch/jump | 292.46 | 120.89 | 62.89 |
+| Early, 0.067s into lift | 343.08 | 144.54 | 86.54 |
+| Mid, 0.167s | 382.23 | 165.42 | 107.42 |
+| Late, 0.300s | 393.71 | 171.97 | 113.97 |
+
+Tap/hold measurements also cover 0.8s linear and 0.2s power-5 lifts. Later launch is strictly stronger, all cases land safely, and stationary branching/jumping leaves environmental time at zero. Tests verify exactly-once support transport, no repeated/third-jump bonus, one-rise energy bounds, no merge/parent-path bonus, pause/clone equality, release energy and continuous lift completion.
+
+All **269 unit tests** and the strict build pass. Focused native keyboard/DPR3 multi-touch checks cover ordinary double-jump limits, combined/later takeoff and landing; full tutorial/replay checks remain intact. Default-tuning native captures measured simultaneous world apex 120.89px and later apex 170.72px desktop / 171.95px touch, with no simulation injection. The browser regression uses an explicit 0.8s lift to leave a reliable native-input timing window under tracing; exact default/nondefault timing is measured in fixed-step tests.
+
 ## Explicit intro-menu selection
 
 The intro now starts only through fresh Enter/Space or button click/tap. All four arrows cycle visible focus between Enter the graph and Tutorial; unrelated typing/gameplay keys do not start either mode. The primary action receives initial focus, while native Tab, focused Tune controls, modifier shortcuts and browser navigation remain intact. Both entry paths consume held activation/movement keys through settlement; returning from a run restores the primary choice and early tutorial exit restores Tutorial.
