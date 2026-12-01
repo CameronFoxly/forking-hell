@@ -190,7 +190,7 @@ describe('contact-only pickup and HUD arrival transactions', () => {
   });
 
   it('accelerates into the same fixed HUD target after camera pan/zoom or offscreen entry', () => {
-    const flight = { id: 'a', originId: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false };
+    const flight = { id: 'a', originId: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false, rotationTime: 0, phase: 0 };
     for (const origin of [{ x: 220, y: 220 }, { x: -10000, y: 400 }, { x: 700, y: -200 }]) {
       const a = coinFlightPosition(flight, origin);
       const b = coinFlightPosition({ ...flight, age: .35 }, origin);
@@ -202,7 +202,7 @@ describe('contact-only pickup and HUD arrival transactions', () => {
   });
 
   it('pulls toward the HUD in the first frames without teleporting or overshooting close origins', () => {
-    const flight = { id: 'a', originId: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false };
+    const flight = { id: 'a', originId: 'a', x: 20, y: 5, startedAt: 0, age: 0, duration: .7, reduced: false, rotationTime: 0, phase: 0 };
     for (const origin of [{ x: 235, y: 174 }, { x: 70, y: 39 }, { x: 475, y: 265 }]) {
       const positions = [0, STEP, 3 * STEP, .175, .35, .525, .7].map(age => coinFlightPosition({ ...flight, age }, origin));
       expect(positions[0]).toEqual({ ...origin, alpha: 1 });

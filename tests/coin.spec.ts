@@ -89,6 +89,8 @@ test('pause freezes a live pickup, and tutorial exit/restart cancel pending arri
     };
     requestAnimationFrame(sample);
   }));
+  // The acquisition flash ends after presentation even when the action clock is paused.
+  await page.waitForFunction(() => window.forkingHell.coinCollection().screen.every(coin => !coin.flash));
   const before = await page.evaluate(() => window.forkingHell.coinCollection());
   expect(before.flights.length).toBeGreaterThan(0);
   await page.waitForTimeout(200);
@@ -106,7 +108,7 @@ test('rendered pickup follows camera changes yet lands on the fixed coin icon', 
   await page.waitForFunction(() => !!window.coinFlightProbe);
   for (const [zoom, pan, scale] of [[.5, -900, 1], [.88, 140, 2], [1, 1200, 3]]) {
     const frame = await page.evaluate(async ({ zoom, pan, scale }) => window.coinFlightProbe(zoom!, pan!, scale!), { zoom, pan, scale });
-    expect(frame.endpoint).toEqual({ id: 'render-coin', ...COIN_HUD, alpha: 1 });
+    expect(frame.endpoint).toMatchObject({ id: 'render-coin', ...COIN_HUD, alpha: 1 });
     expect(frame.changedGold).toHaveLength(4);
     for (const pixels of frame.changedGold) expect(pixels).toBeGreaterThan(5);
     for (const pixels of frame.earlyPixels) expect(pixels.count).toBeGreaterThan(5);

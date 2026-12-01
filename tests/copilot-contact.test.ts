@@ -96,20 +96,21 @@ describe('Copilot contact destruction', () => {
     game.step({ ...idle, move: 1 });
     expect(game.copilotRemaining).toBe(0);
     expect(game.isConverted(0, target.id)).toBe(entry < .5);
-    expect(game.player.health).toBe(entry < .5 ? 3 : 2);
+    expect(game.player.health).toBe(3);
     expect(drops(game)).toHaveLength(entry < .5 ? 3 : 0);
   });
 
-  it('does not bridge an expiry-to-refresh gap with destruction or immunity', () => {
+  it('keeps offensive expiry-to-refresh gaps but protects health during the damage grace period', () => {
     const travel = 120 * STEP * 1.25, start = target.x - 19 - travel * .5;
     const game = scene(target, [boost, { ...boost, id: 'copilot:1', x: start + 23 + travel * .75 }]);
     game.config.character.speed = 120; game.step();
     game.realTime += COPILOT_DURATION - STEP / 4; game.player.x = start;
     game.step({ ...idle, move: 1 });
     expect(game.copilotRemaining).toBe(COPILOT_DURATION);
-    expect(game.player.health).toBe(2);
+    expect(game.player.health).toBe(3);
     expect(game.isConverted(0, target.id)).toBe(true);
-    expect(game.events.slice(-2)).toEqual(['hit', 'destroy']);
+    expect(game.events).not.toContain('hit');
+    expect(game.events.at(-1)).toBe('destroy');
   });
 
   it('pops from the actual airborne jumper and leaves a visible physical launch before magnet pickup and arrival credit', () => {
@@ -132,7 +133,7 @@ describe('Copilot contact destruction', () => {
     expect(game.events.filter(event => event === 'coin')).toHaveLength(3);
   });
 
-  it('retains existing airborne shooter rays, including damage, but never fires again after contact or rewind', () => {
+  it('retains airborne shooter rays without bypassing Copilot immunity and never fires again after contact or rewind', () => {
     const hazard: Encounter = { ...target, kind: 'shooter', phase: .05 }, game = scene(hazard);
     game.step(); ticks(game, 4, 1);
     const shot = [...game.shots.values()].find(shot => game.shotPose(shot))!;
@@ -143,7 +144,7 @@ describe('Copilot contact destruction', () => {
     expect(game.shotPose(shot)).not.toBeNull();
     expect(shot).toMatchObject(ray);
     game.player.x = game.shotPose(shot)!.x; game.step();
-    expect(game.player.health).toBe(2);
+    expect(game.player.health).toBe(3);
     ticks(game, 130, 1); ticks(game, 160, -1); ticks(game, 160, 1);
     expect(game.shots.size).toBe(count);
     expect(game.shotPose(shot)).toBeNull();

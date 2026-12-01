@@ -1,6 +1,6 @@
 import { expect, test } from './browser-fixture';
 
-test('all world coin frames retain authored RGBA, centered registration and native pitch without added shimmer', async ({ page }) => {
+test('all world coin frames retain authored RGBA, native registration and pitch without added shimmer', async ({ page }) => {
   test.skip(Boolean(process.env.PREVIEW_URL), 'Controlled renderer fixture is not distributed.');
   await page.goto('/tests/render-fixture.html'); await page.waitForFunction(() => !!window.coinArtProbe);
   const results = await page.evaluate(async () => {
@@ -19,9 +19,9 @@ test('all world coin frames retain authored RGBA, centered registration and nati
       const legacyGlint = await read((await window.coinArtProbe({ ...view, actionTime: Math.PI / 6, shimmer: 1 })).filtered);
       const [left, top] = probe.rect;
       let nativeWrong = 0, paletteWrong = 0, physicalWrong = 0, outsideChanged = 0, shimmerChanged = 0, checked = 0;
-      for (let y = -2; y < 18; y++) for (let x = -2; x < 14; x++) {
-        const source = (y * 60 + frame * 12 + x) * 4, target = ((top! + y) * filtered.width + left! + x) * 4;
-        const inside = x >= 0 && x < 12 && y >= 0 && y < 16;
+      for (let y = -2; y < 14; y++) for (let x = -2; x < 12; x++) {
+        const source = (y * 50 + frame * 10 + x) * 4, target = ((top! + y) * filtered.width + left! + x) * 4;
+        const inside = x >= 0 && x < 10 && y >= 0 && y < 12;
         if (inside && [0, 1, 2, 3].some(channel => authored.data[target + channel] !== sheet.data[source + channel])) nativeWrong++;
         if (inside && sheet.data[source + 3]) {
           if ([0, 1, 2].some(channel => filtered.data[target + channel] !== sheet.data[source + channel])) paletteWrong++;
@@ -29,9 +29,9 @@ test('all world coin frames retain authored RGBA, centered registration and nati
         if ([0, 1, 2, 3].some(channel => filtered.data[target + channel] !== legacyGlint.data[target + channel])) shimmerChanged++;
       }
       const [sx, sy] = probe.screenRect, pitch = probe.pitch;
-      for (let y = Math.ceil(sy!); y < sy! + 16 * pitch; y++) for (let x = Math.ceil(sx!); x < sx! + 12 * pitch; x++) {
+      for (let y = Math.ceil(sy!); y < sy! + 12 * pitch; y++) for (let x = Math.ceil(sx!); x < sx! + 10 * pitch; x++) {
         const u = (x + .5 - sx!) / pitch, v = (y + .5 - sy!) / pitch;
-        if (u < 0 || u >= 12 || v < 0 || v >= 16 || Math.abs(u - Math.round(u)) < 1 / 16 || Math.abs(v - Math.round(v)) < 1 / 16) continue;
+        if (u < 0 || u >= 10 || v < 0 || v >= 12 || Math.abs(u - Math.round(u)) < 1 / 16 || Math.abs(v - Math.round(v)) < 1 / 16) continue;
         const source = ((top! + Math.floor(v)) * filtered.width + left! + Math.floor(u)) * 4, target = (y * screen.width + x) * 4;
         if ([0, 1, 2, 3].some(channel => filtered.data[source + channel] !== screen.data[target + channel])) physicalWrong++;
         checked++;
@@ -48,7 +48,7 @@ test('all world coin frames retain authored RGBA, centered registration and nati
   }
 });
 
-test('HUD and flights use static native art; reduced effects hold the first authored world frame', async ({ page }) => {
+test('HUD uses static native art and flights use native rotation; reduced effects hold the first world frame', async ({ page }) => {
   test.skip(Boolean(process.env.PREVIEW_URL), 'Controlled renderer fixture is not distributed.');
   await page.goto('/tests/render-fixture.html'); await page.waitForFunction(() => !!window.coinArtProbe);
   const results = await page.evaluate(async () => {
@@ -58,21 +58,24 @@ test('HUD and flights use static native art; reduced effects hold the first auth
       const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
       return context.getImageData(0, 0, image.width, image.height);
     };
-    const source = await read('/assets/coin-static.png'), results = [];
+    const icon = await read('/assets/coin-static.png'), strip = await read('/assets/coin.png'), results = [];
     for (const time of [-.6, 0, .4]) for (const [zoom, scale] of [[1, 1], [.6, 3], [1.25, 3]] as const) {
       const probe = await window.coinArtProbe({ time, zoom, scale, flightAge: .15 });
       const screen = await read(probe.screen);
       for (const [kind, rect] of [['hud', probe.hudRect], ['flight', probe.flightRect!]] as const) {
-        let wrong = 0, checked = 0;
+        const source = kind === 'hud' ? icon : strip;
+        const offset = kind === 'hud' ? 0 : probe.flightFrame! * 10;
+        let wrong = 0, checked = 0, opaque = 0;
         const [left, top] = rect;
-        for (let y = 0; y < 16; y++) for (let x = 0; x < 12; x++) {
-          const at = (y * 12 + x) * 4;
+        for (let y = 0; y < 12; y++) for (let x = 0; x < 10; x++) {
+          const at = (y * source.width + offset + x) * 4;
           if (!source.data[at + 3]) continue;
+          opaque++;
           const target = (Math.floor(top! + (y + .5) * scale) * screen.width + Math.floor(left! + (x + .5) * scale)) * 4;
           if ([0, 1, 2, 3].some(channel => screen.data[target + channel] !== source.data[at + channel])) wrong++;
           checked++;
         }
-        results.push({ kind, time, zoom, scale, wrong, checked });
+        results.push({ kind, time, zoom, scale, wrong, checked, opaque });
       }
     }
     const a = await window.coinArtProbe({ time: 0, reduced: true, kind: 'drop' });
@@ -81,7 +84,8 @@ test('HUD and flights use static native art; reduced effects hold the first auth
   });
   for (const result of results.results) {
     expect(result.wrong, JSON.stringify(result)).toBe(0);
-    expect(result.checked).toBeGreaterThan(100);
+    expect(result.checked).toBe(result.opaque);
+    expect(result.opaque).toBeGreaterThan(20);
   }
   expect(results.reducedHeld).toBe(true);
 });
@@ -95,7 +99,7 @@ test('missing or malformed coin artwork uses the explicit game error screen', as
     const response = await page.request.get('/assets/coin.png');
     await route.fulfill({ contentType: 'image/png', body: await response.body() });
   });
-  await page.reload(); await expect(page.locator('#error-message')).toContainText('coin-static artwork must be a 12 x 16 image');
+  await page.reload(); await expect(page.locator('#error-message')).toContainText('coin-static artwork must be a 10 x 12 image');
 });
 
 test('authored world, HUD and flight pixels still receive the common color correction', async ({ page }) => {
@@ -115,10 +119,11 @@ test('authored world, HUD and flight pixels still receive the common color corre
     const after = await read((await window.coinArtProbe({ ...view, hues })).screen);
     const results = [];
     for (const [kind, rect] of [['world', baseline.screenRect], ['hud', baseline.hudRect], ['flight', baseline.flightRect!]] as const) {
-      const source = await read(kind === 'world' ? '/assets/coin.png' : '/assets/coin-static.png');
+      const source = await read(kind === 'hud' ? '/assets/coin-static.png' : '/assets/coin.png');
+      const offset = kind === 'flight' ? baseline.flightFrame! * 10 : 0;
       let changed = 0, wrong = 0, whiteChanged = 0;
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 12; x++) {
-        const from = (y * source.width + x) * 4;
+      for (let y = 0; y < 12; y++) for (let x = 0; x < 10; x++) {
+        const from = (y * source.width + offset + x) * 4;
         if (!source.data[from + 3]) continue;
         const at = (Math.floor(rect[1]! + y + .5) * before.width + Math.floor(rect[0]! + x + .5)) * 4;
         const color = before.data[at]! << 16 | before.data[at + 1]! << 8 | before.data[at + 2]!;
@@ -132,7 +137,7 @@ test('authored world, HUD and flight pixels still receive the common color corre
     return { results, reset: (await window.coinArtProbe(view)).screen === baseline.screen };
   });
   for (const result of results.results) {
-    expect(result.changed).toBeGreaterThan(50);
+    expect(result.changed).toBeGreaterThan(20);
     expect(result.wrong, result.kind).toBe(0);
     expect(result.whiteChanged, result.kind).toBe(0);
   }

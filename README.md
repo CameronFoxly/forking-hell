@@ -24,9 +24,9 @@ Stage switches on the top branch, then merge to turn the corresponding bugs into
 
 Your collected **AI Credits** total is your score: each counts only when its pickup reaches the HUD, not on initial contact. Distance and destroyed enemies award no separate points. Choose **Main menu** while paused to end the run and retain its eligible personal best; unfinished pickups are not credited.
 
-World AI Credits use an authored pixel-art loop that freezes and reverses with environmental time, including dropped credits. Their shine is baked in; the HUD and pickup flights use the matching static icon. Reduced effects holds the first world frame.
+World AI Credits use an authored pixel-art loop that freezes and reverses with environmental time, including dropped credits. Their shine is baked in. Collection flashes the current silhouette white for one displayed frame, then rotation continues on forward action time throughout the flight. The stationary HUD uses the matching static icon; reduced effects holds frame zero and substitutes an in-place fade.
 
-Hearts restore one health, up to three. Copilot grants five action-seconds of double movement speed, bug-contact destruction and attraction for AI Credits; projectiles still hurt. Its violet/cyan/white colors change at 12 Hz; reduced effects keeps a steady cyan appearance.
+Hearts restore one health, up to three. Copilot grants five action-seconds of double movement speed, bug-contact destruction, attraction for AI Credits and immunity to enemies and projectiles. Damage immunity continues for 0.25 seconds after its visible countdown ends; other effects do not. Its violet/cyan/white colors change at 12 Hz; reduced effects keeps a steady cyan appearance without changing protection.
 
 The pause menu controls **Sound effects** and **Music** independently. Music defaults **on**, preserving any saved off choice, and starts only after gameplay entry and browser audio permission. Music stays silent in the main menu, tutorial, pause and results; gameplay resumes its original exploring chiptune soundtrack. Heart pickups play a gentle ascending success cue; Copilot uses a fuller success fanfare.
 

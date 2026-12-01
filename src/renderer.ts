@@ -13,7 +13,7 @@ import { starsInView } from './starfield';
 import { TurretRenderer } from './turret-shader';
 import { TURRET } from './turret';
 import { walkerFrame } from './walker';
-import { COIN_ART, coinFrame } from './coin-appearance';
+import { COIN_ART, COIN_REST_HEIGHT, coinBottomProfiles, coinDropTop, coinFrame } from './coin-appearance';
 import type { SplashFrame } from './splash';
 
 export type ViewState = {
@@ -28,6 +28,7 @@ const WORLD_WIDTH = 1008, WORLD_HEIGHT = 572;
 type TextLine = { text: string; x: number; y: number; size: number; width: number };
 
 export class WorldRenderer {
+  private coinBottoms: number[][];
   private g: Phaser.GameObjects.Graphics;
   private projectileGraphics: Phaser.GameObjects.Graphics;
   private coinSprites: Phaser.GameObjects.Image[] = [];
@@ -41,7 +42,10 @@ export class WorldRenderer {
   private pickupLayer: Phaser.GameObjects.RenderTexture;
   private pickupAuthored: Phaser.GameObjects.RenderTexture;
   private pickupPalette: ReturnType<typeof applyPixelComposition>;
-  readonly coinFlightScreens: { id: string; x: number; y: number; alpha: number }[] = [];
+  readonly coinFlightScreens: { id: string; x: number; y: number; alpha: number; frame: number; flash: boolean }[] = [];
+  readonly coinDraws: { id: string; x: number; y: number; frame: number; flash: boolean }[] = [];
+  private readonly flashedCoins = new Set<string>();
+  private readonly flashingCoins = new Set<string>();
   private cat: Phaser.GameObjects.Sprite;
   private enemies: Phaser.GameObjects.Image[] = [];
   private usedEnemies = 0;
@@ -131,8 +135,9 @@ export class WorldRenderer {
     for (let i = 0; i < COIN_ART.frames; i++) {
       const frame = scene.textures.get('coin').get(i);
       if (Number(frame.name) !== i || frame.cutX !== i * COIN_ART.width || frame.cutY !== 0 ||
-        frame.width !== COIN_ART.width || frame.height !== COIN_ART.height) throw new Error(`coin frame ${i} must be an untrimmed 12 x 16 rectangle.`);
+        frame.width !== COIN_ART.width || frame.height !== COIN_ART.height) throw new Error(`coin frame ${i} must be an untrimmed ${COIN_ART.width} x ${COIN_ART.height} rectangle.`);
     }
+    this.coinBottoms = coinBottomProfiles(pixels('coin'));
     const copilot = pixels('copilot');
     if (copilot.width !== 144 || copilot.height !== 12) throw new Error('copilot artwork must be a 144 x 12 sheet.');
     for (let i = 0; i < 8; i++) {
@@ -246,6 +251,23 @@ export class WorldRenderer {
     }
   }
 
+  private flashCoin(sprite: Phaser.GameObjects.Image, id: string, acquired: boolean, game: Simulation): boolean {
+    sprite.clearTint();
+    const flash = acquired && !this.flashedCoins.has(id);
+    if (flash) {
+      sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      if (!this.flashingCoins.has(id)) {
+        this.flashingCoins.add(id);
+        // A simulation tick is not a displayed frame. Acknowledge only presentation.
+        this.scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => {
+          if (this.previousGame !== game) return;
+          this.flashingCoins.delete(id); this.flashedCoins.add(id);
+        });
+      }
+    }
+    return flash;
+  }
+
   private drawCoinFlights(game: Simulation, view: ViewState): void {
     const g = this.pickupGraphics.clear();
     this.coinFlightScreens.length = 0;
@@ -266,15 +288,18 @@ export class WorldRenderer {
         y: this.presentation.y / this.outputScale + (-Math.round(flight.y) + this.sourceTop) * this.camera.zoom,
       };
       const position = coinFlightPosition(flight, origin, view.reducedMotion);
-      this.coinFlightScreens.push({ id: flight.id, ...position });
       if (!view.reducedMotion && !flight.reduced && flight.age > .08) {
         for (const age of [.04, .08]) {
           const tail = coinFlightPosition({ ...flight, age: flight.age - age }, origin);
           g.fillStyle(C.gold, age === .04 ? .35 : .15).fillRect(tail.x - 1, tail.y - 1, 2, 2);
         }
       }
-      const sprite = this.flightSprites[sprites.length] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, 'coin-static').setOrigin(.5);
-      sprite.setPosition(position.x, position.y).setAlpha(position.alpha).setVisible(true);
+      const sprite = this.flightSprites[sprites.length] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, 'coin').setOrigin(.5);
+      const frame = view.reducedMotion || flight.reduced ? 0 : coinFrame(flight.rotationTime + flight.age, flight.phase);
+      sprite.setPosition(position.x, position.y).setFrame(frame).setAlpha(position.alpha).setVisible(true);
+      const flash = this.flashCoin(sprite, flight.id, true, game);
+      if (flash) sprite.setAlpha(1);
+      this.coinFlightScreens.push({ id: flight.id, frame, ...position, flash, alpha: flash ? 1 : position.alpha });
       sprites.push(sprite);
     }
     for (const impact of game.coinImpacts) {
@@ -305,9 +330,13 @@ export class WorldRenderer {
     if (game !== this.previousGame) {
       if (!view.lesson || !this.tutorialCamera) this.camera.reset(game.config.camera);
       this.motion.reset(); this.ghostPoses = []; this.previousGame = game;
+      this.flashedCoins.clear(); this.flashingCoins.clear();
       this.keyOrigin = { x: this.camera.left + WIDTH * .06 / this.camera.zoom, y: this.camera.top - HEIGHT * .23 / this.camera.zoom, zoom: this.camera.zoom };
     }
     this.tutorialCamera = !!view.lesson;
+    for (const id of this.flashedCoins) {
+      if (!game.coins.has(id) && !game.coinFlights.some(flight => flight.id === id)) this.flashedCoins.delete(id);
+    }
     if (view.lesson) {
       this.camera.reset(game.config.camera);
       this.camera.centerX += 64 * (1 - (1 - (view.entry?.progress ?? 1)) ** 3);
@@ -540,16 +569,26 @@ export class WorldRenderer {
     }
     for (let i = usedPickups; i < this.pickupSprites.length; i++) this.pickupSprites[i]!.setVisible(false);
     let usedCoins = 0;
+    this.coinDraws.length = 0;
     for (const coin of game.coinsNear(this.cameraX - 20, right + 20)) {
       if (coin.collected) continue;
       const depth = visibleBranches.get(coin.branchId);
       if (depth === undefined && !coin.attraction) continue;
       const x = screenX(coin.x);
-      const y = screenY(game.coinWorldY(coin));
+      const time = coin.pickupAt ? coin.pickupAt.worldTime + game.realTime - coin.pickupAt.actionTime : game.time;
+      const frame = view.reducedMotion ? 0 : coinFrame(time, coin.phase);
+      const y = coin.kind === 'drop'
+        ? coinDropTop(x - COIN_ART.width / 2, game.coinWorldY(coin) - COIN_REST_HEIGHT, this.coinBottoms[frame]!,
+          coin.attraction || depth === undefined ? undefined : x => game.surfaceAt(depth, x).height) + COIN_ART.height / 2
+        : screenY(game.coinWorldY(coin));
       const sprite = this.coinSprites[usedCoins++] ??= new Phaser.GameObjects.Image(this.scene, x, y, 'coin').setOrigin(.5);
-      sprite.setPosition(x, y).setFrame(view.reducedMotion ? 0 : coinFrame(game.time, coin.phase)).setVisible(true);
+      sprite.setPosition(x, y).setFrame(frame).setVisible(true);
+      const flash = this.flashCoin(sprite, coin.id, !!coin.pickupAt, game);
+      this.coinDraws.push({ id: coin.id, frame, flash,
+        x: this.presentation.x / this.outputScale + (x - this.sourceLeft) * this.camera.zoom,
+        y: this.presentation.y / this.outputScale + (y + this.sourceTop) * this.camera.zoom });
       authoredImages.push(sprite);
-      this.motion.sprite(`coin:${coin.id}`, sprite, coin.x, game.coinWorldY(coin));
+      this.motion.sprite(`coin:${coin.id}`, sprite, coin.x, -y);
     }
     for (let i = usedCoins; i < this.coinSprites.length; i++) this.coinSprites[i]!.setVisible(false);
     this.renderedShots = 0;

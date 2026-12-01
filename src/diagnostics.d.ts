@@ -8,6 +8,7 @@ declare global {
         input: import('./simulation').Input; actionTime: number; total: number;
       } | null;
       snapshot(): {
+        seed: number;
         x: number; y: number; time: number; depth: number; health: number; mapStart: number;
         paused: boolean; staged: string[]; converted: number; coinCount: number; started: boolean; gameOver: boolean; branchLimit: boolean;
         transition: 'branch' | 'merge' | null; animation: { clip: string; index: number; facing: number; hitFlash: import('./character').HitFlash };
@@ -18,8 +19,9 @@ declare global {
       coinCollection(): {
         actionTime: number; count: number; pending: number;
         world: import('./simulation').Coin[];
+        rendered: import('./renderer').WorldRenderer['coinDraws'];
         flights: import('./coin-flight').CoinFlight[];
-        screen: { id: string; x: number; y: number; alpha: number }[];
+        screen: import('./renderer').WorldRenderer['coinFlightScreens'];
         impacts: { id: string; at: number }[];
       };
       diagnostics(): {

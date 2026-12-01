@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectibles, COPILOT_DURATION, encounters, firingTime, hazardRadius, Simulation, STEP } from '../src/simulation';
+import { collectibles, COPILOT_DURATION, encounters, firingTime, hazardRadius, pathCoins, Simulation, STEP } from '../src/simulation';
 import type { Collectible, Encounter, PathCoinSource } from '../src/simulation';
 import { DEFAULTS } from '../src/tuning';
 import { TutorialDemo } from '../src/tutorial';
@@ -60,6 +60,22 @@ describe('authored Copilot pickup clock and contact', () => {
 });
 
 describe('run-stable shared collectible placement', () => {
+  it('separates Copilot art and both hover envelopes from coins, including neighboring chunks and copied branches', () => {
+    for (const zoom of [.6, .88, 1.4]) for (let seed = 0; seed < 40; seed++) {
+      for (let cell = 0; cell < 6; cell++) for (const pickup of collectibles(seed, cell, 480 / zoom, DEFAULTS)) {
+        if (pickup.kind !== 'copilot') continue;
+        const chunk = Math.floor(pickup.x / 480);
+        const coins = [chunk - 1, chunk, chunk + 1].flatMap(chunk => pathCoins(seed, chunk));
+        for (const coin of coins) for (const height of [0, 3, 10, 58, 174]) {
+          const vertical = Math.abs(pickup.y - coin.y - height);
+          if (vertical < 12 + 2 + 2) {
+            expect(Math.abs(pickup.x - coin.x), JSON.stringify({ seed, cell, pickup, coin, height })).toBeGreaterThanOrEqual(16);
+          }
+        }
+      }
+    }
+  });
+
   it('emits success cues only on real acquisition, including refresh but not full-health contact or rewind', () => {
     for (const kind of ['copilot', 'heart'] as const) {
       const event = kind === 'heart' ? 'heal' : 'copilot';
@@ -161,7 +177,7 @@ describe('five action-second Copilot boost', () => {
     expect(game.player.health).toBe(3);
   });
 
-  it('stages during powered body/projectile overlap, destroys the body and still takes projectile damage', () => {
+  it('stages during powered body/projectile overlap, destroys the body and remains immune to the projectile', () => {
     const target: Encounter = { id: '0:0', kind: 'patrol', x: 190, phase: 0, period: 3.6 };
     const shooter: Encounter = { id: '0:2', kind: 'shooter', x: 322, phase: .2, period: 3.2 };
     const game = fixture([boost], [target, { ...target, id: '0:1' }, shooter]);
@@ -177,8 +193,8 @@ describe('five action-second Copilot boost', () => {
     game.player.x = target.x;
     game.step();
     expect(game.copilotActive).toBe(true);
-    expect(game.player.health).toBe(2); expect(game.player.invulnerable).toBeGreaterThan(0);
-    expect(game.events).toContain('hit');
+    expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
+    expect(game.events).not.toContain('hit');
     expect(game.isConverted(1, '0:1')).toBe(true);
     expect([...game.top.staged]).toEqual([target.id]);
     expect(game.events.filter(event => event === 'stage')).toHaveLength(1);
@@ -249,11 +265,13 @@ describe('five action-second Copilot boost', () => {
     expect(game.copilotRemaining).toBe(0); expect(game.player.health).toBe(3);
     const departing = fixture([boost], [hazard]); departing.config.enemies.patrolRange = 0;
     departing.step(); ticks(departing, 300); departing.player.x = 232; departing.step();
-    expect(departing.copilotRemaining).toBe(0); expect(departing.player.health).toBe(2);
+    expect(departing.copilotRemaining).toBe(0); expect(departing.player.health).toBe(3);
     expect(departing.isConverted(0, hazard.id)).toBe(false);
+    ticks(departing, 14); expect(departing.player.health).toBe(3);
+    departing.step(); expect(departing.player.health).toBe(2);
   });
 
-  it('takes damage and recoil from actual frozen projectiles while powered, with ordinary post-hit protection', () => {
+  it('ignores actual frozen projectiles while powered, without activating recoil or ordinary post-hit protection', () => {
     const shooter: Encounter = { id: '0:0', kind: 'shooter', x: 300, phase: .05, period: 3.2 };
     const game = fixture([boost], [shooter]);
     game.step(); ticks(game, 5, 1);
@@ -262,12 +280,14 @@ describe('five action-second Copilot boost', () => {
     game.player.x = game.shotPose(shot)!.x;
     game.step();
     expect(game.copilotActive).toBe(true);
-    expect(game.player.health).toBe(2); expect(game.player.invulnerable).toBe(game.config.physics.hitProtection);
+    expect(game.player.health).toBe(3); expect(game.player.invulnerable).toBe(0);
     const x = game.player.x, time = game.time;
     game.step();
-    expect(game.player.x).not.toBe(x); expect(game.time).toBe(time);
+    expect(game.player.x).toBe(x); expect(game.time).toBe(time);
     game.player.x = game.shotPose(shot)!.x; game.step();
-    expect(game.player.health).toBe(2);
+    expect(game.player.health).toBe(3);
+    game.realTime += COPILOT_DURATION + .25;
+    game.step(); expect(game.player.health).toBe(2);
   });
 
   it('attracts cross-branch and newly materialized coins through contact, flights and exactly-once arrival credit', () => {

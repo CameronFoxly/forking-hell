@@ -65,7 +65,7 @@ test('powered palette overrides the last-heart character warning, freezes on pau
     test.setTimeout(60000);
     await page.addInitScript(() => {
       localStorage.setItem('forking-hell:v1', JSON.stringify({ soundtrackEnabled: false }));
-      Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 14; return array; } });
+      Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 11; return array; } });
       window.musicProbe = { sources: [], effects: 0 };
       const create = AudioContext.prototype.createBufferSource;
       AudioContext.prototype.createBufferSource = function () {

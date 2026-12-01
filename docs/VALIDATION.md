@@ -1,5 +1,15 @@
 # Validation
 
+## Native coin replacement, continuity and Copilot protection
+
+The supplied `coin_02.png` (five 10x12 frames) and `coin_static_02.png` are byte-identical to their originals. The old drop reproduced 30 opaque pixels penetrating flat ground by three native rows. GPU edge checks now find contact with zero penetration in all five poses on flat/ramped terrain, multiple branch depths and fractional camera scales. Actual desktop/portrait tutorial conversion and collection preserve the three-credit arrival reward.
+
+Start previously regenerated the preview seed, changing coin positions and bob/rotation phases. Keyboard, pointer and touch entry now preserve exact rendered coin poses and framebuffer-region hashes through the transition and settled gameplay, including reduced effects. Copilot placement previously deliberately reused a coin center; multi-seed/neighbor-chunk and copied-branch checks now reserve native footprints and hover envelopes without removing coins.
+
+Renderer-event evidence verifies one actual white presentation frame, followed by restored authored colors and phase-continuous forward-time flight rotation while world time is stationary. The flash ends even during a pause; reduced effects retains frame zero and the in-place fade. HUD art remains static. The authoritative damage guard now blocks the reproduced powered-projectile death, including acquisition contacts and the full 15 fixed steps of post-visual immunity; the next step can damage again. Visual and offensive durations remain five seconds.
+
+All **290 unit tests** and strict TypeScript pass. The combined browser run passed 86 cases across Chromium, Firefox, WebKit and DPR3 touch; six failures exposed two obsolete fixtures (the now-one-frame flash and a walking seed whose safe pickup moved). Both corrected fixtures pass focused Chromium reruns. Session logs retain the original failures and reruns rather than treating the broad run as entirely passing. `coin-two-evidence/`, `coin-two-browser/`, `coin-feedback-final/` and `coin-two-before/` contain native frames, contact measurements, entry histories and desktop/portrait evidence. This revision supersedes the older static-flight, artwork-size and projectile-vulnerability descriptions below.
+
 ## Authored AI Credit animation and static icons
 
 The original five-frame strip and static icon are preserved byte-for-byte. All five 12x16 world poses retain exact RGBA, centered registration and native texel pitch through palette composition, zoom and culling/re-entry. Path and dropped credits share signed environmental animation; idle/pause hold it, rewind retraces it, and reduced effects holds frame zero. The HUD and flights use the static 12x16 artwork at native UI size. The HUD number, collision/physics radii, collection lineage and arrival scoring are unchanged. This supersedes the older procedural coin-shine validation below.

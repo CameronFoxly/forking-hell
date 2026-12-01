@@ -5,7 +5,8 @@ import { COIN_FLIGHT_TIME, COIN_LAUNCH_INTERVAL, MAX_COIN_FLIGHTS } from './coin
 import type { CoinFlight } from './coin-flight';
 import { aimDelta, recordAim, sampleAim, trackAim, TURRET, turretAim, turretMuzzle } from './turret';
 import type { TurretTrack, Vector } from './turret';
-import { copilotPose } from './copilot-pickup';
+import { COPILOT_ART, copilotPose } from './copilot-pickup';
+import { COIN_ART, COIN_REST_HEIGHT } from './coin-appearance';
 
 export const STEP = 1 / 60;
 export const UNIT = 24;
@@ -22,6 +23,7 @@ export const PLAYER_HURT_WIDTH = 20;
 export const PLAYER_HURT_HEIGHT = 21;
 export const MAX_HEALTH = 3;
 export const COPILOT_DURATION = 5;
+export const COPILOT_DAMAGE_GRACE = .25;
 const JUMPER_JIGGLE = 4;
 const HIT_PUSH_SPEED = 288;
 const HIT_PUSH_DECAY = 2400;
@@ -50,6 +52,7 @@ export type Coin = {
   x: number; y: number; vx: number; vy: number; bornAt: number; collected: boolean;
   magnetAt?: number;
   attraction?: { y: number; speed: number };
+  pickupAt?: { worldTime: number; actionTime: number };
 };
 export type Collectible = { id: string; kind: 'copilot' | 'heart'; x: number; y: number };
 export type CollectibleSource = typeof collectibles;
@@ -195,14 +198,19 @@ export function collectibles(seed: number, cell: number, screenWidth: number, co
   if (cell < 0) return [];
   // Gap-wide jitter windows every two gaps keep even adjacent edges separated.
   const gap = screenWidth * 2, left = CHUNK + cell * gap * 2, right = left + gap;
-  const candidates: number[] = [];
-  for (let chunk = Math.floor(left / CHUNK); chunk <= Math.floor(right / CHUNK); chunk++) {
-    for (const coin of pathCoins(seed, chunk, config.enemies, config.jumpers, source)) {
-      if (coin.x >= left && coin.x <= right) candidates.push(coin.x);
-    }
+  const clearance = (COPILOT_ART.width + COIN_ART.width) / 2 + 2;
+  const padding = Math.max(config.enemies.patrolRange, config.jumpers.distance + JUMPER_JIGGLE) + 31 + clearance;
+  const coins: PathCoin[] = [], hazards: Encounter[] = [];
+  for (let chunk = Math.max(0, Math.floor((left - padding) / CHUNK)); chunk <= Math.floor((right + padding) / CHUNK); chunk++) {
+    coins.push(...pathCoins(seed, chunk, config.enemies, config.jumpers, source));
+    hazards.push(...source(seed, chunk, config.enemies, config.jumpers));
   }
-  if (!candidates.length) return [];
-  const x = candidates[hash(seed ^ 0xc091107, cell) % candidates.length]!;
+  const candidates = coins.filter(coin => coin.x >= left && coin.x <= right).map(coin => coin.x);
+  const spaces = [...new Set(candidates.flatMap(x => [x - clearance, x + clearance]))].filter(x =>
+    x >= left && x <= right && coins.every(coin => Math.abs(x - coin.x) >= clearance) &&
+    hazards.every(hazard => Math.abs(x - hazard.x) >= hazardRadius(hazard, config.enemies, config.jumpers) + 18));
+  if (!spaces.length) return [];
+  const x = spaces[hash(seed ^ 0xc091107, cell) % spaces.length]!;
   const result: Collectible[] = [{ id: `copilot:${cell}`, kind: 'copilot', x, y: Math.round(PLAYER_HEIGHT / 2) }];
   const hearts = candidates.filter(position => Math.abs(position - x) >= 32);
   if (hearts.length) result.push({ id: `heart:${cell}`, kind: 'heart',
@@ -349,6 +357,7 @@ export class Simulation {
   private readonly spawnedHearts = new Set<string>();
   private copilotUntil = -Infinity;
   private copilotStarted = -Infinity;
+  private readonly damageImmunity: [number, number][] = [];
   private magnetActive = false;
 
   constructor(
@@ -700,12 +709,12 @@ export class Simulation {
       for (const coin of this.coins.values()) if (coin.attraction) {
         const worldY = coin.attraction.y;
         let depth = this.depth;
-        while (depth > 0 && (coin.x < this.branches[depth]!.forkX || this.surfaceAt(depth, coin.x).height + 5 > worldY)) depth--;
+        while (depth > 0 && (coin.x < this.branches[depth]!.forkX || this.surfaceAt(depth, coin.x).height + COIN_REST_HEIGHT > worldY)) depth--;
         delete coin.attraction;
         coin.kind = 'drop';
         coin.vx = Math.max(-160, Math.min(160, coin.vx));
         coin.vy = Math.max(-200, Math.min(200, coin.vy));
-        this.placeCoin(coin, coin.x, Math.max(5, worldY - this.surfaceAt(depth, coin.x).height), this.branches[depth]!.id);
+        this.placeCoin(coin, coin.x, Math.max(COIN_REST_HEIGHT, worldY - this.surfaceAt(depth, coin.x).height), this.branches[depth]!.id);
       }
       this.magnetActive = false;
       return;
@@ -795,6 +804,7 @@ export class Simulation {
   private claimCoin(coin: Coin): void {
     if (this.gameOver || coin.collected || this.claimedCoinOrigins.has(coin.originId)) return;
     this.claimedCoinOrigins.add(coin.originId);
+    coin.pickupAt = { worldTime: this.time, actionTime: this.realTime };
     for (const copy of this.coinOrigins.get(coin.originId)!.values()) {
       if (copy !== coin) this.removeCoin(copy);
     }
@@ -823,9 +833,11 @@ export class Simulation {
     if (coin.collected || this.gameOver || this.coinFlights.length >= MAX_COIN_FLIGHTS || this.realTime + 1e-9 < this.nextCoinLaunch) return;
     const depth = this.branches.findIndex(branch => branch.id === coin.branchId);
     if (depth < 0) throw new Error(`Coin ${coin.id} has no supporting branch.`);
+    if (!coin.pickupAt) throw new Error(`Coin ${coin.id} must be acquired before launching.`);
     this.coinFlights.push({
       id: coin.id, originId: coin.originId, x: coin.x, y: this.coinWorldY(coin),
       startedAt: this.realTime, age: 0, duration: reduced ? .18 : COIN_FLIGHT_TIME, reduced,
+      phase: coin.phase, rotationTime: coin.pickupAt.worldTime + this.realTime - coin.pickupAt.actionTime,
     });
     this.nextCoinLaunch = this.realTime + COIN_LAUNCH_INTERVAL;
     this.removeCoin(coin);
@@ -871,9 +883,9 @@ export class Simulation {
     const translate = (coin: Coin, dx: number, dy: number): void => {
       const worldY = ground(coin) + coin.y;
       const surface = this.surfaceAt(depths.get(coin.branchId)!, coin.x + dx);
-      this.placeCoin(coin, coin.x + dx, Math.max(5, worldY + dy - surface.height), this.branches[surface.depth]!.id);
+      this.placeCoin(coin, coin.x + dx, Math.max(COIN_REST_HEIGHT, worldY + dy - surface.height), this.branches[surface.depth]!.id);
     };
-    const resting = (coin: Coin): boolean => coin.vx === 0 && coin.vy === 0 && coin.y === 5;
+    const resting = (coin: Coin): boolean => coin.vx === 0 && coin.vy === 0 && coin.y === COIN_REST_HEIGHT;
     for (const coin of active) {
       if (coin.collected || coin.attraction) continue;
       if (coin.kind === 'path') {
@@ -889,8 +901,8 @@ export class Simulation {
       const x = coin.x + coin.vx * dt;
       let y = ground(coin) + coin.y + coin.vy * dt - settings.gravity * dt * dt / 2 - ground(coin, x);
       coin.vy -= settings.gravity * dt;
-      if (y <= 5) {
-        y = 5;
+      if (y <= COIN_REST_HEIGHT) {
+        y = COIN_REST_HEIGHT;
         const slope = ground(coin, x + .5) - ground(coin, x - .5);
         const length = Math.hypot(slope, 1), nx = -slope / length, ny = 1 / length;
         const velocity = coin.vx * nx + coin.vy * ny;
@@ -946,8 +958,9 @@ export class Simulation {
     return coins;
   }
 
-  private hurt(direction: number): void {
-    if (this.gameOver || this.player.invulnerable > 0) return;
+  private hurt(direction: number, at: number): void {
+    if (this.gameOver || this.player.invulnerable > 0 ||
+      this.damageImmunity.some(([start, end]) => at >= start - 1e-9 && at < end - 1e-9)) return;
     this.player.health--;
     this.player.invulnerable = this.config.physics.hitProtection;
     this.pushVelocity = (Math.sign(direction) || -this.player.facing) * HIT_PUSH_SPEED;
@@ -1163,6 +1176,7 @@ export class Simulation {
     if (this.paused || this.gameOver) return;
     if (!(dt > 0 && dt <= 1 / 30)) throw new Error('Simulation requires a positive fixed step of at most 1/30s');
     const poweredThrough = (this.copilotUntil - this.realTime) / dt;
+    const protectedThrough = (this.copilotUntil + COPILOT_DAMAGE_GRACE - this.realTime) / dt;
     const boostedTime = Math.min(dt, Math.max(0, this.copilotUntil - this.realTime));
     this.realTime += dt;
     if (reducedEffects) this.jumpParticles.length = 0;
@@ -1301,6 +1315,9 @@ export class Simulation {
     this.maxX = Math.max(this.maxX, this.player.x);
     this.ensurePathCoins(this.player.x - CHUNK, this.player.x + CHUNK * 2);
     const acquired = this.collectPowerups(oldX, oldWorldY, oldTime);
+    this.damageImmunity.length = 0;
+    if (protectedThrough > 0) this.damageImmunity.push([0, protectedThrough]);
+    if (acquired !== null) this.damageImmunity.push([acquired, Infinity]);
     if (Math.abs(this.player.x - 64) > UNIT) this.tutorial.moved = true;
     if (this.transition?.kind === 'merge') this.convertMergeTargets();
     this.stepCoins(dt);
@@ -1371,7 +1388,7 @@ export class Simulation {
         }
         this.convertTarget(contact.depth, contact.hazard, contact.x,
           { worldY: contact.worldY, time: oldTime + (this.time - oldTime) * contact.at });
-      } else this.hurt(contact.direction);
+      } else this.hurt(contact.direction, contact.at);
     }
 
     // Keep the whole swept exit step protected; its starting bounds can still overlap.
@@ -1420,7 +1437,8 @@ export class Simulation {
         relativeEndX,
         oldWorldY + (worldY - oldWorldY) * endRatio + PLAYER_HEIGHT / 2 - endY, PLAYER_HURT_WIDTH / 2 + 2, PLAYER_HURT_HEIGHT / 2 + 2,
       );
-      if (contact !== null) this.hurt(relativeStartX * (1 - contact) + relativeEndX * contact || shot.vx * this.direction);
+      if (contact !== null) this.hurt(relativeStartX * (1 - contact) + relativeEndX * contact || shot.vx * this.direction,
+        startRatio + (endRatio - startRatio) * contact);
     }
     for (const shot of this.orphanedShots) if (this.time <= shot.birth || !shotPosition(shot, this.time, this.config.enemies.shotLife)) this.retireShot(shot);
     for (const coin of this.coinsNear(this.player.x - 14, this.player.x + 14)) {

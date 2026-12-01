@@ -28,7 +28,7 @@ function element<T extends HTMLElement>(id: string): T {
 
 let tuning = structuredClone(DEFAULTS);
 applyDomColors(tuning.color);
-let simulation = new Simulation(undefined, tuning);
+let simulation = new Simulation(crypto.getRandomValues(new Uint32Array(1))[0]!, tuning);
 let started = false;
 let recordEligible = true;
 let tutorial: TutorialDemo | null = null;
@@ -187,7 +187,7 @@ function completeEntry(focus = true): void {
 function restart(focusGame = true): void {
   if (!ready || startup.active || splash.active || !viewportFits || !errorPanel.hidden || tutorial) return;
   const fromIntro = !started;
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  const seed = fromIntro ? simulation.seed : crypto.getRandomValues(new Uint32Array(1))[0]!;
   simulation = new Simulation(seed, tuning);
   recordEligible = isDefaultTuning(tuning) && (!tune || tune.hidden);
   character?.reset();
@@ -242,7 +242,7 @@ function returnToMenu(focusTarget: HTMLElement): void {
   introActions.inert = false; introActions.style.transform = '';
   started = false;
   tutorial = null;
-  simulation = new Simulation(undefined, tuning);
+  simulation = new Simulation(crypto.getRandomValues(new Uint32Array(1))[0]!, tuning);
   character?.reset();
   tutorialPanel.hidden = true; panel.hidden = true;
   element('intro-actions').hidden = false;
@@ -504,6 +504,7 @@ class GameScene extends Phaser.Scene {
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.world.motion.reset(); this.crt.suspend(); pause(); showError('Graphics connection lost. Reload to restore the pixel renderer.'); });
     Object.assign(window, { forkingHell: {
       snapshot: () => ({
+        seed: simulation.seed,
         x: simulation.player.x, y: simulation.player.y, time: simulation.time, depth: simulation.depth,
         health: simulation.player.health, paused: simulation.paused,
         staged: [...simulation.top.staged], converted: simulation.awarded.size,
@@ -561,6 +562,7 @@ class GameScene extends Phaser.Scene {
       coinCollection: () => ({
         actionTime: simulation.realTime, count: simulation.coinCount, pending: simulation.pendingCoinCount,
         world: [...simulation.coins.values()].map(coin => ({ ...coin })),
+        rendered: this.world.coinDraws.map(coin => ({ ...coin })),
         flights: simulation.coinFlights.map(flight => ({ ...flight })),
         screen: this.world.coinFlightScreens.map(position => ({ ...position })),
         impacts: simulation.coinImpacts.map(impact => ({ ...impact })),

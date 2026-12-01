@@ -23,6 +23,7 @@ type BackgroundResult = {
   native: string; screen: string; left: number; top: number; width: number; height: number;
   x: number; y: number; pitch: number; stars: ReturnType<typeof starsInView>;
 };
+type FeedbackSample = { frame: number; flash: boolean; age: number; time: number; count: number; opaque: number; white: number; wrongColor: number; alpha: number };
 type HudView = {
   health: number; at: number; invulnerable?: number; hitFlash?: HitFlash; reduced?: boolean;
   best?: number; coins?: number; lesson?: boolean; gameOver?: boolean; scale?: number; crt?: boolean;
@@ -40,12 +41,15 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
+  coinFeedbackProbe: (reduced: boolean, steps: number) => Promise<{ samples: FeedbackSample[]; images: { name: string; image: string }[]; count: number; hudWrong: number }>;
+  placementProbe: (depth: number, time: number) => Promise<{ image: string; pickup: { x: number; y: number }; coins: WorldRenderer['coinDraws']; zoom: number }>;
   monitorProbe: (view: { x?: number; y?: number; color?: number; seconds?: number; enabled?: boolean; scale?: number; hues?: ColorCorrection }) =>
     Promise<{ image: string; lightSize: number[] }>;
   coinArtProbe: (view: { time: number; phase?: number; kind?: 'path' | 'drop'; zoom?: number; scale?: number; reenter?: boolean;
-    reduced?: boolean; shimmer?: number; actionTime?: number; visible?: boolean; flightAge?: number; hues?: ColorCorrection }) => Promise<{
+    reduced?: boolean; shimmer?: number; actionTime?: number; visible?: boolean; flightAge?: number; hues?: ColorCorrection;
+    depth?: number; offset?: number; height?: number }) => Promise<{
     authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; unchanged: boolean;
-    frame: number; hudRect: number[]; flightRect: number[] | null; pixelScales: number[];
+    frame: number; flightFrame: number | null; hudRect: number[]; flightRect: number[] | null; pixelScales: number[]; groundScan: number[];
   }>;
   pickupProbe: (time: number, zoom?: number, scale?: number, reenter?: boolean, visible?: boolean) => Promise<{
     authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number;
@@ -109,6 +113,81 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.placementProbe = async (depth, time) => {
+      simulation = new Simulation(0);
+      const pickup = simulation.collectiblesNear(480, 2100).find(pickup => pickup.kind === 'copilot')!;
+      simulation.player.x = pickup.x - 100; simulation.step();
+      for (let n = 0; n < depth; n++) {
+        simulation.branch([]);
+        while (simulation.transition) simulation.step();
+      }
+      simulation.time = time; simulation.paused = true;
+      this.scale.resize(1440, 810); world.resize(3); draw();
+      world.camera.centerX = pickup.x; world.camera.centerY = 49; world.camera.zoom = 1;
+      world.draw(simulation, { started: true, reducedMotion: false, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
+      crt.suspend(); colorCorrection.update(NEUTRAL_COLOR);
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      const pose = simulation.collectiblePose(pickup);
+      return { image: this.game.canvas.toDataURL(), zoom: world.camera.zoom,
+        pickup: { x: world.camera.x(pose.x), y: world.camera.y(pose.y) }, coins: world.coinDraws.map(coin => ({ ...coin })) };
+    };
+    window.coinFeedbackProbe = async (reduced, steps) => {
+      simulation = new Simulation(42, undefined, () => [],
+        (_seed, chunk) => chunk ? [] : [{ id: 'feedback', x: 64, y: 13, phase: .4 }], () => []);
+      simulation.time = .1;
+      this.scale.resize(480, 270); world.resize(1); colorCorrection.update(NEUTRAL_COLOR); crt.suspend();
+      const readSource = (key: string) => {
+        const image = this.textures.get(key).getSourceImage() as HTMLImageElement;
+        const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+        const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height);
+      };
+      const source = readSource('coin'), icon = readSource('coin-static'), samples: FeedbackSample[] = [];
+      const images: { name: string; image: string }[] = [];
+      const gl = (this.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl;
+      let rendered = 0, hold = 0;
+      return new Promise(resolve => {
+        const advance = () => {
+          simulation.setPaused(hold > 0);
+          for (let i = 0; i < steps; i++) simulation.step(undefined, STEP, reduced);
+          if (hold) hold--;
+          world.draw(simulation, { started: true, reducedMotion: reduced, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
+          crt.suspend();
+        };
+        const capture = () => {
+          const flight = world.coinFlightScreens[0], data = simulation.coinFlights[0];
+          if (flight && data) {
+            const pixels = new Uint8Array(10 * 12 * 4);
+            gl.readPixels(flight.x - 5, 270 - flight.y - 6, 10, 12, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            let opaque = 0, white = 0, wrongColor = 0;
+            for (let y = 0; y < 12; y++) for (let x = 0; x < 10; x++) {
+              const from = (y * 50 + flight.frame * 10 + x) * 4, to = ((11 - y) * 10 + x) * 4;
+              if (!source.data[from + 3]) continue;
+              opaque++;
+              if ([0, 1, 2].every(c => pixels[to + c] === 255)) white++;
+              if ([0, 1, 2].some(c => pixels[to + c] !== source.data[from + c])) wrongColor++;
+            }
+            samples.push({ frame: flight.frame, flash: flight.flash, alpha: flight.alpha, age: data.age,
+              time: simulation.time, count: simulation.coinCount, opaque, white, wrongColor });
+            if (flight.flash) { hold = 3; images.push({ name: 'flash.png', image: this.game.canvas.toDataURL() }); }
+            else if (!images.some(image => image.name === 'rotating.png') && data.age > .2) images.push({ name: 'rotating.png', image: this.game.canvas.toDataURL() });
+          }
+          if (++rendered < 70) return;
+          this.events.off(Phaser.Scenes.Events.UPDATE, advance); this.game.events.off(Phaser.Core.Events.POST_RENDER, capture);
+          const pixels = new Uint8Array(10 * 12 * 4);
+          gl.readPixels(COIN_HUD.x - 5, 270 - COIN_HUD.y - 6, 10, 12, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          let hudWrong = 0;
+          for (let y = 0; y < 12; y++) for (let x = 0; x < 10; x++) {
+            const from = (y * 10 + x) * 4, to = ((11 - y) * 10 + x) * 4;
+            if (icon.data[from + 3] && [0, 1, 2, 3].some(c => icon.data[from + c] !== pixels[to + c])) hudWrong++;
+          }
+          images.push({ name: 'arrived.png', image: this.game.canvas.toDataURL() });
+          resolve({ samples, images, count: simulation.coinCount, hudWrong });
+        };
+        this.events.on(Phaser.Scenes.Events.UPDATE, advance);
+        this.game.events.on(Phaser.Core.Events.POST_RENDER, capture);
+      });
+    };
     window.monitorProbe = async view => {
       type VisibleObject = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible;
       const visible = this.children.list.filter((child): child is VisibleObject =>
@@ -135,13 +214,23 @@ class Probe extends Phaser.Scene {
       simulation = new Simulation(42, undefined, () => [],
         (_seed, chunk) => chunk ? [] : [{ id: 'art', x: 200, y: 40, phase: view.phase ?? 0 }], () => []);
       simulation.step();
-      const coin = [...simulation.coins.values()][0]!;
+      for (let depth = 0; depth < (view.depth ?? 0); depth++) {
+        simulation.player.x = 80 + depth * 48;
+        simulation.branch([]);
+        while (simulation.transition) simulation.step();
+      }
+      const coin = [...simulation.coins.values()].find(coin => coin.branchId === simulation.top.id)!;
+      for (const other of simulation.coins.values()) other.collected = other !== coin;
       coin.kind = view.kind ?? 'path';
+      if (view.offset !== undefined) coin.x = (simulation.depth ? simulation.top.forkX : 200) + view.offset;
+      coin.y = view.height ?? coin.y;
       coin.collected = view.visible === false;
+      if (view.depth || view.height !== undefined) simulation.player.x = Math.max(coin.x + 60, simulation.top.forkX + simulation.unit + 60);
+      simulation.bursts.length = 0;
       simulation.time = view.time; simulation.realTime = view.actionTime ?? 0;
       if (view.flightAge !== undefined) simulation.coinFlights.push({
         id: 'static-flight', originId: 'static-flight', x: 290, y: 60, startedAt: simulation.realTime - view.flightAge,
-        age: view.flightAge, duration: .7, reduced: false,
+        age: view.flightAge, duration: .7, reduced: false, rotationTime: view.time, phase: 0,
       });
       simulation.config.coins.shimmer = view.shimmer ?? 0; simulation.paused = true;
       const before = JSON.stringify({ coin, time: simulation.time, action: simulation.realTime });
@@ -149,27 +238,32 @@ class Probe extends Phaser.Scene {
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
       const render = () => world.draw(simulation, { started: true, reducedMotion: view.reduced ?? false,
         best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
-      world.camera.zoom = zoom; world.camera.centerY = 49;
+      const support = simulation.surfaceAt(simulation.depth, coin.x).height;
+      world.camera.zoom = zoom; world.camera.centerY = support + 49;
       if (view.reenter) { world.camera.centerX = 5000; render(); }
-      world.camera.centerX = 240.7; render(); crt.suspend();
+      world.camera.centerX = coin.x + 40.7; render(); crt.suspend();
       colorCorrection.update(view.hues ?? NEUTRAL_COLOR);
+      await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+      render(); crt.suspend();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
         texture.snapshot(value => value instanceof HTMLImageElement ? resolve(value.src) : reject(new Error('Coin snapshot failed')));
       });
       const x = Math.round(coin.x) - COIN_ART.width / 2 - world.sourceLeft;
-      const y = world.sourceTop - Math.round(simulation.coinWorldY(coin)) - COIN_ART.height / 2;
+      const y = world.sourceTop - Math.round(simulation.coinWorldY(coin)) - COIN_ART.height / 2
+        - (coin.kind === 'drop' ? COIN_ART.height / 2 - 5 : 0);
       const flight = world.coinFlightScreens[0];
       return {
         authored: await capture(world.authored),
         filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(), rect: [x, y, COIN_ART.width, COIN_ART.height],
         screenRect: [world.presentation.x + x * world.presentation.scaleX, world.presentation.y + y * world.presentation.scaleY],
         pitch: world.presentation.scaleX, unchanged: before === JSON.stringify({ coin, time: simulation.time, action: simulation.realTime }),
-        frame: view.reduced ? 0 : coinFrame(simulation.time, coin.phase),
+        frame: view.reduced ? 0 : coinFrame(simulation.time, coin.phase), flightFrame: flight?.frame ?? null,
         hudRect: [(COIN_HUD.x - COIN_ART.width / 2) * scale, (COIN_HUD.y - COIN_ART.height / 2) * scale, COIN_ART.width * scale, COIN_ART.height * scale],
         flightRect: flight ? [(flight.x - COIN_ART.width / 2) * scale, (flight.y - COIN_ART.height / 2) * scale,
           COIN_ART.width * scale, COIN_ART.height * scale] : null,
         pixelScales: world.pixelScales,
+        groundScan: [x, world.sourceTop - Math.round(support) - 48, COIN_ART.width, 96],
       };
     };
     window.pickupProbe = async (time, zoom = 1, scale = 1, reenter = false, visible = true) => {
@@ -463,8 +557,9 @@ class Probe extends Phaser.Scene {
       };
       const gold = (pixels: Uint8Array, i: number): boolean => pixels[i] === 255 && pixels[i + 1] === 211 && pixels[i + 2] === 148;
       const baseline = await capture();
-      const flight = { id: 'render-coin', originId: 'render-coin', x: 232, y: 5, startedAt: 0, age: .35, duration: .7, reduced: false };
+      const flight = { id: 'render-coin', originId: 'render-coin', x: 232, y: 5, startedAt: 0, age: .35, duration: .7, reduced: false, rotationTime: 0, phase: 0 };
       simulation.coinFlights.push(flight);
+      await capture();
       const earlyPixels = [];
       for (const age of [0, STEP, 3 * STEP]) {
         flight.age = age;
