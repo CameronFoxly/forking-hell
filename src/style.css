@@ -139,6 +139,11 @@ a { color: #d5b0ff; text-decoration-color: #6951a6; text-underline-offset: 4px; 
   body[data-tutorial] #canvas-ui { overflow: visible; }
   body[data-tutorial] .tutorial-actions { bottom: -58px; }
   body[data-tutorial] #tutorial-navigation-hint { bottom: -78px; }
+  #canvas-ui:has(.overlay:not([hidden])) { overflow: visible; }
+  #pause-panel, #game-over {
+    inset: 50% 0 auto; transform: translateY(-50%);
+    padding: 16px; border: 1px solid var(--line); background: #08060f;
+  }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 

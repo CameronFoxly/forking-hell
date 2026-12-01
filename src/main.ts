@@ -4,6 +4,8 @@ import { CharacterAnimation, parseCharacterAtlas } from './character';
 import { Controls, isIntroStartKey, preservesNativeKey } from './input';
 import { installControlIcons } from './control-icons';
 import { attachCrt } from './crt';
+import { MONITOR_FIT, monitorPoint } from './crt-math';
+import { StartupTimeline } from './startup';
 import { applyPixelComposition, fitCanvas, HEIGHT, WIDTH } from './pixel';
 import { WorldRenderer } from './renderer';
 import { BRANCH_LIMIT_MESSAGE, Simulation, STEP } from './simulation';
@@ -25,6 +27,7 @@ let simulation = new Simulation(undefined, tuning);
 let started = false;
 let tutorial: TutorialDemo | null = null;
 let ready = false;
+const startup = new StartupTimeline();
 let viewportFits = true;
 const touch = window.matchMedia('(pointer: coarse)').matches;
 let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -32,6 +35,8 @@ let best = 0;
 let controls: Controls;
 let character: CharacterAnimation | null = null;
 const viewport = element('game');
+const screenUi = element('canvas-ui');
+screenUi.style.opacity = startup.active ? '0' : '1';
 const status = element('status');
 const panel = element('pause-panel');
 const results = element('game-over');
@@ -138,7 +143,7 @@ function resume(): void {
   else viewport.focus({ preventScroll: true });
 }
 function restart(focusGame = true): void {
-  if (!ready || !viewportFits || !errorPanel.hidden || tutorial) return;
+  if (!ready || startup.active || !viewportFits || !errorPanel.hidden || tutorial) return;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
   simulation = new Simulation(seed, tuning);
   character?.reset();
@@ -221,9 +226,9 @@ function replayLesson(): void {
   simulation = tutorial.game; describeLesson();
 }
 installControlIcons();
-controls = new Controls(() => { void audio.unlock(); }, () => ready && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
+controls = new Controls(() => { void audio.unlock(); }, () => ready && !startup.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
 function introReady(): boolean {
-  return ready && !started && !tutorial && viewportFits && tune.hidden && errorPanel.hidden && sizeWarning.hidden;
+  return ready && !startup.active && !started && !tutorial && viewportFits && tune.hidden && errorPanel.hidden && sizeWarning.hidden;
 }
 function allowsButtonActivation(event: MouseEvent): boolean {
   return !event.ctrlKey && !event.metaKey && !event.altKey && (event.detail !== 0 || !blockedButtonActivation);
@@ -242,7 +247,7 @@ element('restart').addEventListener('click', () => restart());
 mainMenuButton.addEventListener('click', event => { if (allowsButtonActivation(event)) returnToMenu(startButton); });
 element('again').addEventListener('click', () => restart());
 const tuningPanel = mountTuningPanel(() => tuning, (next, newRun) => {
-  if (newRun && !ready) throw new Error('Wait for the game to load, or reload after an error, before applying a new run.');
+  if (newRun && (!ready || startup.active)) throw new Error('Wait for the game to finish powering on, or reload after an error, before applying a new run.');
   if (newRun && !viewportFits) throw new Error('Enlarge the game viewport before applying a new run. Your pending values are unchanged.');
   tuning = next;
   simulation.config = next;
@@ -254,8 +259,8 @@ const tuningPanel = mountTuningPanel(() => tuning, (next, newRun) => {
 });
 pauseButton.addEventListener('click', pause);
 element('resume').addEventListener('click', resume);
-window.addEventListener('blur', () => { blockedButtonActivation = null; heldMenuKeys.clear(); consumedMenuKeys.clear(); pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('blur', () => { if (startup.started) startup.finish(); blockedButtonActivation = null; heldMenuKeys.clear(); consumedMenuKeys.clear(); pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (startup.started) startup.finish(); pause(); } });
 window.addEventListener('pagehide', e => {
   if (e.persisted) pause();
   else { audio.destroy(); controls.destroy(); }
@@ -358,6 +363,7 @@ class GameScene extends Phaser.Scene {
   private frameTimes: number[] = [];
   private presentation = { scale: 1, dpr: 1, fits: true };
   private activeSimulation: Simulation | null = null;
+  private presentationAt = 0;
 
   preload(): void {
     this.load.image('octocat', `${import.meta.env.BASE_URL}assets/octocat.png`);
@@ -402,7 +408,7 @@ class GameScene extends Phaser.Scene {
         pause();
         if (tune.hidden) focusMenu();
       }
-      if (!started) { startButton.disabled = !ready || !viewportFits; tutorialButton.disabled = !ready || !viewportFits; }
+      if (!started) { startButton.disabled = !ready || startup.active || !viewportFits; tutorialButton.disabled = !ready || startup.active || !viewportFits; }
       if (viewportFits && warningFocused) focusMenu();
       const ui = element('canvas-ui');
       for (const property of ['width', 'height', 'left', 'top'] as const) ui.style[property] = canvas.style[property];
@@ -414,10 +420,9 @@ class GameScene extends Phaser.Scene {
     this.events.once('shutdown', () => { observer.disconnect(); window.removeEventListener('resize', resize); });
     ready = true;
     resize();
-    status.textContent = 'Ready. Press Enter, Space, an arrow to the left or right, or a typing key to enter. Tab and Up/Down navigate menus.';
-    startButton.disabled = !viewportFits;
-    tutorialButton.disabled = !viewportFits;
-    if (!started && document.activeElement === document.body && viewportFits) startButton.focus({ preventScroll: true });
+    status.textContent = 'Powering on the monitor...';
+    startButton.disabled = startup.active || !viewportFits;
+    tutorialButton.disabled = startup.active || !viewportFits;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.world.motion.reset(); this.crt.suspend(); pause(); showError('Graphics connection lost. Reload to restore the pixel renderer.'); });
     Object.assign(window, { forkingHell: {
       snapshot: () => ({
@@ -448,6 +453,7 @@ class GameScene extends Phaser.Scene {
         worldTarget: [this.world.composition.width, this.world.composition.height], filterResolution: this.palette.resolution,
         outputResolution: [canvas.width, canvas.height], worldPixelPitch: this.world.camera.zoom * this.presentation.scale,
         crtActive: this.crt.active, crtUniforms: this.crt.uniforms, crtBudgetBlocked: this.crt.budgetBlocked, reducedMotion,
+        cabinetLightSize: this.crt.lightSize, startup: { elapsed: startup.elapsed, ...startup.frame },
         motionDraws: this.world.motion.draws,
         jumpParticles: simulation.jumpParticles.length,
         powerGhosts: this.world.powerGhosts,
@@ -488,6 +494,9 @@ class GameScene extends Phaser.Scene {
     if (!this.world || !character || !errorPanel.hidden) return;
     this.frameTimes.push(delta);
     if (this.frameTimes.length > 240) this.frameTimes.shift();
+    const now = performance.now();
+    startup.advance(this.presentationAt ? (now - this.presentationAt) / 1000 : 0, reducedMotion);
+    this.presentationAt = now;
     if (this.activeSimulation !== simulation) {
       this.activeSimulation = simulation; this.accumulator = 0;
       audio.reset();
@@ -495,7 +504,7 @@ class GameScene extends Phaser.Scene {
       character.settings = simulation.config.character;
     }
     const incoming = tutorial?.presentIncoming ?? false;
-    if ((started || tutorial) && !incoming && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
+    if (!startup.active && (started || tutorial) && !incoming && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
       this.accumulator += Math.min(delta / 1000, 0.1);
       while (this.accumulator >= STEP) {
         const firstEvent = simulation.events.length;
@@ -519,7 +528,7 @@ class GameScene extends Phaser.Scene {
         this.accumulator -= STEP;
       }
     } else this.accumulator = 0;
-    if (!tutorial && !simulation.paused && !simulation.gameOver) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
+    if (!startup.active && !tutorial && !simulation.paused && !simulation.gameOver) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
     if (tutorial) controls.showDemonstration(simulation.paused ? null : tutorial.input);
     audio.powered = (started || tutorial !== null) && simulation.copilotActive;
     for (const event of simulation.events) {
@@ -532,25 +541,48 @@ class GameScene extends Phaser.Scene {
     this.palette.strength = simulation.config.effects.paletteStrength;
     try { this.world.draw(simulation, {
       started: showingGame, reducedMotion, best, touch, hitFlash: character.hitFlash,
-      delta: tutorial?.finished || incoming ? 0 : Math.min(0.1, delta / 1000), effectDelta: incoming ? 0 : delta / 1000,
+      delta: startup.active || tutorial?.finished || incoming ? 0 : Math.min(0.1, delta / 1000), effectDelta: startup.active || incoming ? 0 : delta / 1000,
       lesson: tutorial ? { number: tutorial.lesson + 1, total: LESSONS.length, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
     }, character.frame, character.clip, character.index); }
     catch (error) {
       showError(error instanceof Error ? error.message : 'Character/world rendering failed. Reload the page to try again.');
       return;
     }
-    const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
-    const { scale, dpr } = this.presentation;
-    keycaps.style.left = `${Math.round((tutorial ? WIDTH * .06 : placement.x) * scale) / dpr}px`;
-    keycaps.style.top = `${Math.round((tutorial ? HEIGHT * .23 : placement.y) * scale) / dpr}px`;
-    keycaps.style.transform = `scale(${.68 * scale / dpr * (tutorial ? 1 : placement.scale)})`;
+    startup.begin(reducedMotion);
     const canvas = this.game.canvas;
     this.crt.update(simulation.config.crt, {
       width: canvas.width, height: canvas.height,
       cssWidth: canvas.width / this.presentation.dpr, cssHeight: canvas.height / this.presentation.dpr,
       worldPixelPitch: this.world.camera.zoom * this.presentation.scale,
       mobile: touch || canvas.width / this.presentation.dpr < 700, reducedMotion, started: showingGame,
-    });
+    }, startup.frame);
+    if (this.crt.budgetBlocked && startup.active) startup.finish();
+    const boot = startup.frame, wasBlocked = startButton.disabled;
+    screenUi.style.opacity = String(boot.brightness);
+    screenUi.style.clipPath = boot.active ? `inset(${Math.max(0, (1 - boot.reveal * 1.1) * 50)}% 0)` : '';
+    screenUi.inert = startup.active;
+    if (!started && !tutorial) {
+      startButton.disabled = startup.active || !viewportFits;
+      tutorialButton.disabled = startup.active || !viewportFits;
+      if (wasBlocked && !startButton.disabled) {
+        clearTutorialInput();
+        status.textContent = 'Ready. Press Enter, Space, an arrow to the left or right, or a typing key to enter. Tab and Up/Down navigate menus.';
+        if (document.activeElement === document.body) startButton.focus({ preventScroll: true });
+      }
+    }
+    const { scale, dpr } = this.presentation;
+    const u = this.crt.uniforms;
+    const fit = this.crt.active && u ? MONITOR_FIT / (1 + u.curvature * .5) : 1;
+    const insetX = canvas.width * (1 - fit) / 2, insetY = canvas.height * (1 - fit) / 2;
+    screenUi.style.width = `${canvas.width * fit / dpr}px`; screenUi.style.height = `${canvas.height * fit / dpr}px`;
+    screenUi.style.left = `${parseFloat(canvas.style.left) + insetX / dpr}px`;
+    screenUi.style.top = `${parseFloat(canvas.style.top) + insetY / dpr}px`;
+    const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
+    const point: [number, number] = [tutorial ? .06 : placement.x / WIDTH, tutorial ? .23 : placement.y / HEIGHT];
+    const [keyX, keyY] = this.crt.active && u ? monitorPoint(...point, u.curvature, u.hud, showingGame) : point;
+    keycaps.style.left = `${Math.round(keyX * canvas.width - insetX) / dpr}px`;
+    keycaps.style.top = `${Math.round(keyY * canvas.height - insetY) / dpr}px`;
+    keycaps.style.transform = `scale(${.68 * scale / dpr * fit * (tutorial ? 1 : placement.scale)})`;
     tuningPanel.updateCrtStatus({
       active: this.crt.active, budgetBlocked: this.crt.budgetBlocked, reduced: reducedMotion,
       mobile: touch || canvas.width / this.presentation.dpr < 700, started,
@@ -576,6 +608,8 @@ class GameScene extends Phaser.Scene {
 
 function showError(message: string): void {
   ready = false;
+  startup.finish();
+  screenUi.style.opacity = '1'; screenUi.style.clipPath = ''; screenUi.inert = false;
   simulation.setPaused(true);
   controls.clear(); audio.setPaused(true);
   tuningPanel.close(false);

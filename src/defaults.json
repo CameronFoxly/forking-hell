@@ -13,7 +13,7 @@
     "jumpBurst": { "count": 6, "size": 2, "life": 0.28, "spread": 8, "speed": 26 },
     "doubleJumpBurst": { "count": 10, "size": 2, "life": 0.36, "spread": 12, "speed": 34 },
     "jumpTrail": { "rate": 42, "size": 1, "life": 0.66, "spread": 7, "speed": 12 },
-    "crt": { "enabled": 1, "opticalEnabled": 1, "opticalDesktop": 2, "opticalMobile": 1.25, "scanlinesEnabled": 0, "scanlineStrength": 0.16, "scanlinePeriod": 4.75, "glowEnabled": 1, "glowStrength": 0.65, "glowRadius": 2.25, "glowThreshold": 0.9, "curvatureEnabled": 1, "curvature": 0.02, "hudStrength": 1 },
+    "crt": { "enabled": 1, "opticalEnabled": 1, "opticalDesktop": 5.75, "opticalMobile": 2.5, "scanlinesEnabled": 1, "scanlineStrength": 0.04, "scanlinePeriod": 5, "glowEnabled": 0, "glowStrength": 0.5, "glowRadius": 2.25, "glowThreshold": 0.9, "curvatureEnabled": 1, "curvature": 0.075, "hudStrength": 1 },
     "motion": { "enabled": 1, "strength": 0.09, "exposureMs": 35, "maxWorldPixels": 3, "maxDesktopCss": 5, "maxMobileCss": 2 },
     "coins": { "popSpeed": 159, "spread": 48, "gravity": 640, "bounce": 0.42, "friction": 0.78, "shimmer": 0.65 },
     "audio": { "mergePitchStep": 2, "successThreshold": 4 }

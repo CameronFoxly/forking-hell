@@ -10,6 +10,7 @@ import type { Tuning } from '../src/tuning';
 import { COIN_HUD } from '../src/coin-flight';
 import { starsInView } from '../src/starfield';
 import { turretMuzzle } from '../src/turret';
+import { startupFrame } from '../src/startup';
 
 type ProbeResult = { native: string; filtered: string; screen: string; left: number; top: number; x: number; y: number; pitch: number; filter: number[] };
 type JunctionResult = { image: string; left: number; top: number; forks: { x: number; y: number; end: number }[]; supports: number[]; depth: number; danger: boolean; converted: boolean };
@@ -35,6 +36,8 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
+  monitorProbe: (view: { x?: number; y?: number; color?: number; seconds?: number; enabled?: boolean; scale?: number }) =>
+    Promise<{ image: string; lightSize: number[] }>;
   coinShineProbe: (view: { time: number; phase?: number; kind?: 'path' | 'drop'; zoom?: number; scale?: number; reenter?: boolean; reduced?: boolean; shimmer?: number }) => Promise<{
     mask: string | null; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; unchanged: boolean;
   }>;
@@ -97,6 +100,27 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.monitorProbe = async view => {
+      type VisibleObject = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible;
+      const visible = this.children.list.filter((child): child is VisibleObject =>
+        'setVisible' in child && typeof child.setVisible === 'function' && 'visible' in child && child.visible === true);
+      for (const child of visible) child.setVisible(false);
+      const scale = view.scale ?? 2;
+      this.scale.resize(480 * scale, 270 * scale);
+      const canvas = this.game.canvas, g = this.add.graphics();
+      try {
+        g.fillStyle(0).fillRect(0, 0, canvas.width, canvas.height);
+        if (view.color) g.fillStyle(view.color).fillRect(
+          ((view.x ?? .5) - .035) * canvas.width, ((view.y ?? .5) - .035) * canvas.height,
+          .07 * canvas.width, .07 * canvas.height);
+        crt.update({ ...simulation.config.crt, enabled: Number(view.enabled ?? true) }, {
+          width: canvas.width, height: canvas.height, cssWidth: 480 * scale, cssHeight: 270 * scale,
+          worldPixelPitch: scale, mobile: false, reducedMotion: false, started: true,
+        }, view.seconds === undefined ? undefined : startupFrame(view.seconds));
+        await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
+        return { image: canvas.toDataURL(), lightSize: [...crt.lightSize] };
+      } finally { g.destroy(); for (const child of visible) child.setVisible(true); }
+    };
     window.coinShineProbe = async view => {
       simulation = new Simulation(42, undefined, () => [],
         (_seed, chunk) => chunk ? [] : [{ id: 'shine', x: 200, y: 40, phase: view.phase ?? 0 }], () => []);

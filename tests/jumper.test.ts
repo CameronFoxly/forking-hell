@@ -69,7 +69,7 @@ describe('environmental-time jumpers', () => {
 
   it('freezes midair on idle and retraces the exact arc when actual player motion reverses', () => {
     const game = create();
-    game.player.x = 800; game.time = .307;
+    game.time = .307;
     const forward = [];
     for (let n = 0; n < 50; n++) { forward.push(game.pose(jumper)); game.step({ ...idle, move: 1 }); }
     const held = game.pose(jumper);

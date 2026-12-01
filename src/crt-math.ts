@@ -1,5 +1,23 @@
 import type { Tuning } from './tuning';
 
+export const MONITOR_FIT = .94;
+export function monitorPoint(x: number, y: number, curvature: number, hud: number, started: boolean): [number, number] {
+  const sx = x * 2 - 1, sy = y * 2 - 1;
+  let px = sx, py = sy;
+  const smooth = (a: number, b: number, value: number): number => {
+    const t = Math.max(0, Math.min(1, (value - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let i = 0; i < 12; i++) {
+    const outputY = .5 + py * MONITOR_FIT / 2;
+    const band = smooth(.27, .31, outputY) * (1 - smooth(.83, .87, outputY));
+    const treatment = hud + (1 - hud) * (started ? band : 0);
+    const stretch = 1 + curvature * (px * px + py * py) * .5 * treatment;
+    px = sx / stretch; py = sy / stretch;
+  }
+  return [.5 + px * MONITOR_FIT / 2, .5 + py * MONITOR_FIT / 2];
+}
+
 export type EffectView = {
   width: number; height: number; cssWidth: number; cssHeight: number;
   worldPixelPitch: number; mobile: boolean; reducedMotion: boolean; started: boolean;
@@ -21,7 +39,7 @@ export function monitorUniforms(config: Tuning['crt'], view: EffectView) {
     threshold: config.glowThreshold, curvature: config.curvatureEnabled && !view.reducedMotion ? config.curvature : 0,
     hud: config.hudStrength, splash: view.started ? 0 : 1,
   };
-  return { ...uniforms, active: !!config.enabled && !!(uniforms.optical || uniforms.scanline || uniforms.glow || uniforms.curvature) };
+  return { ...uniforms, reflection: view.reducedMotion ? .35 : 1, active: !!config.enabled };
 }
 
 type Pose = { x: number; y: number; frame: number; time: number | undefined; fringe: Fringe };

@@ -78,7 +78,7 @@ describe('static monitor treatment', () => {
   it('passes strong normal settings through unchanged, including beyond the former hidden glow caps', () => {
     const crt = {
       ...DEFAULTS.crt, opticalDesktop: 18, opticalMobile: 12, scanlinesEnabled: 1, scanlineStrength: .85, scanlinePeriod: 24,
-      glowStrength: 2, glowRadius: 16, glowThreshold: 0, curvature: .25, hudStrength: 1,
+      glowEnabled: 1, glowStrength: 2, glowRadius: 16, glowThreshold: 0, curvature: .25, hudStrength: 1,
     };
     expect(parseTuning(tuningDocument({ ...DEFAULTS, crt })).crt).toEqual(crt);
     for (const mobile of [false, true]) {

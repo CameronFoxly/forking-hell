@@ -1,5 +1,15 @@
 # Validation
 
+## Live CRT cabinet and once-per-page startup
+
+The supplied v5 `(2)` CRT section is applied independently of the already-updated camera section. The curved rounded aperture no longer extends clamped border texels. Its neutral dark bevel receives localized current-render reflections through one at-most-320x180 downsample and four dense low-resolution blur passes; there is no framebuffer feedback or steady gameplay quantization. Screen bloom remains disabled.
+
+The strict build and **259 units** pass. **37 targeted browser cases pass across Chromium, Firefox, WebKit and DPR3 touch**, with three unsupported budget exercises intentionally skipped. Controlled red/right, cyan/left and gold/bottom sources affect their corresponding bevel; removing them restores the exact dark baseline and outer corners remain opaque black. Frozen real-game captures also match byte-for-byte. Existing per-control extremes, fresh/reset/export/import, exact master-off restoration, reduced effects and GPU-budget recovery pass. A temporal jumper fixture now stays in the opening safe area rather than accidentally collecting a camera-dependent Copilot spawn.
+
+Startup uses the source-backed concurrent 200-800ms reveal, 200-1200ms stepped brightness, 400-1800ms resolution and 1000ms/300ms flash tracks. Focus interruption, reduced motion, reload, menu/run/tutorial reentry and held-key gating are covered. Actual silent desktop/touch MP4s record first load and gameplay, with no simulation movement during boot. The initial review caught sparse-blur banding and a clipped portrait pause panel; the final dense kernel and letterbox-expanding native dialog correct both. A smoothed-frame-clock timeout led to using monotonic presentation time rather than simulation-style delta clamping.
+
+Session `crt-monitor/` contains before/after images, final responsive screenshots, controlled-source and startup-phase images, actual MP4s and traces, test/build logs, and timing samples. In isolated 180-interval fixed-source runs after warmup, monitor-on means were 21.94ms desktop and 21.11ms touch-emulated versus about 16.67ms off; both on-path p95 values were 33.4ms. These are bounded host observations, not a 60fps or physical-phone guarantee. Native world rendering is not downsampled to hide that cost.
+
 ## Supplied camera defaults
 
 Only the camera section of the supplied v5 `(4)` preset is imported: start/minimum zoom 1.25/0.7, depth factor .47, deadzone .13, look-ahead .35 and look/follow/vertical/zoom damping 2.5/7.5/7/5. A new camera rig uses the same authoritative starting zoom as reset; its previously hardcoded .88 is removed. No camera algorithm or noncamera preset section changes.

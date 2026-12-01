@@ -27,4 +27,6 @@ No reference JPG/GIF, reference scenery, prototype audio, private prototype sour
 
 ## Runtime dependency
 
+The power-on shader formulas are adapted from `github/bug-bash`'s MIT-licensed `MainMenuPP` at revision `87a8d64b7055e53144fa9c51d81321c86be0aa50`. Its copyright and full permission notice are retained in `public/bug-bash-shader-LICENSE.txt`. No reference artwork, music or other assets are included.
+
 Phaser 4.2.1 is copyright its contributors and licensed under MIT. Its license notice is retained in the bundled JavaScript and a copy is available in `public/phaser-LICENSE.md`, included in the static build. Development dependencies retain their respective licenses and are not game artwork.

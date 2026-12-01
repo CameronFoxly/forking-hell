@@ -63,7 +63,9 @@ Existing CRT values remain unchanged when v2 presets migrate. Normal-mode monito
 | Curvature | 0-0.25 |
 | Canvas HUD / splash treatment | 0-1 |
 
-Enable the master CRT switch and each desired effect. Disabled subordinate controls retain their values and show `[off]`; amounts never enable their parent implicitly. Scanlines initially remain off, retaining depth 0.16 and spacing 4.75 CSS pixels. The live status names the optical amount used by this viewport and explains why treatment is inactive. Intro treatment uses the HUD/splash amount (100% by default). DOM buttons, menus and Tune remain unfiltered for readability.
+Enable the master CRT switch and each desired effect. Disabled subordinate controls retain their values and show `[off]`; amounts never enable their parent implicitly. The supplied v5 `(2)` defaults use desktop/mobile optics 5.75/2.5, scanlines at .04 with 5 CSS-pixel spacing, curvature .075 and HUD treatment 1. Screen bloom is off, retaining strength .5, radius 2.25 and threshold .9. The live status names the effective viewport treatment. Native DOM buttons and menus fit the monitor's safe area and remain unfiltered for readability; Tune stays outside it.
+
+The master also enables a curved rounded aperture and dark cabinet bevel. Its local reflections use the current game image, independently of screen bloom. Turning the master off restores the flat game. First page load has a separate 1.8-second power-on sequence even with steady CRT disabled; reduced motion skips it. Restart, tutorial and menu return do not replay it. Input and gameplay wait until it finishes.
 
 Reduced effects cap optical split at 0.25 CSS pixels, glow strength at 0.08, glow radius at 3 CSS pixels, scanline depth at 0.125 (and half the selected depth), and disable curvature. Those overrides are shown in Tune. Normal mode has no former 0.25-strength / 3-CSS-pixel glow clamp. Buffers beyond the GPU dimension/area budget bypass CRT with an owned notice that clears on recovery; high settings still cost GPU time below that budget. No automatic resolution reduction hides that cost.
 
