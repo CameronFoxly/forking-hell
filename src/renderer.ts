@@ -14,10 +14,12 @@ import { TurretRenderer } from './turret-shader';
 import { TURRET } from './turret';
 import { walkerFrame } from './walker';
 import { coinAppearance } from './coin-appearance';
+import type { SplashFrame } from './splash';
 
 export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
   hitFlash?: HitFlash;
+  entry?: SplashFrame;
   lesson?: { number: number; total: number; title: string; caption: string; finished: boolean };
 };
 const floorY = 184;
@@ -28,6 +30,8 @@ export class WorldRenderer {
   private projectileGraphics: Phaser.GameObjects.Graphics;
   private coinShine: Phaser.GameObjects.Graphics;
   private hud: Phaser.GameObjects.Graphics;
+  private hudBand: Phaser.GameObjects.Graphics;
+  private title: Phaser.GameObjects.Graphics;
   private pickupGraphics: Phaser.GameObjects.Graphics;
   private pickupLayer: Phaser.GameObjects.RenderTexture;
   private pickupPalette: ReturnType<typeof applyPixelComposition>;
@@ -87,6 +91,8 @@ export class WorldRenderer {
     this.presentation = scene.add.renderTexture(0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0).setVertexRoundMode('off');
     this.presentation.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
     this.hud = scene.add.graphics().setDepth(3);
+    this.hudBand = scene.add.graphics().setDepth(3);
+    this.title = scene.add.graphics().setDepth(3);
     this.pickupGraphics = new Phaser.GameObjects.Graphics(scene);
     this.pickupLayer = scene.add.renderTexture(0, 0, WIDTH, HEIGHT).setOrigin(0).setDepth(4).setVertexRoundMode('off');
     this.pickupLayer.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -160,6 +166,7 @@ export class WorldRenderer {
   resize(scale: number, density = 1): void {
     if (scale !== this.outputScale || density !== this.density) this.motion.reset();
     this.outputScale = scale; this.density = density; this.hud.setScale(scale);
+    this.hudBand.setScale(scale); this.title.setScale(scale);
     this.pickupLayer.setScale(scale);
   }
 
@@ -579,6 +586,8 @@ export class WorldRenderer {
     }
     for (let i = this.usedEnemies; i < this.enemies.length; i++) this.enemies[i]!.setVisible(false);
     g = this.hud.clear();
+    this.hudBand.clear().setY(Math.round((view.entry?.hudY ?? 0) * this.outputScale));
+    this.title.clear().setX(Math.round((view.entry?.active ? view.entry.titleX : 0) * this.outputScale));
     const hitFlash = view.reducedMotion ? null : view.hitFlash ?? null;
     const lowHealth = view.started && !game.gameOver && game.player.health === 1;
     const warning = lowHealth && (view.reducedMotion || Math.floor(game.realTime * 2) % 2 === 0);
@@ -626,6 +635,7 @@ export class WorldRenderer {
         const y = Math.round(this.camera.y(depth * LANE)) + 10;
         if (y > 76 && y < 230) text(g, depth ? `FORK ${depth}` : 'MAIN', 12, y, depth === game.currentDepth ? C.cyan : C.muted);
       }
+      g = this.hudBand;
       g.fillStyle(C.ink).fillRect(0, 0, WIDTH, 34);
       text(g, 'LIFE', 12, 12, C.muted);
       for (let i = 0; i < 3; i++) {
@@ -652,7 +662,8 @@ export class WorldRenderer {
         g.fillStyle(C.ink).fillRect(left - 5, 41, width + 10, 17);
         text(g, BRANCH_LIMIT_MESSAGE, left, 46, C.pale);
       }
-      if (!game.gameOver && view.lesson) {
+      g = this.hud;
+      if (!game.gameOver && view.lesson && !view.entry?.active) {
         const center = WIDTH / 2, top = 50;
         for (const [line, value] of [`${view.lesson.number}/${view.lesson.total} ${view.lesson.title}`, view.lesson.caption].entries()) {
           const width = textWidth(value);
@@ -661,7 +672,9 @@ export class WorldRenderer {
           text(g, value, left, top + line * 14, line ? C.pale : C.white);
         }
       }
-    } else {
+    }
+    if (!view.started || view.entry?.active) {
+      g = this.title;
       text(g, 'FORKING', 28, 36, C.white, 4);
       text(g, 'HELL', 28, 76, C.cyan, 4);
       text(g, 'Branch the path.', 262, 44, C.pale);

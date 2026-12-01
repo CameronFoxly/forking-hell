@@ -56,6 +56,8 @@ body[data-tuning="open"] #key-diagram { display: none; }
 .primary:hover { background: #d5b0ff; color: #08060f; }
 #intro-actions { position: absolute; left: 6%; bottom: 5%; display: flex; gap: 10px; }
 #intro-actions button { font-size: clamp(12px, 1.3vw, 17px); }
+body[data-state="entering"] #intro-actions button:disabled { opacity: 1; }
+body[data-state="entering"] #key-diagram { display: none; }
 #start { padding-inline: 24px; }
 #canvas-ui { container-type: inline-size; }
 #tutorial-panel { position: absolute; inset: 0; }

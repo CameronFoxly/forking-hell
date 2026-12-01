@@ -1,5 +1,11 @@
 # Validation
 
+## Splash exit and HUD entrance
+
+The title, tagline, best score and native buttons leave left over 220ms; the life/coin/high-score strip enters from above at 60-300ms. Three timing units, eight four-profile entry/lifecycle cases, four existing tutorial-keyboard cases and four startup-reentry cases pass, as does the strict build. Input, damage, action/environment clocks and tutorial progression wait for the settled frame; repeated activation cannot restart entry. Reduced motion skips travel, focus loss settles into pause, and portrait resize/menu return/replay preserve accessible controls.
+
+Actual silent keyboard/touch recordings and traces in session `splash-transition/` show both destinations, including a physically held starting Space key without a buffered jump. The rendered sequence review confirms real shared displacement and stationary world branch labels; `desktop.mp4`, `touch.mp4` and `*-sequence.png` are the review media.
+
 ## Live CRT cabinet and once-per-page startup
 
 The supplied v5 `(2)` CRT section is applied independently of the already-updated camera section. The curved rounded aperture no longer extends clamped border texels. Its neutral dark bevel receives localized current-render reflections through one at-most-320x180 downsample and four dense low-resolution blur passes; there is no framebuffer feedback or steady gameplay quantization. Screen bloom remains disabled.

@@ -123,6 +123,7 @@ test('Tutorial activation and fresh-key advancement preserve native navigation a
   })));
   await page.keyboard.up('KeyQ');
   expect((await demo(page))!.lesson).toBe(0);
+  await expect(page.locator('#tutorial-next')).toBeFocused();
   await page.keyboard.press('Shift+Tab'); await expect(page.locator('#tutorial-exit')).toBeFocused();
   await page.keyboard.press('ArrowDown'); await expect(page.locator('#tutorial-next')).toBeFocused();
   for (let index = 0; index < 4; index++) {

@@ -6,6 +6,7 @@ import { installControlIcons } from './control-icons';
 import { attachCrt } from './crt';
 import { MONITOR_FIT, monitorPoint } from './crt-math';
 import { StartupTimeline } from './startup';
+import { SplashTimeline } from './splash';
 import { applyPixelComposition, fitCanvas, HEIGHT, WIDTH } from './pixel';
 import { WorldRenderer } from './renderer';
 import { BRANCH_LIMIT_MESSAGE, Simulation, STEP } from './simulation';
@@ -28,6 +29,7 @@ let started = false;
 let tutorial: TutorialDemo | null = null;
 let ready = false;
 const startup = new StartupTimeline();
+const splash = new SplashTimeline();
 let viewportFits = true;
 const touch = window.matchMedia('(pointer: coarse)').matches;
 let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -49,6 +51,7 @@ let blockedButtonActivation: KeyboardEvent | null = null;
 const startButton = element<HTMLButtonElement>('start');
 const tutorialButton = element<HTMLButtonElement>('tutorial-start');
 const tutorialPanel = element('tutorial-panel');
+const introActions = element('intro-actions');
 const heldMenuKeys = new Set<string>();
 const consumedMenuKeys = new Set<string>();
 const pauseButton = element<HTMLButtonElement>('pause');
@@ -122,6 +125,7 @@ for (const control of document.querySelectorAll<HTMLElement>('button, input, a[h
 
 function pause(): void {
   if ((!started && !tutorial) || simulation.gameOver) return;
+  if (splash.active) completeEntry(false);
   if (tutorial) tutorial.setPaused(true);
   else simulation.setPaused(true);
   audio.setPaused(true);
@@ -142,8 +146,37 @@ function resume(): void {
   if (tutorial) focusMenu();
   else viewport.focus({ preventScroll: true });
 }
+function beginEntry(): void {
+  splash.begin(performance.now(), reducedMotion);
+  clearTutorialInput();
+  introActions.hidden = false; introActions.inert = true;
+  startButton.hidden = false; startButton.disabled = true; tutorialButton.disabled = true;
+  pauseButton.disabled = true;
+  element<HTMLButtonElement>('tuning-toggle').disabled = true;
+  document.body.dataset.state = 'entering';
+  audio.setPaused(true);
+  if (tune.hidden) viewport.focus({ preventScroll: true });
+  if (!splash.active) completeEntry();
+}
+function completeEntry(focus = true): void {
+  splash.finish();
+  clearTutorialInput();
+  introActions.hidden = true; introActions.inert = false; introActions.style.transform = '';
+  startButton.hidden = true;
+  tutorialPanel.hidden = !tutorial;
+  pauseButton.disabled = false;
+  element<HTMLButtonElement>('tuning-toggle').disabled = !!tutorial;
+  document.body.dataset.state = tutorial ? 'tutorial' : 'playing';
+  audio.setPaused(false);
+  status.textContent = tutorial ? 'Tutorial ready.' : 'Run started.';
+  if (focus && (viewport.contains(document.activeElement) || document.activeElement === document.body)) {
+    if (tutorial) focusMenu();
+    else viewport.focus({ preventScroll: true });
+  }
+}
 function restart(focusGame = true): void {
-  if (!ready || startup.active || !viewportFits || !errorPanel.hidden || tutorial) return;
+  if (!ready || startup.active || splash.active || !viewportFits || !errorPanel.hidden || tutorial) return;
+  const fromIntro = !started;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
   simulation = new Simulation(seed, tuning);
   character?.reset();
@@ -156,9 +189,12 @@ function restart(focusGame = true): void {
   element('game-over').hidden = true;
   pauseButton.disabled = false;
   document.body.dataset.state = 'playing';
-  audio.setPaused(false);
+  if (fromIntro) beginEntry();
+  else {
+    audio.setPaused(false);
+    if (focusGame) viewport.focus({ preventScroll: true });
+  }
   void audio.unlock();
-  if (focusGame) viewport.focus({ preventScroll: true });
 }
 function clearTutorialInput(): void {
   for (const key of heldMenuKeys) consumedMenuKeys.add(key);
@@ -176,15 +212,14 @@ function enterTutorial(): void {
   character?.reset();
   tutorial = new TutorialDemo(character ?? undefined);
   simulation = tutorial.game;
-  tutorialPanel.hidden = false;
-  element('intro-actions').hidden = true;
+  tutorialPanel.hidden = true;
   element<HTMLButtonElement>('tuning-toggle').disabled = true;
   element('restart').hidden = true;
   pauseButton.disabled = false;
   document.body.dataset.state = 'tutorial';
   document.body.dataset.tutorial = 'true';
-  describeLesson(); focusMenu();
-  audio.setPaused(false); void audio.unlock();
+  describeLesson();
+  beginEntry(); void audio.unlock();
 }
 function returnToMenu(focusTarget: HTMLElement): void {
   if (started && !tutorial) {
@@ -192,6 +227,8 @@ function returnToMenu(focusTarget: HTMLElement): void {
     persist();
   }
   clearTutorialInput();
+  splash.finish();
+  introActions.inert = false; introActions.style.transform = '';
   started = false;
   tutorial = null;
   simulation = new Simulation(undefined, tuning);
@@ -199,6 +236,7 @@ function returnToMenu(focusTarget: HTMLElement): void {
   tutorialPanel.hidden = true; panel.hidden = true;
   element('intro-actions').hidden = false;
   startButton.hidden = false;
+  startButton.disabled = tutorialButton.disabled = !ready || startup.active || !viewportFits;
   results.hidden = true;
   element<HTMLButtonElement>('tuning-toggle').disabled = false;
   element('restart').hidden = false;
@@ -214,21 +252,21 @@ function exitTutorial(finished = false): void {
   returnToMenu(finished ? startButton : tutorialButton);
 }
 function nextLesson(): void {
-  if (!tutorial || !tutorial.finished || simulation.paused || !viewportFits || !errorPanel.hidden) return;
+  if (splash.active || !tutorial || !tutorial.finished || simulation.paused || !viewportFits || !errorPanel.hidden) return;
   clearTutorialInput();
   if (!tutorial.advance()) { exitTutorial(true); return; }
   simulation = tutorial.game; describeLesson();
 }
 function replayLesson(): void {
-  if (!tutorial || simulation.paused || !viewportFits || !errorPanel.hidden) return;
+  if (splash.active || !tutorial || simulation.paused || !viewportFits || !errorPanel.hidden) return;
   clearTutorialInput();
   tutorial.replay();
   simulation = tutorial.game; describeLesson();
 }
 installControlIcons();
-controls = new Controls(() => { void audio.unlock(); }, () => ready && !startup.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
+controls = new Controls(() => { void audio.unlock(); }, () => ready && !startup.active && !splash.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
 function introReady(): boolean {
-  return ready && !startup.active && !started && !tutorial && viewportFits && tune.hidden && errorPanel.hidden && sizeWarning.hidden;
+  return ready && !startup.active && !splash.active && !started && !tutorial && viewportFits && tune.hidden && errorPanel.hidden && sizeWarning.hidden;
 }
 function allowsButtonActivation(event: MouseEvent): boolean {
   return !event.ctrlKey && !event.metaKey && !event.altKey && (event.detail !== 0 || !blockedButtonActivation);
@@ -247,7 +285,7 @@ element('restart').addEventListener('click', () => restart());
 mainMenuButton.addEventListener('click', event => { if (allowsButtonActivation(event)) returnToMenu(startButton); });
 element('again').addEventListener('click', () => restart());
 const tuningPanel = mountTuningPanel(() => tuning, (next, newRun) => {
-  if (newRun && (!ready || startup.active)) throw new Error('Wait for the game to finish powering on, or reload after an error, before applying a new run.');
+  if (newRun && (!ready || startup.active || splash.active)) throw new Error('Wait for the game presentation to finish, or reload after an error, before applying a new run.');
   if (newRun && !viewportFits) throw new Error('Enlarge the game viewport before applying a new run. Your pending values are unchanged.');
   tuning = next;
   simulation.config = next;
@@ -297,6 +335,10 @@ document.addEventListener('keydown', event => {
     else if (!results.hidden) focusMenu();
     else if (started) pause();
     else focusMenu();
+    return;
+  }
+  if (splash.active) {
+    if (event.key !== 'Tab') consumePress();
     return;
   }
   const tab = event.key === 'Tab' && context?.modal;
@@ -408,7 +450,7 @@ class GameScene extends Phaser.Scene {
         pause();
         if (tune.hidden) focusMenu();
       }
-      if (!started) { startButton.disabled = !ready || startup.active || !viewportFits; tutorialButton.disabled = !ready || startup.active || !viewportFits; }
+      if (!started) { startButton.disabled = !ready || startup.active || splash.active || !viewportFits; tutorialButton.disabled = !ready || startup.active || splash.active || !viewportFits; }
       if (viewportFits && warningFocused) focusMenu();
       const ui = element('canvas-ui');
       for (const property of ['width', 'height', 'left', 'top'] as const) ui.style[property] = canvas.style[property];
@@ -454,6 +496,7 @@ class GameScene extends Phaser.Scene {
         outputResolution: [canvas.width, canvas.height], worldPixelPitch: this.world.camera.zoom * this.presentation.scale,
         crtActive: this.crt.active, crtUniforms: this.crt.uniforms, crtBudgetBlocked: this.crt.budgetBlocked, reducedMotion,
         cabinetLightSize: this.crt.lightSize, startup: { elapsed: startup.elapsed, ...startup.frame },
+        splash: { elapsed: splash.elapsed, ...splash.frame },
         motionDraws: this.world.motion.draws,
         jumpParticles: simulation.jumpParticles.length,
         powerGhosts: this.world.powerGhosts,
@@ -495,6 +538,9 @@ class GameScene extends Phaser.Scene {
     this.frameTimes.push(delta);
     if (this.frameTimes.length > 240) this.frameTimes.shift();
     const now = performance.now();
+    const entering = splash.active;
+    splash.advance(now, reducedMotion);
+    if (entering && !splash.active) completeEntry();
     startup.advance(this.presentationAt ? (now - this.presentationAt) / 1000 : 0, reducedMotion);
     this.presentationAt = now;
     if (this.activeSimulation !== simulation) {
@@ -504,7 +550,7 @@ class GameScene extends Phaser.Scene {
       character.settings = simulation.config.character;
     }
     const incoming = tutorial?.presentIncoming ?? false;
-    if (!startup.active && (started || tutorial) && !incoming && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
+    if (!startup.active && !entering && (started || tutorial) && !incoming && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
       this.accumulator += Math.min(delta / 1000, 0.1);
       while (this.accumulator >= STEP) {
         const firstEvent = simulation.events.length;
@@ -528,8 +574,8 @@ class GameScene extends Phaser.Scene {
         this.accumulator -= STEP;
       }
     } else this.accumulator = 0;
-    if (!startup.active && !tutorial && !simulation.paused && !simulation.gameOver) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
-    if (tutorial) controls.showDemonstration(simulation.paused ? null : tutorial.input);
+    if (!startup.active && !entering && !tutorial && !simulation.paused && !simulation.gameOver) character.update(delta / 1000, simulation.player.grounded, simulation.player.vy, simulation.axis);
+    if (tutorial) controls.showDemonstration(simulation.paused || entering ? null : tutorial.input);
     audio.powered = (started || tutorial !== null) && simulation.copilotActive;
     for (const event of simulation.events) {
       if (event === 'branch-limit' && simulation.branchLimitActive) status.textContent = BRANCH_LIMIT_MESSAGE;
@@ -540,8 +586,8 @@ class GameScene extends Phaser.Scene {
     const showingGame = started || tutorial !== null;
     this.palette.strength = simulation.config.effects.paletteStrength;
     try { this.world.draw(simulation, {
-      started: showingGame, reducedMotion, best, touch, hitFlash: character.hitFlash,
-      delta: startup.active || tutorial?.finished || incoming ? 0 : Math.min(0.1, delta / 1000), effectDelta: startup.active || incoming ? 0 : delta / 1000,
+      started: showingGame, reducedMotion, best, touch, hitFlash: character.hitFlash, entry: splash.frame,
+      delta: startup.active || entering || tutorial?.finished || incoming ? 0 : Math.min(0.1, delta / 1000), effectDelta: startup.active || entering || incoming ? 0 : delta / 1000,
       lesson: tutorial ? { number: tutorial.lesson + 1, total: LESSONS.length, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
     }, character.frame, character.clip, character.index); }
     catch (error) {
@@ -577,6 +623,7 @@ class GameScene extends Phaser.Scene {
     screenUi.style.width = `${canvas.width * fit / dpr}px`; screenUi.style.height = `${canvas.height * fit / dpr}px`;
     screenUi.style.left = `${parseFloat(canvas.style.left) + insetX / dpr}px`;
     screenUi.style.top = `${parseFloat(canvas.style.top) + insetY / dpr}px`;
+    if (splash.active) introActions.style.transform = `translateX(${splash.frame.titleX * scale / dpr * fit}px)`;
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
     const point: [number, number] = [tutorial ? .06 : placement.x / WIDTH, tutorial ? .23 : placement.y / HEIGHT];
     const [keyX, keyY] = this.crt.active && u ? monitorPoint(...point, u.curvature, u.hud, showingGame) : point;
@@ -587,9 +634,9 @@ class GameScene extends Phaser.Scene {
       active: this.crt.active, budgetBlocked: this.crt.budgetBlocked, reduced: reducedMotion,
       mobile: touch || canvas.width / this.presentation.dpr < 700, started,
     });
-    if (!simulation.paused && !tutorial) character.afterDraw();
+    if (!entering && !simulation.paused && !tutorial) character.afterDraw();
     if (tutorial) {
-      tutorial.presentIncoming = false;
+      if (!entering) tutorial.presentIncoming = false;
       element('tutorial-next').setAttribute('aria-disabled', String(!tutorial.finished));
     }
     if (started && simulation.gameOver && element('game-over').hidden) {
@@ -609,6 +656,8 @@ class GameScene extends Phaser.Scene {
 function showError(message: string): void {
   ready = false;
   startup.finish();
+  splash.finish();
+  introActions.style.transform = ''; introActions.inert = false;
   screenUi.style.opacity = '1'; screenUi.style.clipPath = ''; screenUi.inert = false;
   simulation.setPaused(true);
   controls.clear(); audio.setPaused(true);
