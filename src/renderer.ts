@@ -13,7 +13,7 @@ import { starsInView } from './starfield';
 import { TurretRenderer } from './turret-shader';
 import { TURRET } from './turret';
 import { walkerFrame } from './walker';
-import { coinAppearance } from './coin-appearance';
+import { COIN_ART, coinFrame } from './coin-appearance';
 import type { SplashFrame } from './splash';
 
 export type ViewState = {
@@ -30,13 +30,16 @@ type TextLine = { text: string; x: number; y: number; size: number; width: numbe
 export class WorldRenderer {
   private g: Phaser.GameObjects.Graphics;
   private projectileGraphics: Phaser.GameObjects.Graphics;
-  private coinShine: Phaser.GameObjects.Graphics;
+  private coinSprites: Phaser.GameObjects.Image[] = [];
+  private flightSprites: Phaser.GameObjects.Image[] = [];
+  private hudCoin: Phaser.GameObjects.Image;
   private hud: Phaser.GameObjects.Graphics;
   private hudBand: Phaser.GameObjects.Graphics;
   private title: Phaser.GameObjects.Graphics;
   private coinNumber: Phaser.GameObjects.Graphics;
   private pickupGraphics: Phaser.GameObjects.Graphics;
   private pickupLayer: Phaser.GameObjects.RenderTexture;
+  private pickupAuthored: Phaser.GameObjects.RenderTexture;
   private pickupPalette: ReturnType<typeof applyPixelComposition>;
   readonly coinFlightScreens: { id: string; x: number; y: number; alpha: number }[] = [];
   private cat: Phaser.GameObjects.Sprite;
@@ -78,7 +81,7 @@ export class WorldRenderer {
   characterLighting: CharacterLighting | null = null;
   get pixelScales(): number[] {
     return [this.cat.scaleX, ...this.enemyDraws.map(enemy => enemy.scaleX),
-      ...[...this.pickupSprites, ...this.ghosts].filter(image => image.visible).map(image => image.scaleX)];
+      ...[...this.pickupSprites, ...this.coinSprites, ...this.ghosts].filter(image => image.visible).map(image => image.scaleX)];
   }
   get powerGhosts(): number { return this.ghostPoses.length; }
   get coinCountScale(): number { return this.coinNumber.scaleX / this.outputScale; }
@@ -87,7 +90,6 @@ export class WorldRenderer {
     this.motion = new MotionFringes(scene);
     this.g = new Phaser.GameObjects.Graphics(scene);
     this.projectileGraphics = new Phaser.GameObjects.Graphics(scene);
-    this.coinShine = new Phaser.GameObjects.Graphics(scene);
     this.cat = new Phaser.GameObjects.Sprite(scene, 64, floorY, 'octocat').setOrigin(0.5, 1);
     scene.cameras.main.setRoundPixels(false);
     this.composition = new Phaser.GameObjects.RenderTexture(scene, 0, 0, WORLD_WIDTH, WORLD_HEIGHT).setOrigin(0).setVertexRoundMode('off');
@@ -100,10 +102,13 @@ export class WorldRenderer {
     this.hudBand = scene.add.graphics().setDepth(3);
     this.title = scene.add.graphics().setDepth(3);
     this.coinNumber = scene.add.graphics().setDepth(3);
+    this.hudCoin = scene.add.image(0, 0, 'coin-static').setDepth(3).setOrigin(.5);
     this.pickupGraphics = new Phaser.GameObjects.Graphics(scene);
     this.pickupLayer = scene.add.renderTexture(0, 0, WIDTH, HEIGHT).setOrigin(0).setDepth(4).setVertexRoundMode('off');
     this.pickupLayer.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    this.pickupPalette = applyPixelComposition(scene, this.pickupLayer, 'CoinPalette');
+    this.pickupAuthored = new Phaser.GameObjects.RenderTexture(scene, 0, 0, WIDTH, HEIGHT).setOrigin(0);
+    this.pickupAuthored.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.pickupPalette = applyPixelComposition(scene, this.pickupLayer, 'CoinPalette', undefined, this.pickupAuthored);
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Character lighting and hazard visibility need a 2D image reader.');
@@ -119,6 +124,15 @@ export class WorldRenderer {
     this.enemyPixels.set('hazards', pixels('hazards'));
     this.turrets = new TurretRenderer(scene, pixels('shooter'));
     validateCharacterLighting(pixels('octocat'), pixels('octocat-lighting'));
+    for (const [key, width] of [['coin', COIN_ART.width * COIN_ART.frames], ['coin-static', COIN_ART.width]] as const) {
+      const source = pixels(key);
+      if (source.width !== width || source.height !== COIN_ART.height) throw new Error(`${key} artwork must be a ${width} x ${COIN_ART.height} image.`);
+    }
+    for (let i = 0; i < COIN_ART.frames; i++) {
+      const frame = scene.textures.get('coin').get(i);
+      if (Number(frame.name) !== i || frame.cutX !== i * COIN_ART.width || frame.cutY !== 0 ||
+        frame.width !== COIN_ART.width || frame.height !== COIN_ART.height) throw new Error(`coin frame ${i} must be an untrimmed 12 x 16 rectangle.`);
+    }
     const copilot = pixels('copilot');
     if (copilot.width !== 144 || copilot.height !== 12) throw new Error('copilot artwork must be a 144 x 12 sheet.');
     for (let i = 0; i < 8; i++) {
@@ -161,12 +175,12 @@ export class WorldRenderer {
     scene.events.once('shutdown', () => {
       this.g.destroy(); this.cat.destroy(); this.composition.destroy();
       this.projectileGraphics.destroy();
-      this.coinShine.destroy();
       this.turrets.destroy(); this.authored.destroy();
       this.pickupGraphics.destroy();
+      this.pickupAuthored.destroy();
       this.motion.destroy();
       for (const enemy of this.enemies) enemy.destroy();
-      for (const image of [...this.pickupSprites, ...this.ghosts]) image.destroy();
+      for (const image of [...this.pickupSprites, ...this.coinSprites, ...this.flightSprites, ...this.ghosts]) image.destroy();
     });
   }
 
@@ -232,25 +246,20 @@ export class WorldRenderer {
     }
   }
 
-  private coin(g: Phaser.GameObjects.Graphics, x: number, y: number, scale = 1, alpha = 1, heightScale = scale): void {
-    const rect = (dx: number, dy: number, width: number, height: number): void => {
-      g.fillRect(Math.round(x + dx * scale), Math.round(y + dy * heightScale), Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * heightScale)));
-    };
-    g.fillStyle(C.gold, alpha); rect(-3, -4, 6, 8); rect(-4, -2, 8, 4);
-    g.fillStyle(C.ink, alpha); rect(0, -2, 1, 4);
-  }
-
   private drawCoinFlights(game: Simulation, view: ViewState): void {
     const g = this.pickupGraphics.clear();
     this.coinFlightScreens.length = 0;
     const visible = view.started && !game.gameOver && (game.coinFlights.length > 0 || game.coinImpacts.length > 0);
     if (!visible) {
+      this.pickupAuthored.setVisible(false);
+      for (const sprite of this.flightSprites) sprite.setVisible(false);
       if (this.pickupLayer.visible) this.pickupLayer.clear().render();
       this.pickupLayer.setVisible(false);
       return;
     }
     this.pickupLayer.setVisible(true).clear();
     this.pickupPalette.strength = game.config.effects.paletteStrength;
+    const sprites: Phaser.GameObjects.Image[] = [];
     for (const flight of game.coinFlights) {
       const origin = {
         x: this.presentation.x / this.outputScale + (Math.round(flight.x) - this.sourceLeft) * this.camera.zoom,
@@ -264,8 +273,9 @@ export class WorldRenderer {
           g.fillStyle(C.gold, age === .04 ? .35 : .15).fillRect(tail.x - 1, tail.y - 1, 2, 2);
         }
       }
-      const scale = this.camera.zoom + (1 - this.camera.zoom) * Math.min(1, flight.age / flight.duration);
-      this.coin(g, position.x, position.y, scale, position.alpha);
+      const sprite = this.flightSprites[sprites.length] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, 'coin-static').setOrigin(.5);
+      sprite.setPosition(position.x, position.y).setAlpha(position.alpha).setVisible(true);
+      sprites.push(sprite);
     }
     for (const impact of game.coinImpacts) {
       const t = (game.realTime - impact.at) / .28;
@@ -278,13 +288,15 @@ export class WorldRenderer {
         );
       }
     }
-    this.pickupLayer.draw(g).render();
+    for (let i = sprites.length; i < this.flightSprites.length; i++) this.flightSprites[i]!.setVisible(false);
+    this.pickupAuthored.setVisible(sprites.length > 0);
+    if (sprites.length) this.pickupAuthored.clear().draw(sprites).render();
+    this.pickupLayer.draw([g, ...sprites]).render();
   }
 
   draw(game: Simulation, view: ViewState, frame: CharacterFrame, clip: Clip, index: number): void {
     let g = this.g.clear();
     const projectiles = this.projectileGraphics.clear();
-    const coinShine = this.coinShine.clear();
     this.usedEnemies = 0;
     this.enemyDraws.length = 0;
     const authoredImages: (Phaser.GameObjects.Image | Phaser.GameObjects.Graphics)[] = [];
@@ -527,36 +539,19 @@ export class WorldRenderer {
       }
     }
     for (let i = usedPickups; i < this.pickupSprites.length; i++) this.pickupSprites[i]!.setVisible(false);
-    let shining = false;
+    let usedCoins = 0;
     for (const coin of game.coinsNear(this.cameraX - 20, right + 20)) {
       if (coin.collected) continue;
       const depth = visibleBranches.get(coin.branchId);
       if (depth === undefined && !coin.attraction) continue;
       const x = screenX(coin.x);
       const y = screenY(game.coinWorldY(coin));
-      const appearance = coinAppearance(game.time, coin.phase);
-      const width = coin.kind === 'path' && !view.reducedMotion ? appearance.width : 1;
-      this.coin(g, x, y, width, 1, 1);
-      if (Math.abs(coin.vx) < 2 && coin.vy === 0) {
-        const shimmer = view.reducedMotion ? .15 : Math.max(0, Math.sin(game.realTime * 3 + coin.bornAt * 7)) ** 8;
-        g.fillStyle(C.white, shimmer * game.config.coins.shimmer).fillRect(x - 2, y - 3, 1, 3);
-      }
-      if (!view.reducedMotion && appearance.shine !== null) {
-        shining = true;
-        g.fillStyle(0xffffff, 1); coinShine.fillStyle(0xffffff, 1);
-        for (let row = -4; row < 4; row++) {
-          const edge = row >= -2 && row < 2 ? 4 : 3;
-          const band = appearance.shine - Math.floor((row + 4) / 2);
-          const left = Math.max(-edge, band), end = Math.min(edge, band + 2);
-          if (end > left) {
-            g.fillRect(x + left, y + row, end - left, 1);
-            coinShine.fillRect(x + left, y + row, end - left, 1);
-          }
-        }
-      }
-      this.motion.rect(`coin:${coin.id}`, coin.x, game.coinWorldY(coin), 8, 8, C.gold);
+      const sprite = this.coinSprites[usedCoins++] ??= new Phaser.GameObjects.Image(this.scene, x, y, 'coin').setOrigin(.5);
+      sprite.setPosition(x, y).setFrame(view.reducedMotion ? 0 : coinFrame(game.time, coin.phase)).setVisible(true);
+      authoredImages.push(sprite);
+      this.motion.sprite(`coin:${coin.id}`, sprite, coin.x, game.coinWorldY(coin));
     }
-    if (shining) authoredImages.push(coinShine);
+    for (let i = usedCoins; i < this.coinSprites.length; i++) this.coinSprites[i]!.setVisible(false);
     this.renderedShots = 0;
     for (const shot of game.shotsNear(this.cameraX - 10, right + 10, this.camera.bottom - 10, this.camera.top + 10)) {
       const pos = game.shotPose(shot);
@@ -601,6 +596,8 @@ export class WorldRenderer {
     this.coinNumber.clear().setVisible(view.started)
       .setPosition((COIN_HUD.x + 12) * this.outputScale, 19 * this.outputScale + this.hudBand.y)
       .setScale(this.outputScale * coinCountScale(game.realTime, game.coinImpacts, view.reducedMotion));
+    this.hudCoin.setVisible(view.started).setScale(this.outputScale)
+      .setPosition(COIN_HUD.x * this.outputScale, COIN_HUD.y * this.outputScale + this.hudBand.y);
     const hitFlash = view.reducedMotion ? null : view.hitFlash ?? null;
     const lowHealth = view.started && !game.gameOver && game.player.health === 1;
     const warning = lowHealth && (view.reducedMotion || Math.floor(game.realTime * 2) % 2 === 0);
@@ -637,7 +634,7 @@ export class WorldRenderer {
     else this.motion.sprite('player', this.cat, game.player.x, game.playerWorldY);
     this.authored.setVisible(authoredImages.length > 0);
     if (authoredImages.length) this.authored.clear().draw(authoredImages).render();
-    this.composition.clear().draw([this.g, ...this.enemyDraws, projectiles, ...this.pickupSprites.slice(0, usedPickups),
+    this.composition.clear().draw([this.g, ...this.coinSprites.slice(0, usedCoins), ...this.enemyDraws, projectiles, ...this.pickupSprites.slice(0, usedPickups),
       ...this.ghosts.slice(0, this.ghostPoses.length), ...(this.cat.visible ? [this.cat] : [])]);
     this.composition.render();
     this.presentation.clear().draw(this.composition);
@@ -659,7 +656,6 @@ export class WorldRenderer {
         g.fillStyle(color).fillRect(x, 12, 3, 5).fillRect(x + 4, 12, 3, 5).fillRect(x + 1, 14, 5, 5).fillRect(x + 2, 19, 3, 1).fillRect(x + 3, 20, 1, 1);
       }
       text(g, 'AI CREDITS', 100, 12, C.muted);
-      this.coin(g, COIN_HUD.x, COIN_HUD.y);
       text(this.coinNumber, String(game.coinCount), 0, -7, game.coinImpacts.some(impact => game.realTime - impact.at < .08) ? C.white : C.gold);
       const highScore = `HIGH SCORE ${Math.max(view.best, view.lesson || view.recordEligible === false ? 0 : game.coinCount)}`;
       text(g, highScore, WIDTH - 12 - textWidth(highScore) + 1, 12, C.pale);

@@ -12,19 +12,10 @@ declare global { interface Window {
 
 async function rewardLesson(page: Page): Promise<void> {
   await page.goto('/'); await page.locator('#tutorial-start').click();
-  for (let n = 0; n < 10; n++) {
+  for (let n = 0; n < 6; n++) {
     await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
     await page.keyboard.press('ArrowRight');
   }
-  await page.evaluate(() => {
-    const advance = (): void => {
-      const demo = window.forkingHell.tutorial();
-      if (!demo || demo.lesson >= 14) return;
-      if (demo.finished) document.querySelector<HTMLButtonElement>('#tutorial-next')!.click();
-      requestAnimationFrame(advance);
-    };
-    requestAnimationFrame(advance);
-  });
 }
 
 test('real contact pickups fly to the HUD and count only on impact on desktop and touch', async ({ page }) => {
@@ -32,19 +23,20 @@ test('real contact pickups fly to the HUD and count only on impact on desktop an
   page.on('pageerror', error => errors.push(error.message));
   await rewardLesson(page);
   const evidence = await page.evaluate(() => new Promise<{
-    launched: { id: string; height: number; gap: number }[];
+    launched: { id: string; height: number; gap: number; travelSinceLaunch: number }[];
     arrivals: { age: number; duration: number; count: number; impacts: number; scale: number }[];
     goldFlightFrames: number; counts: number[]; health: number;
   }>(resolve => {
     const seen = new Map<string, ReturnType<typeof window.forkingHell.coinCollection>['flights'][number]>();
     const arrived = new Set<string>();
-    const result = { launched: [] as { id: string; height: number; gap: number }[], arrivals: [] as { age: number; duration: number; count: number; impacts: number; scale: number }[], goldFlightFrames: 0, counts: [] as number[], health: 0 };
+    const result = { launched: [] as { id: string; height: number; gap: number; travelSinceLaunch: number }[], arrivals: [] as { age: number; duration: number; count: number; impacts: number; scale: number }[], goldFlightFrames: 0, counts: [] as number[], health: 0 };
     let count = 0;
     const sample = (): void => {
       const state = window.forkingHell.coinCollection();
       for (const flight of state.flights) {
         if (!seen.has(flight.id)) {
-          result.launched.push({ id: flight.id, height: flight.y, gap: Math.abs(flight.x - window.forkingHell.snapshot().x) });
+          result.launched.push({ id: flight.id, height: flight.y, gap: Math.abs(flight.x - window.forkingHell.snapshot().x),
+            travelSinceLaunch: flight.age * window.forkingHell.diagnostics().tuning.values.character.speed });
         }
         seen.set(flight.id, flight);
       }
@@ -73,7 +65,7 @@ test('real contact pickups fly to the HUD and count only on impact on desktop an
     requestAnimationFrame(sample);
   }));
   expect(evidence.launched).toHaveLength(3);
-  expect(evidence.launched.every(coin => coin.gap < 24)).toBe(true);
+  expect(evidence.launched.every(coin => coin.gap < 24 + coin.travelSinceLaunch)).toBe(true);
   expect(evidence.arrivals).toHaveLength(3);
   for (const arrival of evidence.arrivals) {
     expect(Math.abs(arrival.age - arrival.duration)).toBeLessThan(.017);
@@ -140,7 +132,7 @@ test('floating coin copies reunite on merge and share one contact-to-HUD reward'
     Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
   });
   await page.goto('/'); await page.locator('#start').click();
-  await page.waitForTimeout(100);
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   const source = await page.evaluate(() => window.forkingHell.coinCollection().world);
   expect(source.length).toBeGreaterThan(3);
   await page.waitForTimeout(400);
@@ -255,6 +247,8 @@ test('shared coin motif has octave-separated pitch, identical envelopes and inde
 
 test('real player contact and HUD arrival play the shared motif at their separate credit times', async ({ page }) => {
   await page.addInitScript(() => {
+    localStorage.setItem('forking-hell:v1', JSON.stringify({ soundtrackEnabled: false }));
+    Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
     window.pickupAudioProbe = { cues: [], sinks: new Map() };
     const NativeContext = AudioContext;
     window.AudioContext = class extends NativeContext {
@@ -288,6 +282,7 @@ test('real player contact and HUD arrival play the shared motif at their separat
     };
   });
   await page.locator('#start').click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   await page.evaluate(async () => {
     const probe = window.pickupAudioProbe, mixer = new AudioContext(), destination = mixer.createMediaStreamDestination();
     for (const [context, sink] of probe.sinks) {

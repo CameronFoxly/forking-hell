@@ -1,5 +1,11 @@
 # Validation
 
+## Authored AI Credit animation and static icons
+
+The original five-frame strip and static icon are preserved byte-for-byte. All five 12x16 world poses retain exact RGBA, centered registration and native texel pitch through palette composition, zoom and culling/re-entry. Path and dropped credits share signed environmental animation; idle/pause hold it, rewind retraces it, and reduced effects holds frame zero. The HUD and flights use the static 12x16 artwork at native UI size. The HUD number, collision/physics radii, collection lineage and arrival scoring are unchanged. This supersedes the older procedural coin-shine validation below.
+
+All **280 unit tests** and **44 focused browser cases** pass across Chromium, Firefox, WebKit and DPR3 touch. Coverage includes native source pixels, absent additional shimmer, world/HUD/flight color correction, explicit missing/malformed-art errors, real tutorial rewards, pause/reset, lineage and separately timed contact/arrival audio. Historical browser fixtures now use the eight-step tutorial, wait for the settled entrance, isolate music from SFX recording and account for presentation sampling after a flight's launch. Session `coin-art-evidence/` contains the rendered five-frame/static-icon review, desktop/portrait gameplay and merge/collection captures, and real three-credit reward records; `coin-art-final.log` records the clean focused run.
+
 ## Focus loss without automatic pause
 
 Blur clears every keyboard, pointer/touch and button-key owner plus pending edges and merge hold, but leaves gameplay/tutorial mode active. Startup/entry interruption settles safely without stealing focus. Hidden tabs receive zero simulation delta; visibility/focus/page-cache return discards the first elapsed frame. Explicit Pause/Escape, manual-pause persistence, viewport safety and settings remain intact.

@@ -24,6 +24,8 @@ Stage switches on the top branch, then merge to turn the corresponding bugs into
 
 Your collected **AI Credits** total is your score: each counts only when its pickup reaches the HUD, not on initial contact. Distance and destroyed enemies award no separate points. Choose **Main menu** while paused to end the run and retain its eligible personal best; unfinished pickups are not credited.
 
+World AI Credits use an authored pixel-art loop that freezes and reverses with environmental time, including dropped credits. Their shine is baked in; the HUD and pickup flights use the matching static icon. Reduced effects holds the first world frame.
+
 Hearts restore one health, up to three. Copilot grants five action-seconds of double movement speed, bug-contact destruction and attraction for AI Credits; projectiles still hurt. Its violet/cyan/white colors change at 12 Hz; reduced effects keeps a steady cyan appearance.
 
 The pause menu controls **Sound effects** and **Music** independently. Music defaults **on**, preserving any saved off choice, and starts only after gameplay entry and browser audio permission. Music stays silent in the main menu, tutorial, pause and results; gameplay resumes its original exploring chiptune soundtrack. Heart pickups play a gentle ascending success cue; Copilot uses a fuller success fanfare.
@@ -77,6 +79,6 @@ See [Architecture](docs/ARCHITECTURE.md) for the simulation and rendering contra
 
 ## License and credits
 
-Code and original generated game art/audio are [MIT-licensed](LICENSE). **The Octocat artwork is not:** CameronFoxly permitted this project's use and redistribution while reserving artwork rights. No general-purpose asset license is granted. See [asset terms and credits](ASSET-LICENSE.md), including Phaser's notice. GitHub's character and trademark rights remain separate; this is an independent, unofficial project.
+Code and original generated game art/audio are [MIT-licensed](LICENSE). **The supplied character, enemy and collectible artwork is not:** CameronFoxly permitted this project's use and redistribution while reserving artwork rights. No general-purpose asset license is granted. See [asset terms and credits](ASSET-LICENSE.md), including Phaser's notice. GitHub's character and trademark rights remain separate; this is an independent, unofficial project.
 
 The concept and character artwork predate this implementation. GitHub Copilot assisted with code, tests, documentation and original generated assets; see the [prototype and AI disclosure](docs/DEPLOYMENT.md#prototype-and-ai-disclosure).

@@ -7,6 +7,7 @@ import { attachCrt } from './crt';
 import { applyDomColors } from './color';
 import { attachColorCorrection } from './color-correction';
 import { MONITOR_FIT, monitorAperture, monitorPoint } from './crt-math';
+import { COIN_ART } from './coin-appearance';
 import { STARTUP_SECONDS, startupFrame, StartupTimeline } from './startup';
 import { SplashTimeline } from './splash';
 import { applyPixelComposition, fitCanvas, HEIGHT, WIDTH } from './pixel';
@@ -447,6 +448,8 @@ class GameScene extends Phaser.Scene {
     this.load.spritesheet('walker', `${import.meta.env.BASE_URL}assets/walker.png`, { frameWidth: 26, frameHeight: 26 });
     this.load.atlas('jumper', `${import.meta.env.BASE_URL}assets/jumper.png`, `${import.meta.env.BASE_URL}assets/jumper.json`);
     this.load.atlas('copilot', `${import.meta.env.BASE_URL}assets/copilot.png`, `${import.meta.env.BASE_URL}assets/copilot.json`);
+    this.load.spritesheet('coin', `${import.meta.env.BASE_URL}assets/coin.png`, { frameWidth: COIN_ART.width, frameHeight: COIN_ART.height });
+    this.load.image('coin-static', `${import.meta.env.BASE_URL}assets/coin-static.png`);
     this.load.on('loaderror', () => showError('The game artwork could not load. Reload the page to try again.'));
   }
 

@@ -10,6 +10,7 @@ import { attachColorCorrection } from '../src/color-correction';
 import { NEUTRAL_COLOR, type ColorCorrection } from '../src/color';
 import type { Tuning } from '../src/tuning';
 import { COIN_HUD } from '../src/coin-flight';
+import { COIN_ART, coinFrame } from '../src/coin-appearance';
 import { starsInView } from '../src/starfield';
 import { turretMuzzle } from '../src/turret';
 import { startupFrame } from '../src/startup';
@@ -41,8 +42,10 @@ type WalkerView = {
 declare global { interface Window {
   monitorProbe: (view: { x?: number; y?: number; color?: number; seconds?: number; enabled?: boolean; scale?: number; hues?: ColorCorrection }) =>
     Promise<{ image: string; lightSize: number[] }>;
-  coinShineProbe: (view: { time: number; phase?: number; kind?: 'path' | 'drop'; zoom?: number; scale?: number; reenter?: boolean; reduced?: boolean; shimmer?: number }) => Promise<{
-    mask: string | null; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; unchanged: boolean;
+  coinArtProbe: (view: { time: number; phase?: number; kind?: 'path' | 'drop'; zoom?: number; scale?: number; reenter?: boolean;
+    reduced?: boolean; shimmer?: number; actionTime?: number; visible?: boolean; flightAge?: number; hues?: ColorCorrection }) => Promise<{
+    authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; unchanged: boolean;
+    frame: number; hudRect: number[]; flightRect: number[] | null; pixelScales: number[];
   }>;
   pickupProbe: (time: number, zoom?: number, scale?: number, reenter?: boolean, visible?: boolean) => Promise<{
     authored: string; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number;
@@ -90,6 +93,8 @@ class Probe extends Phaser.Scene {
     this.load.spritesheet('walker', '/assets/walker.png', { frameWidth: 26, frameHeight: 26 });
     this.load.atlas('jumper', '/assets/jumper.png', '/assets/jumper.json');
     this.load.atlas('copilot', '/assets/copilot.png', '/assets/copilot.json');
+    this.load.spritesheet('coin', '/assets/coin.png', { frameWidth: COIN_ART.width, frameHeight: COIN_ART.height });
+    this.load.image('coin-static', '/assets/coin-static.png');
   }
   create(): void {
     const atlas = parseCharacterAtlas(this.cache.json.get('octocat-atlas'), 130, 135);
@@ -126,13 +131,18 @@ class Probe extends Phaser.Scene {
         return { image: canvas.toDataURL(), lightSize: [...crt.lightSize] };
       } finally { g.destroy(); for (const child of visible) child.setVisible(true); }
     };
-    window.coinShineProbe = async view => {
+    window.coinArtProbe = async view => {
       simulation = new Simulation(42, undefined, () => [],
-        (_seed, chunk) => chunk ? [] : [{ id: 'shine', x: 200, y: 40, phase: view.phase ?? 0 }], () => []);
+        (_seed, chunk) => chunk ? [] : [{ id: 'art', x: 200, y: 40, phase: view.phase ?? 0 }], () => []);
       simulation.step();
       const coin = [...simulation.coins.values()][0]!;
       coin.kind = view.kind ?? 'path';
-      simulation.time = view.time; simulation.realTime = (Math.PI / 2 - coin.bornAt * 7) / 3;
+      coin.collected = view.visible === false;
+      simulation.time = view.time; simulation.realTime = view.actionTime ?? 0;
+      if (view.flightAge !== undefined) simulation.coinFlights.push({
+        id: 'static-flight', originId: 'static-flight', x: 290, y: 60, startedAt: simulation.realTime - view.flightAge,
+        age: view.flightAge, duration: .7, reduced: false,
+      });
       simulation.config.coins.shimmer = view.shimmer ?? 0; simulation.paused = true;
       const before = JSON.stringify({ coin, time: simulation.time, action: simulation.realTime });
       const scale = view.scale ?? 1, zoom = view.zoom ?? 1;
@@ -142,16 +152,24 @@ class Probe extends Phaser.Scene {
       world.camera.zoom = zoom; world.camera.centerY = 49;
       if (view.reenter) { world.camera.centerX = 5000; render(); }
       world.camera.centerX = 240.7; render(); crt.suspend();
+      colorCorrection.update(view.hues ?? NEUTRAL_COLOR);
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
         texture.snapshot(value => value instanceof HTMLImageElement ? resolve(value.src) : reject(new Error('Coin snapshot failed')));
       });
-      const x = Math.round(coin.x) - 4 - world.sourceLeft, y = world.sourceTop - Math.round(simulation.coinWorldY(coin)) - 4;
+      const x = Math.round(coin.x) - COIN_ART.width / 2 - world.sourceLeft;
+      const y = world.sourceTop - Math.round(simulation.coinWorldY(coin)) - COIN_ART.height / 2;
+      const flight = world.coinFlightScreens[0];
       return {
-        mask: world.authored.visible ? await capture(world.authored) : null,
-        filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(), rect: [x, y, 8, 8],
+        authored: await capture(world.authored),
+        filtered: await capture(world.presentation), screen: this.game.canvas.toDataURL(), rect: [x, y, COIN_ART.width, COIN_ART.height],
         screenRect: [world.presentation.x + x * world.presentation.scaleX, world.presentation.y + y * world.presentation.scaleY],
         pitch: world.presentation.scaleX, unchanged: before === JSON.stringify({ coin, time: simulation.time, action: simulation.realTime }),
+        frame: view.reduced ? 0 : coinFrame(simulation.time, coin.phase),
+        hudRect: [(COIN_HUD.x - COIN_ART.width / 2) * scale, (COIN_HUD.y - COIN_ART.height / 2) * scale, COIN_ART.width * scale, COIN_ART.height * scale],
+        flightRect: flight ? [(flight.x - COIN_ART.width / 2) * scale, (flight.y - COIN_ART.height / 2) * scale,
+          COIN_ART.width * scale, COIN_ART.height * scale] : null,
+        pixelScales: world.pixelScales,
       };
     };
     window.pickupProbe = async (time, zoom = 1, scale = 1, reenter = false, visible = true) => {

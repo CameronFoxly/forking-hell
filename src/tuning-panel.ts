@@ -77,8 +77,14 @@ export function mountTuningPanel(read: () => Tuning, apply: (next: Tuning, resta
       note.textContent = 'The active teal path lights the authored mask over normal, damage and Copilot colors. Max is the grounded mix; Min is the distant mix. Higher power fades sooner.';
       details.append(note);
     }
+    if (section === 'coins') {
+      const note = document.createElement('p'); note.className = 'tuning-note';
+      note.textContent = 'AI Credit rotation and highlights are baked into the authored sprite. The legacy shimmer preset value is preserved for compatibility but no longer changes rendering.';
+      details.append(note);
+    }
     for (const [key, field] of Object.entries(fields)) {
       if (section === 'enemies' && ['spinSpeed', 'gateSpeed', 'spinnerHeight', 'spinnerBob'].includes(key)) continue;
+      if (section === 'coins' && key === 'shimmer') continue;
       const row = document.createElement('div'); row.className = 'tuning-field';
       const label = document.createElement('label'); label.textContent = `${field.label}${field.unit ? ` (${field.unit})` : ''}`;
       const number = document.createElement('input'); number.type = field.toggle ? 'checkbox' : 'number'; number.id = `tune-${section}-${key}`;
