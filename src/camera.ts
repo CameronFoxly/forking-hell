@@ -9,7 +9,7 @@ export function openingMapStart(settings = DEFAULTS.camera): number {
 }
 
 export class CameraRig {
-  zoom = 0.88;
+  zoom = DEFAULTS.camera.startZoom;
   centerX = 64 + WIDTH * 0.12 / this.zoom;
   centerY = (184 - HEIGHT / 2) / this.zoom;
   lookAhead = 0;

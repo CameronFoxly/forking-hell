@@ -1,5 +1,11 @@
 # Validation
 
+## Supplied camera defaults
+
+Only the camera section of the supplied v5 `(4)` preset is imported: start/minimum zoom 1.25/0.7, depth factor .47, deadzone .13, look-ahead .35 and look/follow/vertical/zoom damping 2.5/7.5/7/5. A new camera rig uses the same authoritative starting zoom as reset; its previously hardcoded .88 is removed. No camera algorithm or noncamera preset section changes.
+
+The strict build, **35 camera/tuning/collectible units** and **four fresh/export/import/reset browser profiles** pass. An isolated clean context also verifies the exact camera-only source diff, a custom live camera import followed by explicit Reset/export, and byte-identical saved audio/accessibility/best-score preferences throughout. Session evidence is `camera-defaults/evidence.json`; the user's browser/settings were not modified.
+
 ## Native opaque white coin shine
 
 The strict build, **45 coin/lineage/contact units** and **12 four-profile native coin/walker/jumper cases** pass. GPU checks isolate CRT and verify exact `[255,255,255,255]` after palette composition, zero mask alpha outside the silhouette, two-pixel diagonal rows, all five discrete poses, no edge-on band, negative-time/re-entry phase, common physical pitch at 1x/0.6x/1.25x and unchanged drop width. The old `.65` glint still changes its separate pixels, while reduced effects suppress the new travel. Converted-enemy checks use actual body draws rather than assuming the shared authored mask contains no surviving coins.

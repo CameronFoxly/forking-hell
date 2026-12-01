@@ -25,10 +25,10 @@ describe('deadzone, look-ahead and branch framing', () => {
   });
   it('does not pin the player or drift for idle movement inside the central deadzone', () => {
     const camera = new CameraRig();
-    const initial = camera.centerX;
+    const initial = camera.centerX, zoom = camera.zoom;
     for (let i = 0; i < 60; i++) camera.update(1 / 60, { x: 84, ground: 0, axis: 0, depth: 0, physicalDepth: 0 });
     expect(camera.centerX).toBe(initial);
-    expect(camera.zoom).toBeLessThan(1);
+    expect(camera.zoom).toBe(zoom);
   });
   it('damps edge pushes and reverses look-ahead rather than snapping screen position', () => {
     const camera = new CameraRig();
