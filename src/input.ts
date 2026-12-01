@@ -9,8 +9,7 @@ export function preservesNativeKey(event: Pick<KeyboardEvent, 'ctrlKey' | 'metaK
   return event.ctrlKey || event.metaKey || event.altKey || event.isComposing || ['Dead', 'Process', 'Unidentified'].includes(event.key);
 }
 export function isIntroStartKey(event: KeyboardEvent): boolean {
-  return !event.repeat && !preservesNativeKey(event) &&
-    (event.key.length === 1 || ['Enter', 'ArrowLeft', 'ArrowRight'].includes(event.key));
+  return !event.repeat && !preservesNativeKey(event) && ['Enter', ' '].includes(event.key);
 }
 
 export class Controls {

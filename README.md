@@ -6,7 +6,7 @@ An endless pixel-art platformer where you guide an Octocat along a git graph, co
 
 ## [Play in your browser](https://cameronfoxly.github.io/forking-hell/)
 
-No installation or account needed. Choose **Enter the graph** to start a run, or **Tutorial** for optional guided lessons. In-game keycaps and touch buttons show the controls; the tutorial explains how to play.
+No installation or account needed. Use the **arrow keys** to choose **Enter the graph** or **Tutorial**, then **Enter** or **Space** to activate it. Clicking, tapping and Tab navigation also work; other keys do not start a run. In-game keycaps and touch buttons show the controls; the tutorial explains how to play.
 
 The pause menu controls **Sound effects** and **Music** independently. Music is off by default; enable it for an original, seamless exploring chiptune soundtrack.
 

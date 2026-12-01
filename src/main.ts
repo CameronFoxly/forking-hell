@@ -244,7 +244,7 @@ function returnToMenu(focusTarget: HTMLElement): void {
   document.body.dataset.state = 'intro';
   delete document.body.dataset.tutorial;
   audio.setPaused(true); audio.reset();
-  status.textContent = 'Ready to play. Choose Enter the graph or watch the tutorial again.';
+  status.textContent = 'Ready to play. Use arrows to choose, then Enter or Space. You can also click or tap a menu button.';
   if (viewportFits && errorPanel.hidden) focusTarget.focus({ preventScroll: true });
   else focusMenu();
 }
@@ -322,6 +322,8 @@ document.addEventListener('keydown', event => {
   if (event.defaultPrevented || preservesNativeKey(event)) return;
   const target = event.target instanceof HTMLElement ? event.target : null;
   const context = menuContext();
+  const introTarget = introReady() && (target === startButton || target === tutorialButton || target === viewport ||
+    target === document.body || target === document.documentElement || target instanceof HTMLCanvasElement);
   if (event.repeat && ['Enter', ' '].includes(event.key) && target?.matches('button, summary, a[href], input[type="checkbox"]')) { consume(); return; }
   if (event.key === 'Escape') {
     if (!fresh) return;
@@ -342,18 +344,19 @@ document.addEventListener('keydown', event => {
     return;
   }
   const tab = event.key === 'Tab' && context?.modal;
-  const arrows = ['ArrowUp', 'ArrowDown'].includes(event.key) &&
+  const introArrow = introTarget && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key);
+  const arrows = introArrow || ['ArrowUp', 'ArrowDown'].includes(event.key) &&
     (context?.modal || !started || target?.matches('button, summary, a, input[type="checkbox"]'));
   if (tab || arrows) {
     if (arrows && target?.matches('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]')) return;
     const owner = target?.closest<HTMLElement>('#tuning-panel, #notice');
-    const root = context?.modal ? context.root : owner ?? document.body;
+    const root = introArrow ? introActions : context?.modal ? context.root : owner ?? document.body;
     const roots = context?.modal && !notice.hidden && root !== notice ? [root, notice] : [root];
     const selector = 'button, input:not([type="hidden"]), select, textarea, a[href], summary';
     const actions = roots.flatMap(node => [...node.querySelectorAll<HTMLElement>(selector)]).filter(visibleAction);
     const options = tab ? actions : actions.filter(node => node.matches('button, summary, a, input[type="checkbox"], input[type="radio"]'));
     const index = options.indexOf(document.activeElement as HTMLElement);
-    const backwards = tab ? event.shiftKey : event.key === 'ArrowUp';
+    const backwards = tab ? event.shiftKey : ['ArrowUp', 'ArrowLeft'].includes(event.key);
     consume();
     if (options.length) {
       const next = index < 0 ? backwards ? options.length - 1 : 0 : (index + (backwards ? -1 : 1) + options.length) % options.length;
@@ -362,9 +365,6 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (event.key === 'Enter' && target?.matches('input[type="checkbox"]')) { consume(); target.click(); return; }
-  if (fresh && introReady() && target === tutorialButton && ['Enter', ' '].includes(event.key)) {
-    consumePress(); enterTutorial(); return;
-  }
   if (tutorial && context?.root === tutorialPanel && fresh && ['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key) &&
       (!target?.closest('button, input, textarea, select, summary, a, [contenteditable="true"]') || tutorialPanel.contains(target))) {
     consumePress();
@@ -373,8 +373,10 @@ document.addEventListener('keydown', event => {
     else if (event.key === 'ArrowLeft') replayLesson();
     return;
   }
-  if (fresh && introReady() && isIntroStartKey(event) && (target === startButton || target === viewport || target === document.body || target === document.documentElement || target instanceof HTMLCanvasElement)) {
-    consume(); restart();
+  if (fresh && introTarget && isIntroStartKey(event)) {
+    consumePress();
+    if (target === tutorialButton) enterTutorial();
+    else restart();
   }
 }, true);
 document.addEventListener('keyup', event => {
@@ -633,7 +635,7 @@ class GameScene extends Phaser.Scene {
       tutorialButton.disabled = startup.active || !viewportFits;
       if (wasBlocked && !startButton.disabled) {
         clearTutorialInput();
-        status.textContent = 'Ready. Press Enter, Space, an arrow to the left or right, or a typing key to enter. Tab and Up/Down navigate menus.';
+        status.textContent = 'Ready. Arrow keys select Enter the graph or Tutorial. Enter or Space activates the selected button. Tab and click or tap also work.';
         if (document.activeElement === document.body) startButton.focus({ preventScroll: true });
       }
     }

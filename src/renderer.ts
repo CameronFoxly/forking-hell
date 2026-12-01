@@ -686,7 +686,7 @@ export class WorldRenderer {
       text(g, 'Branch the path.', 262, 44, C.pale);
       text(g, 'Stage your commits.', 262, 59, C.pale);
       text(g, 'Merge to win!', 262, 74, C.pale);
-      text(g, 'ANY KEY TO START. TAB FOR MENUS.', 28, 122, C.violet);
+      text(g, 'ARROWS TO CHOOSE. ENTER/SPACE TO START.', 28, 122, C.violet);
       if (view.best) text(g, `BEST ${view.best} COINS`, 262, 103, C.gold);
     }
     this.drawCoinFlights(game, view);

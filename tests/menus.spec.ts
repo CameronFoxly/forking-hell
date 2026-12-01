@@ -21,12 +21,15 @@ async function countedIntro(page: Page): Promise<void> {
   await expect(page.locator('#start')).toBeEnabled();
 }
 
-for (const key of ['ArrowRight', 'Enter', 'Space', 'KeyQ', 'KeyW', 'KeyS']) {
+for (const key of ['Enter', 'Space']) {
   test(`${key} starts once and is consumed until release`, async ({ page }) => {
     await countedIntro(page);
+    await page.keyboard.down('KeyD');
     await page.keyboard.down(key);
     await page.waitForFunction(() => window.forkingHell.snapshot().started);
     await expect(page.locator('#game')).toBeFocused();
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+    await page.keyboard.down('KeyD');
     await page.keyboard.down(key); await page.keyboard.down(key);
     await page.waitForTimeout(120);
     expect(await page.evaluate(() => {
@@ -34,14 +37,62 @@ for (const key of ['ArrowRight', 'Enter', 'Space', 'KeyQ', 'KeyW', 'KeyS']) {
       return { starts: document.documentElement.dataset.starts, x: state.x, y: state.y, depth: state.depth, paused: state.paused, scroll: [scrollX, scrollY] };
     })).toEqual({ starts: '1', x: 64, y: 0, depth: 0, paused: false, scroll: [0, 0] });
     expect(await page.locator('.pressed').count()).toBe(0);
-    await page.keyboard.up(key);
-    if (key === 'ArrowRight') {
-      await page.keyboard.down(key); await page.waitForFunction(() => window.forkingHell.snapshot().x > 64); await page.keyboard.up(key);
-    } else if (key === 'Space') {
+    await page.keyboard.up(key); await page.keyboard.up('KeyD');
+    if (key === 'Space') {
       await page.keyboard.down(key); await page.waitForFunction(() => window.forkingHell.snapshot().y > 0); await page.keyboard.up(key);
     }
+    await page.keyboard.down('KeyD'); await page.waitForFunction(() => window.forkingHell.snapshot().x > 64); await page.keyboard.up('KeyD');
+  });
+
+  test(`${key} activates the arrow-selected Tutorial without repeat navigation`, async ({ page }) => {
+    await countedIntro(page);
+    await expect(page.locator('#start')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#tutorial-start')).toBeFocused();
+    await page.keyboard.down(key);
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'tutorial');
+    await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
+    await page.keyboard.down(key); await page.keyboard.down(key);
+    expect(await page.evaluate(() => window.forkingHell.tutorial()?.lesson)).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.dataset.starts)).toBeUndefined();
+    await page.keyboard.up(key);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#tutorial-start')).toBeFocused();
+    await page.keyboard.press('KeyW'); await page.keyboard.press('KeyQ');
+    expect(await page.evaluate(() => window.forkingHell.snapshot().started)).toBe(false);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('#start')).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+    await page.keyboard.press('Escape'); await page.locator('#main-menu').click();
+    await expect(page.locator('#start')).toBeFocused();
+    expect(await page.evaluate(() => window.forkingHell.snapshot())).toMatchObject({ started: false, x: 64, y: 0, depth: 0 });
   });
 }
+
+test('all intro arrows select visible choices, while Tab and unrelated keys remain native', async ({ page }) => {
+  await countedIntro(page);
+  await expect(page.locator('#start')).toBeFocused();
+  for (const [key, id] of [
+    ['ArrowRight', 'tutorial-start'], ['ArrowDown', 'start'], ['ArrowLeft', 'tutorial-start'], ['ArrowUp', 'start'],
+    ['Tab', 'tutorial-start'], ['Shift+Tab', 'start'],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(page.locator(`#${id}`)).toBeFocused();
+    expect(await page.locator(`#${id}`).evaluate(node => getComputedStyle(node).outlineStyle)).toBe('solid');
+    expect(await page.evaluate(() => window.forkingHell.snapshot().started)).toBe(false);
+  }
+  await page.keyboard.down('ArrowDown'); await page.keyboard.down('ArrowDown'); await page.keyboard.up('ArrowDown');
+  await expect(page.locator('#start')).toBeFocused();
+  for (const selector of ['#start', '#tutorial-start', '#game']) {
+    await page.locator(selector).focus();
+    for (const key of ['KeyQ', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Digit1']) await page.keyboard.press(key);
+    expect(await page.evaluate(() => window.forkingHell.snapshot().started)).toBe(false);
+    expect(await page.evaluate(() => window.forkingHell.tutorial())).toBeNull();
+  }
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#start')).toBeFocused();
+});
 
 test('modified Space never starts when the modifier is released first', async ({ page }) => {
   await countedIntro(page);
@@ -64,7 +115,7 @@ test('intro navigation, shortcuts, composition and Tune editing never start behi
   })))).toBe(true);
   await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
   expect(await page.evaluate(() => window.forkingHell.snapshot().started)).toBe(false);
-  await navigate(page, '#tuning-toggle', 'ArrowUp'); await page.keyboard.press('Enter');
+  await navigate(page, '#tuning-toggle', 'Shift+Tab'); await page.keyboard.press('Enter');
   for (const section of ['jumpBurst', 'doubleJumpBurst', 'jumpTrail']) {
     await navigate(page, `#tuning-sections details:has(#tune-${section}-${section === 'jumpTrail' ? 'rate' : 'count'}) summary`, 'ArrowDown');
     await page.keyboard.press('Space'); await page.keyboard.press('Tab');

@@ -1,5 +1,11 @@
 # Validation
 
+## Explicit intro-menu selection
+
+The intro now starts only through fresh Enter/Space or button click/tap. All four arrows cycle visible focus between Enter the graph and Tutorial; unrelated typing/gameplay keys do not start either mode. The primary action receives initial focus, while native Tab, focused Tune controls, modifier shortcuts and browser navigation remain intact. Both entry paths consume held activation/movement keys through settlement; returning from a run restores the primary choice and early tutorial exit restores Tutorial.
+
+**34 focused browser cases** pass across Chromium, Firefox, WebKit and DPR3 touch, including native click/tap entry, loading, repeats, modifier-release ordering, tutorial exit/re-entry and editing controls. Strict TypeScript/production build passes. Captured desktop/touch primary and tutorial-focus views retain the existing pixel font, CRT aperture and readable replacement hint.
+
 ## Combined release-candidate integration
 
 The combined revision passes **28 desktop/DPR3-touch integration cases**, all **264 units**, and strict production packaging. The integrated pass includes the warmed actual startup, native splash entries, coin-count rendering, saved tuning, keyboard/menu recovery, complete tutorial curriculum and byte-identical lesson/replay boundaries, floating Copilot frames, powered feedback, opaque coin shine and authored walker timing. An old tutorial assertion is now based on actual visible fork targets: the requested 1.25 opening zoom excludes its distant shooter while retaining the lesson's walker. Keyboard checks wait for the intentionally gated entrance, and transition sampling starts with activation rather than expiring during browser actionability waits. No gameplay changes were needed for those test assumptions.
