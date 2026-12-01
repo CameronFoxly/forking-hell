@@ -23,8 +23,12 @@ function familyCorrection(hue: number, settings: ColorCorrection): { offset: num
     if (hue >= boundary.at + HUE_BLEND) continue;
     const t = Math.max(0, Math.min(1, (hue - boundary.at + HUE_BLEND) / (HUE_BLEND * 2)));
     const blend = t * t * (3 - 2 * t);
+    const before = settings[boundary.before];
+    let delta = settings[boundary.after] - before;
+    // Keep signed half-turn ties; unwrap only differences longer than half a turn.
+    if (delta > 180) delta -= 360; else if (delta < -180) delta += 360;
     return {
-      offset: settings[boundary.before] + (settings[boundary.after] - settings[boundary.before]) * blend,
+      offset: before + delta * blend,
       teal: boundary.before === 'teal' ? 1 - blend : boundary.after === 'teal' ? blend : 0,
     };
   }

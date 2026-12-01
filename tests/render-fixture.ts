@@ -39,7 +39,7 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
-  monitorProbe: (view: { x?: number; y?: number; color?: number; seconds?: number; enabled?: boolean; scale?: number }) =>
+  monitorProbe: (view: { x?: number; y?: number; color?: number; seconds?: number; enabled?: boolean; scale?: number; hues?: ColorCorrection }) =>
     Promise<{ image: string; lightSize: number[] }>;
   coinShineProbe: (view: { time: number; phase?: number; kind?: 'path' | 'drop'; zoom?: number; scale?: number; reenter?: boolean; reduced?: boolean; shimmer?: number }) => Promise<{
     mask: string | null; filtered: string; screen: string; rect: number[]; screenRect: number[]; pitch: number; unchanged: boolean;
@@ -121,6 +121,7 @@ class Probe extends Phaser.Scene {
           width: canvas.width, height: canvas.height, cssWidth: 480 * scale, cssHeight: 270 * scale,
           worldPixelPitch: scale, mobile: false, reducedMotion: false, started: true,
         }, view.seconds === undefined ? undefined : startupFrame(view.seconds));
+        colorCorrection.update(view.hues ?? NEUTRAL_COLOR);
         await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
         return { image: canvas.toDataURL(), lightSize: [...crt.lightSize] };
       } finally { g.destroy(); for (const child of visible) child.setVisible(true); }

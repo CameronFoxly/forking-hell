@@ -2,17 +2,25 @@ import Phaser from 'phaser';
 import { HUE_BLEND, HUE_BOUNDARIES, HUE_FAMILIES, neutralColor, NEUTRAL_COLOR } from './color';
 import type { ColorCorrection } from './color';
 
-const weight = (family: typeof HUE_FAMILIES[number]) => `vec4(${HUE_FAMILIES.map(key => key === family ? '1.0' : '0.0').join(', ')})`;
+const hueUniform = (family: typeof HUE_FAMILIES[number]) => `uHue[${HUE_FAMILIES.indexOf(family)}]`;
 const shader = `
 precision highp float;
 uniform sampler2D uMainSampler;
 uniform vec4 uHue;
 uniform vec2 uTeal;
 varying vec2 outTexCoord;
-vec4 sourceWeights(float hue) {
-    ${HUE_BOUNDARIES.map(({ at, before, after }) => `if (hue < ${(at + HUE_BLEND).toFixed(1)})
-        return mix(${weight(before)}, ${weight(after)}, smoothstep(${(at - HUE_BLEND).toFixed(1)}, ${(at + HUE_BLEND).toFixed(1)}, hue));`).join('\n    ')}
-    return ${weight('red')};
+float blendHue(float before, float after, float blend) {
+    float delta = after - before;
+    if (delta > 180.0) delta -= 360.0; else if (delta < -180.0) delta += 360.0;
+    return before + delta * blend;
+}
+vec2 familyCorrection(float hue) {
+    ${HUE_BOUNDARIES.map(({ at, before, after }) => `if (hue < ${(at + HUE_BLEND).toFixed(1)}) {
+        float blend = smoothstep(${(at - HUE_BLEND).toFixed(1)}, ${(at + HUE_BLEND).toFixed(1)}, hue);
+        return vec2(blendHue(${hueUniform(before)}, ${hueUniform(after)}, blend),
+            ${before === 'teal' ? '1.0 - blend' : after === 'teal' ? 'blend' : '0.0'});
+    }`).join('\n    ')}
+    return vec2(${hueUniform('red')}, 0.0);
 }
 void main() {
     vec4 source = texture2D(uMainSampler, outTexCoord);
@@ -23,12 +31,12 @@ void main() {
     float hue = rgb.r >= rgb.g && rgb.r >= rgb.b ? (rgb.g - rgb.b) / chroma :
         rgb.g >= rgb.b ? (rgb.b - rgb.r) / chroma + 2.0 : (rgb.r - rgb.g) / chroma + 4.0;
     hue = mod(hue * 60.0 + 360.0, 360.0);
-    vec4 weights = sourceWeights(hue);
+    vec2 correction = familyCorrection(hue);
     float value = low + chroma;
-    float saturation = clamp(chroma / value * (1.0 + uTeal.y * weights.y / 100.0), 0.0, 1.0);
-    float brightness = clamp(value * (1.0 + uTeal.x * weights.y / 100.0), 0.0, 1.0);
+    float saturation = clamp(chroma / value * (1.0 + uTeal.y * correction.y / 100.0), 0.0, 1.0);
+    float brightness = clamp(value * (1.0 + uTeal.x * correction.y / 100.0), 0.0, 1.0);
     chroma = brightness * saturation; low = brightness - chroma;
-    float shifted = mod(hue + dot(weights, uHue) + 360.0, 360.0) / 60.0;
+    float shifted = mod(hue + correction.x + 360.0, 360.0) / 60.0;
     float x = chroma * (1.0 - abs(mod(shifted, 2.0) - 1.0));
     vec3 corrected = shifted < 1.0 ? vec3(chroma, x, 0.0) : shifted < 2.0 ? vec3(x, chroma, 0.0) :
         shifted < 3.0 ? vec3(0.0, chroma, x) : shifted < 4.0 ? vec3(0.0, x, chroma) :

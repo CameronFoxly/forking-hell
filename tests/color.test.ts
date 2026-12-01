@@ -51,6 +51,23 @@ describe('source-family hue correction', () => {
     }
     expect(hueOffset(0, adjusted)).toBe(hueOffset(360, adjusted));
   });
+  it('blends equivalent half-turns and near-wrap offsets along the shortest hue arc', () => {
+    const swatches = [[0xfc3f00, 0x00bdfc], [0x32f000, 0xbe00f0], [0x0046f0, 0xf0aa00], [0xf000c8, 0x00f028]] as const;
+    for (const [index, { before, after }] of HUE_BOUNDARIES.entries()) {
+      const [source, expected] = swatches[index]!;
+      for (const [start, end] of [[180, -180], [-180, 180], [170, -170], [-170, 170]] as const) {
+        expect(correctColor(source, { ...NEUTRAL_COLOR, [before]: start, [after]: end })).toBe(expected);
+      }
+    }
+    const nearWrap = { ...NEUTRAL_COLOR, red: 170, gold: -170 };
+    expect(hueOffset(9, nearWrap)).toBe(173.125);
+    expect(hueOffset(21, nearWrap)).toBe(186.875);
+    expect(hueOffset(15, { ...NEUTRAL_COLOR, gold: 180 })).toBe(90);
+    expect(hueOffset(15, { ...NEUTRAL_COLOR, gold: -180 })).toBe(-90);
+    const teal = { ...NEUTRAL_COLOR, teal: -180, gold: 180, purple: 180, tealBrightness: 25, tealSaturation: -50 };
+    expect(correctColor(0x32f000, teal)).toBe(0xd740ff);
+    expect(correctColor(0x0046f0, teal)).toBe(0xffc740);
+  });
   it('routes every authored nonneutral DOM color through an original-color token', () => {
     const css = readFileSync('src/style.css', 'utf8');
     const tokens = [...css.matchAll(/var\(--hue-([a-f0-9]+),\s*#([a-f0-9]+)\)/g)];

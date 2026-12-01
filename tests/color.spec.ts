@@ -3,12 +3,48 @@ import { correctColor, NEUTRAL_COLOR } from '../src/color';
 
 test.beforeEach(() => test.skip(Boolean(process.env.PREVIEW_URL), 'Color authoring and renderer fixtures are development-only.'));
 
+test('family hue transitions take the shortest arc across half-turn and near-wrap offsets', async ({ page }, info) => {
+  test.setTimeout(60000);
+  await page.goto('/tests/render-fixture.html'); await page.waitForFunction(() => !!window.monitorProbe);
+  const results = await page.evaluate(async scale => {
+    const module = '/src/color.ts';
+    const { correctColor, HUE_BOUNDARIES, NEUTRAL_COLOR }: typeof import('../src/color') = await import(module);
+    const swatches = [[0xfc3f00, 0x00bdfc], [0x32f000, 0xbe00f0], [0x0046f0, 0xf0aa00], [0xf000c8, 0x00f028]] as const;
+    const result = [];
+    for (const [index, { before, after }] of HUE_BOUNDARIES.entries()) {
+      const [color, halfTurn] = swatches[index]!;
+      const corrections = [
+        NEUTRAL_COLOR,
+        ...([[180, -180], [-180, 180], [170, -170], [-170, 170]] as const).map(([start, end]) =>
+          ({ ...NEUTRAL_COLOR, [before]: start, [after]: end })),
+        { ...NEUTRAL_COLOR, [before]: 170, [after]: -170, tealBrightness: 25, tealSaturation: -50 },
+      ];
+      for (const [setting, hues] of corrections.entries()) {
+        const probe = await window.monitorProbe({ color, scale, enabled: false, hues });
+        const image = new Image(); image.src = probe.image; await image.decode();
+        const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!; ctx.drawImage(image, 0, 0);
+        const actual = [...ctx.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data];
+        const cpu = correctColor(color, hues), expected = setting === 0 ? color : setting < 5 ? halfTurn : cpu;
+        result.push({ before, after, setting, color, cpu, expected, actual,
+          wanted: [expected >> 16 & 255, expected >> 8 & 255, expected & 255, 255] });
+      }
+    }
+    return result;
+  }, info.project.name === 'touch' ? 3 : 1);
+  for (const result of results) {
+    expect(result.cpu, `${result.before}/${result.after}, setting ${result.setting}`).toBe(result.expected);
+    expect(Math.max(...result.wanted.map((value, i) => Math.abs(value - result.actual[i]!))), JSON.stringify(result)).toBeLessThanOrEqual(1);
+  }
+  await info.attach('hue-wrap-evidence.json', { body: Buffer.from(JSON.stringify(results, null, 2)), contentType: 'application/json' });
+});
+
 test('final hue pass maps every composed pixel once, including protected materials and CRT toggles', async ({ page }, info) => {
   test.setTimeout(120000);
   await page.goto('/tests/render-fixture.html'); await page.waitForFunction(() => !!window.hudProbe);
   const results = await page.evaluate(async scale => {
     const module = '/src/color.ts';
-    const { correctColor, NEUTRAL_COLOR, HUE_FAMILIES }: typeof import('../src/color') = await import(module);
+    const { correctColor, NEUTRAL_COLOR, HUE_FAMILIES, HUE_BOUNDARIES }: typeof import('../src/color') = await import(module);
     const all = { purple: 88, teal: -42.5, red: 37, gold: 110, tealBrightness: -18.5, tealSaturation: 26.5 };
     const modes: Parameters<typeof window.hudProbe>[0][] = [
       { health: 3, at: 1, content: true, coins: 123 },
@@ -29,6 +65,7 @@ test('final hue pass maps every composed pixel once, including protected materia
       const sample = (hues = NEUTRAL_COLOR) => window.hudProbe({ ...view, scale, hues });
       const original = await sample(), before = await pixels(original.image);
       const corrections = mode === 0 ? [...HUE_FAMILIES.map(family => ({ ...NEUTRAL_COLOR, [family]: all[family] })),
+        ...HUE_BOUNDARIES.map(({ before, after }) => ({ ...NEUTRAL_COLOR, [before]: 170, [after]: -170 })),
         { ...NEUTRAL_COLOR, tealBrightness: 25 }, { ...NEUTRAL_COLOR, tealBrightness: -25 },
         { ...NEUTRAL_COLOR, tealSaturation: 50 }, { ...NEUTRAL_COLOR, tealSaturation: -50 }, all] : [all];
       let adjusted = '', changed = 0, wrong = 0, worst = 0;
