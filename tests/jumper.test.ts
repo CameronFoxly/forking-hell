@@ -43,13 +43,28 @@ describe('environmental-time jumpers', () => {
     expect(Math.max(...poses.map(pose => pose.y))).toBeCloseTo(DEFAULTS.jumpers.height);
     expect(poses.some(pose => pose.frame === 'air' && pose.x > jumper.x)).toBe(true);
     for (let n = 0; n < poses.length; n++) {
-      expect(Math.abs(poses[n]!.x - jumper.x)).toBeLessThanOrEqual(DEFAULTS.jumpers.distance + 2);
+      expect(Math.abs(poses[n]!.x - jumper.x)).toBeLessThanOrEqual(DEFAULTS.jumpers.distance + 4);
       expect(poses[n]!.y).toBeGreaterThanOrEqual(0);
       if (n) {
         expect(Math.abs(poses[n]!.x - poses[n - 1]!.x)).toBeLessThan(1);
         expect(Math.abs(poses[n]!.y - poses[n - 1]!.y)).toBeLessThanOrEqual(maxVerticalStep + 1e-8);
       }
     }
+  });
+
+  it('uses the stronger four-pixel wind-up envelope without clipping its outer ready pose', () => {
+    const game = create(), { total } = jumperTiming(jumper);
+    const ready = game.config.jumpers.jiggleDuration, peak = ready * 5 / 12;
+    expect(game.pose(jumper, peak).x - jumper.x).toBeCloseTo(4 * Math.sin(5 * Math.PI / 12));
+    expect(game.pose(jumper, peak).spriteFrame).toBe(1);
+    expect(game.pose(jumper, 0).x).toBe(jumper.x);
+    expect(game.pose(jumper, ready).x).toBe(jumper.x);
+    const edge = Array.from({ length: 400 }, (_, i) => ({ time: total + i * ready / 400, pose: game.pose(jumper, total + i * ready / 400) }))
+      .sort((a, b) => b.pose.x - a.pose.x)[0]!;
+    expect(edge.pose.x - jumper.x).toBeGreaterThan(game.config.jumpers.distance + 3.8);
+    expect(game.nearby(edge.pose.x - .1, edge.pose.x + .1)).toContainEqual(jumper);
+    game.time = edge.time; game.player.x = edge.pose.x; game.step();
+    expect(game.player.health).toBe(2);
   });
 
   it('freezes midair on idle and retraces the exact arc when actual player motion reverses', () => {
@@ -155,7 +170,7 @@ describe('environmental-time jumpers', () => {
       const end = hazardPose(jumper, (hop + 1) * total - .01, DEFAULTS.enemies, settings);
       expect(peak.y).toBeCloseTo(settings.height, 8);
       expect(Math.abs(end.x - start.x)).toBeCloseTo(settings.distance, 8);
-      expect(Math.abs(peak.x - jumper.x)).toBeLessThanOrEqual(settings.distance + 2);
+      expect(Math.abs(peak.x - jumper.x)).toBeLessThanOrEqual(settings.distance + 4);
       expect(hazardPose(jumper, hop * total - .000001, DEFAULTS.enemies, settings).x).toBeCloseTo(start.x, 3);
       if (settings.jiggleDuration) {
         expect(hazardPose(jumper, hop * total + settings.jiggleDuration / 2, DEFAULTS.enemies, settings).frame).toBe('ready');

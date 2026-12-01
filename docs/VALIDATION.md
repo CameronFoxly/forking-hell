@@ -1,5 +1,11 @@
 # Validation
 
+## Stronger jumper wind-up
+
+The horizontal prejump coefficient is now four native world pixels instead of two. Frequency, sine envelope, anticipation duration, 33ms/200ms frames, flight cadence, height and travel are unchanged. Shared clearance and nearby-query bounds include the larger excursion; rendering and contact still use the same signed-time pose.
+
+Session `jumper-jiggle/` records the strict build, **43 focused units** and **four cross-profile frame-aware culling cases**. The new regression checks the enlarged peak, unchanged endpoints/frame two, outer-envelope discovery and actual collision. Real desktop/touch wind-up previews plus forward/freeze/reverse clips are saved with pose traces: sampled peak-to-peak excursions are 7.05px and 6.06px respectively (finite rendered-frame sampling, not theoretical maxima). No unrelated defaults or deployment changed.
+
 ## Walker 02 artwork
 
 The supplied 104x26 PNG is preserved byte-for-byte. Its four frame bounds and transparent bottom row remain unchanged; 102 RGBA texels change, including one newly opaque texel in frame two. New cool accents retain their authored colors. Fixed `(13,25)` registration, existing staged mappings, no-flip facing and signed 100ms frame timing are unchanged.

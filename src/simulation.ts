@@ -22,6 +22,7 @@ export const PLAYER_HURT_WIDTH = 20;
 export const PLAYER_HURT_HEIGHT = 21;
 export const MAX_HEALTH = 3;
 export const COPILOT_DURATION = 5;
+const JUMPER_JIGGLE = 4;
 const HIT_PUSH_SPEED = 288;
 const HIT_PUSH_DECAY = 2400;
 export const CHUNK = 480;
@@ -156,7 +157,7 @@ export function encounters(seed: number, chunk: number, settings = DEFAULTS.enem
 }
 
 export function hazardRadius(hazard: Encounter, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers): number {
-  return 13 + (hazard.kind === 'patrol' ? settings.patrolRange : hazard.kind === 'jumper' ? jumpers.distance + 2 : 0);
+  return 13 + (hazard.kind === 'patrol' ? settings.patrolRange : hazard.kind === 'jumper' ? jumpers.distance + JUMPER_JIGGLE : 0);
 }
 
 export function pathCoins(seed: number, chunk: number, settings = DEFAULTS.enemies, jumpers = DEFAULTS.jumpers, source: EncounterSource = encounters): PathCoin[] {
@@ -237,7 +238,7 @@ export function hazardPose(hazard: Encounter, time: number, settings = DEFAULTS.
     const facing = returning ? (side === 1 ? -1 : 1) : side;
     if (age < jumpers.jiggleDuration) {
       const t = age / jumpers.jiggleDuration;
-      return { x: hazard.x + start + 2 * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI), y: 0, angle: phase, active: true, frame: 'ready', spriteFrame, facing };
+      return { x: hazard.x + start + JUMPER_JIGGLE * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI), y: 0, angle: phase, active: true, frame: 'ready', spriteFrame, facing };
     }
     if (age < jumpers.jiggleDuration + timing.flight) {
       const t = (age - jumpers.jiggleDuration) / timing.flight;
@@ -490,7 +491,7 @@ export class Simulation {
 
   nearby(minX: number, maxX: number): Encounter[] {
     const result: Encounter[] = [];
-    const reach = Math.max(this.config.enemies.patrolRange, this.config.jumpers.distance + 2);
+    const reach = Math.max(this.config.enemies.patrolRange, this.config.jumpers.distance + JUMPER_JIGGLE);
     for (let c = Math.max(0, Math.floor((minX - reach) / CHUNK)); c <= Math.floor((maxX + reach) / CHUNK); c++) {
       let chunk = this.chunks.get(c);
       if (!chunk) {
