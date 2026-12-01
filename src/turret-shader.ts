@@ -22,6 +22,7 @@ vec3 activated(vec3 color) {
   if (distance(color, ${rgb(0xb2a6e8)}) < .001) return ${rgb(COLORS.white)};
   if (distance(color, ${rgb(0x8d61d6)}) < .001) return ${rgb(COLORS.muted)};
   if (distance(color, ${rgb(0x7a38cb)}) < .001) return ${rgb(COLORS.shadow)};
+  if (distance(color, ${rgb(0x2c1551)}) < .001) return ${rgb(COLORS.shadow)};
   return color;
 }
 void main() {
@@ -33,7 +34,7 @@ void main() {
     vec3 fill = activated(${rgb(0x8d61d6)});
     if (along < -2.5) fill = activated(${rgb(0x7a38cb)});
     if (abs(along - 12.0) < .5 && abs(across) < 1.5)
-      fill = mix(activated(${rgb(0x7a38cb)}), ${rgb(0xff8182)}, uCharge);
+      fill = mix(activated(${rgb(0x2c1551)}), ${rgb(0xff8182)}, uCharge);
     if (!barrel(p + vec2(0.0, 1.0))) fill = activated(${rgb(0x9b7ddd)});
     else if (!barrel(p - vec2(0.0, 1.0))) fill = activated(${rgb(0x7a38cb)});
     color = vec4(fill, 1.0);

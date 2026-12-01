@@ -1,5 +1,11 @@
 # Validation
 
+## Updated shooter sheet
+
+`shooter_02.png` is stored byte-for-byte; all four 26x26 frame alpha masks match the prior sheet. The measured 17x7 barrel, pivot, 13px reach and rim colors are unchanged. The new base has cool blue accents and a darker neutral core; the procedural neutral bore now uses the supplied `#2c1551` rather than the old rim-shadow purple.
+
+The strict build and all **20 turret browser cases** pass across four profiles, including native neutral/charged composition against the current frame pairs, intermediate fades, world-up rims/zoom/DPR, staged alpha, viewport eligibility and explicit asset/shader failures. Session `shooter-02/` saves the logs and final desktop/native-touch actual-gameplay MP4s, screenshots and read-only tracking traces. These use the completed smooth controller, not a static renderer mock. No defaults or deployment changed.
+
 ## Continuous turret tracking through branches and merges
 
 The defect was reproduced on `2039826` before changing the controller: all three initial regressions failed. In both real-control captures, all 123 frozen-environment support-moving steps left the aim unchanged. The old touch trace also showed a 39.08-degree firing-step snap. The cause was environmental-time samples overriding live support geometry, an aim target updated only when that timestamp changed, and a separate birth-time prediction overwriting the barrel angle.
