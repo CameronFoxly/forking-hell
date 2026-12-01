@@ -3,7 +3,7 @@ import { interceptTime } from './intercept';
 export type Vector = { x: number; y: number };
 export type AimSample = Vector & { time: number };
 export type TurretTrack = { time: number; aim: Vector; samples: AimSample[]; firedAt: number | null; revision: number; changedGeometry: boolean; settling: boolean };
-export const TURRET = { frame: 26, pivot: 13, reach: 13, texture: 32, chargeTime: .25, aimSamples: 256, turnSpeed: 4 * Math.PI } as const;
+export const TURRET = { frame: 26, pivot: 13, reach: 13, texture: 32, chargeTime: .75, aimSamples: 256, turnSpeed: 4 * Math.PI } as const;
 export const BARREL = { center: 5, halfLength: 8.5, halfWidth: 3.5, corner: 10.9999 } as const;
 
 export function turretAim(pivot: Vector, target: Vector, velocity: Vector, speed: number, lifetime: number): Vector {

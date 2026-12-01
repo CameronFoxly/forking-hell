@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encounters, firingTime, firingWindow, Simulation, STEP } from '../src/simulation';
+import { encounters, firingPeriod, firingTime, firingWindow, Simulation, STEP } from '../src/simulation';
 import { recordAim, sampleAim, TURRET, turretAim, turretMuzzle } from '../src/turret';
 import type { AimSample } from '../src/turret';
 import { interceptTime } from '../src/intercept';
@@ -13,10 +13,10 @@ const scene = () => {
 };
 
 describe('signed turret aiming and charge', () => {
-  it('uses the exact branch-jittered firing boundary for a quarter-second fade and immediate reset', () => {
+  it('uses the exact branch-jittered firing boundary for a 0.75-second fade and immediate reset', () => {
     for (const seed of [0, 42, 731]) for (const branch of [0, 1, 7]) for (const cycle of [-5, 0, 3]) {
       const birth = firingTime(shooter, seed, branch, cycle);
-      for (const [before, charge] of [[.3, 0], [.25, 0], [.125, .5], [1e-7, 1 - 4e-7]]) {
+      for (const [before, charge] of [[.8, 0], [.75, 0], [.375, .5], [1e-7, 1 - 1e-7 / .75]]) {
         const window = firingWindow(shooter, seed, branch, birth - before!);
         expect(window.birth).toBe(birth); expect(window.charge).toBeCloseTo(charge!, 8);
       }
@@ -26,12 +26,34 @@ describe('signed turret aiming and charge', () => {
     }
   });
 
-  it('does not delay rapid shots whose spacing interrupts the fixed-duration fade', () => {
-    const rapid = { ...shooter, period: .12 };
-    const birth = firingTime(rapid, 42, 0, 4), after = firingWindow(rapid, 42, 0, birth);
-    expect(after.charge).toBe(0);
-    expect(after.birth).toBe(firingTime(rapid, 42, 0, 5));
-    expect(firingWindow(rapid, 42, 0, birth + .01).charge).toBeCloseTo(.04, 8);
+  it('reserves the full fade even for fast jittered schedules and emits on that same schedule', () => {
+    for (const period of [.12, .75, .9, shooter.period, 3.2]) for (const branch of [0, 1, 7]) {
+      const source = { ...shooter, period };
+      for (let cycle = -40; cycle <= 40; cycle++) {
+        const birth = firingTime(source, 42, branch, cycle), previous = firingTime(source, 42, branch, cycle - 1);
+        expect(birth - previous).toBeGreaterThanOrEqual(.75 - 1e-9);
+        expect(firingWindow(source, 42, branch, birth - .75).charge).toBeCloseTo(0, 8);
+        expect(firingWindow(source, 42, branch, birth - .375).charge).toBeCloseTo(.5, 8);
+        expect(firingWindow(source, 42, branch, birth - 1e-7).charge).toBeCloseTo(1 - 1e-7 / .75, 8);
+        expect(firingWindow(source, 42, branch, birth).charge).toBe(0);
+      }
+      if (period >= .75 / .76) expect(firingPeriod(source)).toBe(period);
+    }
+    const rapid = { ...shooter, period: .12 }, game = new Simulation(42, undefined, (_seed, chunk) => chunk ? [] : [rapid], () => [], () => []);
+    game.player.invulnerable = 100;
+    for (let cycle = 0; cycle < 4; cycle++) {
+      const birth = firingTime(rapid, 42, 0, cycle);
+      game.time = birth - STEP / 2; game.step(right);
+      expect(game.shots.get(`0/${rapid.id}/${cycle}`)?.birth).toBe(birth);
+      expect(game.shots.size).toBe(cycle + 1);
+    }
+  });
+
+  it('preserves the already-slow schedule exactly', () => {
+    const source = { ...shooter, id: 'charge-test', phase: .6, period: 1.6 };
+    expect([-1, 0, 1, 3].map(cycle => firingTime(source, 42, 4, cycle))).toEqual([
+      -1.0544113961137858, .5662736682724845, 2.0084498116375067, 5.514264649164459,
+    ]);
   });
 
   it('freezes aim and warning during stationary jumping, retraces signed steps, and renders read-only', () => {

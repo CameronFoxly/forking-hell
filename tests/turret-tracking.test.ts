@@ -78,8 +78,8 @@ describe('continuous turret tracking', () => {
     expect(aimDelta(from, wrapped)).toBeCloseTo(.04, 8);
     const direct = vector(Math.PI), prediction = vector(Math.PI / 2);
     let aim = direct;
-    for (let n = 1; n <= 15; n++) {
-      const next = trackAim(aim, direct, prediction, n / 15, STEP);
+    for (let n = 1; n <= 45; n++) {
+      const next = trackAim(aim, direct, prediction, n / 45, STEP);
       expect(delta(aim, next)).toBeLessThanOrEqual(4 * Math.PI * STEP + 1e-8);
       expect(delta(next, prediction)).toBeLessThan(delta(aim, prediction));
       aim = next;

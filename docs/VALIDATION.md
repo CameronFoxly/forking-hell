@@ -1,5 +1,11 @@
 # Validation
 
+## Extended 0.75-second turret charge
+
+Both authored base/barrel fading and the smooth predictive aim blend now use a full 0.75 environmental-second window. Only too-fast nominal firing periods are floored to `0.75 / 0.76` (about 0.986842s), preserving seeded 12% jitter while guaranteeing at least 0.75s between consecutive events. Slower schedules, phase, speed/lifetime and the Copilot pickup are unchanged.
+
+Session `turret-charge/` contains the passing strict build, **52 focused units** and **28 four-profile browser cases** covering exact start/mid/end/reset boundaries, fast/default/slow branch schedules, preserved slow birth snapshots, actual fast emission enumeration, bounded on-axis tracking, cached-ray replay, projectile lineage and tutorial boundaries. Final-art desktop/touch gameplay videos and step traces show a complete next-shot sweep from zero to over 0.997 charge before firing, then immediate reset. Defaults and the user's browser state were unchanged; no deployment.
+
 ## Authored jumper with revised 33ms action frames
 
 The PNG and atlas match the supplied files byte-for-byte. The signed-time sequence uses 33ms, not 100ms, for frames 3/4/5 and 6/7/8; frame 5 extends to the actual apex and the second frame-7 hold remains 200ms. Original flight/cadence, 60px height, 32px travel, anticipation and 0.16s landing rest are unchanged. The shortest 0.45s flight still leaves 86ms of idle after the final hold.

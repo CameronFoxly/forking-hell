@@ -67,20 +67,24 @@ function hash(seed: number, index: number): number {
 }
 
 const SHOT_JITTER = .12;
+export function firingPeriod(hazard: Encounter): number {
+  return Math.max(hazard.period, TURRET.chargeTime / (1 - 2 * SHOT_JITTER));
+}
+
 export function firingTime(hazard: Encounter, seed: number, branchId: number, cycle: number): number {
   let source = hash(seed, branchId);
   for (const character of hazard.id) source = hash(source, character.charCodeAt(0));
-  const spread = cycle === 0 ? Math.min(hazard.period * SHOT_JITTER, Math.abs(hazard.phase) * .25) : hazard.period * SHOT_JITTER;
-  return hazard.phase + cycle * hazard.period + (hash(source, cycle) / 0xffffffff * 2 - 1) * spread;
+  const period = firingPeriod(hazard);
+  const spread = cycle === 0 ? Math.min(period * SHOT_JITTER, Math.abs(hazard.phase) * .25) : period * SHOT_JITTER;
+  return hazard.phase + cycle * period + (hash(source, cycle) / 0xffffffff * 2 - 1) * spread;
 }
 
 export function firingWindow(hazard: Encounter, seed: number, branchId: number, time: number): { cycle: number; birth: number; charge: number } {
-  let cycle = Math.floor((time - hazard.phase) / hazard.period);
+  let cycle = Math.floor((time - hazard.phase) / firingPeriod(hazard));
   while (firingTime(hazard, seed, branchId, cycle) > time) cycle--;
   while (firingTime(hazard, seed, branchId, cycle + 1) <= time) cycle++;
   const previous = firingTime(hazard, seed, branchId, cycle);
   const birth = firingTime(hazard, seed, branchId, cycle + 1);
-  // Very high live firing rates can interrupt the fixed-duration fade, but never delay a shot.
   const start = Math.max(previous, birth - TURRET.chargeTime);
   return { cycle: cycle + 1, birth, charge: Math.max(0, Math.min(1, (time - start) / TURRET.chargeTime)) };
 }
@@ -1031,9 +1035,9 @@ export class Simulation {
         replay ? { aim: prediction, remaining: window.birth - time } : undefined);
       cursor = ratio; recordAim(track.samples, time, track.aim);
     };
-    const phase = hazard.phase;
-    const first = Math.ceil((start - phase) / hazard.period - SHOT_JITTER);
-    const last = Math.floor((end - phase) / hazard.period + SHOT_JITTER);
+    const phase = hazard.phase, period = firingPeriod(hazard);
+    const first = Math.ceil((start - phase) / period - SHOT_JITTER);
+    const last = Math.floor((end - phase) / period + SHOT_JITTER);
     for (let n = first; span > 0 && n <= last; n++) {
       const id = `${branch.id}/${hazard.id}/${n}`;
       const previous = this.shots.get(id), birth = firingTime(hazard, this.seed, branch.id, n);
