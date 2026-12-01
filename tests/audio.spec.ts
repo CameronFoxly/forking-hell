@@ -77,7 +77,60 @@ declare global {
   }
 }
 
-test('music requires opt-in, loops continuously, and stays independent through menu and run lifecycles', async ({ page }) => {
+test('heart and Copilot successes ascend gently, stay bounded, and respect acquisition audio gates', async ({ page }) => {
+  test.skip(Boolean(process.env.PREVIEW_URL), 'Audio module instrumentation is development-only.');
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const path = '/src/audio.ts', { AudioEngine }: typeof import('../src/audio') = await import(path);
+    const original = AudioContext.prototype.createOscillator, active = new Set<OscillatorNode>();
+    const notes: { start: number; end: number; frequency: number }[] = [], errors: string[] = [];
+    AudioContext.prototype.createOscillator = function () {
+      const tone = original.call(this), record = { start: 0, end: 0, frequency: 0 };
+      notes.push(record);
+      const start = tone.start.bind(tone), stop = tone.stop.bind(tone), disconnect = tone.disconnect.bind(tone);
+      const frequency = tone.frequency.setValueAtTime.bind(tone.frequency);
+      tone.frequency.setValueAtTime = (value, at) => { record.frequency = value; return frequency(value, at); };
+      tone.start = at => { record.start = at ?? 0; active.add(tone); start(at); };
+      tone.stop = at => { if (at !== undefined) record.end = at; stop(at); };
+      tone.disconnect = () => { active.delete(tone); disconnect(); };
+      return tone;
+    };
+    const audio = new AudioEngine(message => errors.push(message));
+    try {
+      audio.setPaused(false); audio.play('heal'); audio.play('copilot');
+      const locked = notes.length === 0;
+      await audio.unlock(); audio.play('heal');
+      const heart = notes.splice(0); audio.reset();
+      audio.play('copilot'); const copilot = notes.splice(0);
+      for (let i = 0; i < 20; i++) audio.play('copilot');
+      const bounded = active.size;
+      audio.sound = false; const muted = active.size === 0;
+      const before = notes.length; audio.play('heal'); audio.play('copilot');
+      const muteBlocked = notes.length === before;
+      audio.sound = true; audio.play('heal'); audio.setPaused(true);
+      const paused = active.size === 0;
+      audio.play('copilot'); const pauseBlocked = active.size === 0;
+      audio.setPaused(false); audio.setGameplay(false); audio.play('heal');
+      const independent = active.size > 0;
+      audio.destroy();
+      return { heart, copilot, locked, bounded, muted, muteBlocked, paused, pauseBlocked, independent, cleaned: active.size === 0, errors };
+    } finally { audio.destroy(); AudioContext.prototype.createOscillator = original; }
+  });
+  expect(result).toMatchObject({ locked: true, muted: true, muteBlocked: true, paused: true, pauseBlocked: true, independent: true, cleaned: true, errors: [] });
+  expect(result.bounded).toBeLessThanOrEqual(32);
+  expect(result.copilot.length).toBeGreaterThan(result.heart.length);
+  for (const cue of [result.heart, result.copilot]) {
+    expect(cue.length).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < 3; i++) {
+      expect(cue[i]!.frequency).toBeGreaterThan(cue[i - 1]!.frequency);
+      expect(cue[i]!.start).toBeGreaterThan(cue[i - 1]!.start);
+    }
+  }
+  const duration = (cue: typeof result.heart) => Math.max(...cue.map(note => note.end)) - cue[0]!.start;
+  expect(duration(result.copilot)).toBeGreaterThan(duration(result.heart));
+});
+
+test('music defaults on only during gameplay and stays independent through menu and run lifecycles', async ({ page }) => {
   test.setTimeout(90000);
   await page.addInitScript(() => {
     window.musicProbe = { sources: [], effects: 0 };
@@ -94,11 +147,13 @@ test('music requires opt-in, loops continuously, and stays independent through m
     AudioContext.prototype.createOscillator = function () { window.musicProbe.effects++; return oscillator.call(this); };
   });
   const active = () => page.evaluate(() => window.musicProbe.sources.filter(source => source.active).length);
-  await page.goto('/'); await page.locator('#start').click();
-  await page.waitForTimeout(100);
+  await page.goto('/');
   expect(await active()).toBe(0);
+  await page.locator('#start').click();
+  await expect.poll(active, { timeout: 15000 }).toBe(1);
   await page.locator('#pause').click();
-  await expect(page.locator('#music')).not.toBeChecked();
+  expect(await active()).toBe(0);
+  await expect(page.locator('#music')).toBeChecked();
   const clipped = await page.evaluate(() => {
     const box = document.getElementById('canvas-ui')!.getBoundingClientRect();
     return [...document.querySelectorAll('#pause-panel input, #pause-panel button')].some(element => {
@@ -146,13 +201,14 @@ test('music requires opt-in, loops continuously, and stays independent through m
   await page.locator('#pause').click(); await page.locator('#sound').uncheck(); await page.locator('#music').check();
   await page.reload();
   for (let visit = 0; visit < 2; visit++) {
-    await page.locator('#tutorial-start').click(); await expect.poll(active, { timeout: 15000 }).toBe(1);
+    await page.locator('#tutorial-start').click();
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'tutorial');
+    expect(await active()).toBe(0);
     await page.locator('#tutorial-replay').click();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    expect(await active()).toBe(1);
-    expect(await page.evaluate(() => window.musicProbe.sources.at(-1)!.offset)).toBe(0);
+    expect(await active()).toBe(0);
     await page.locator('#tutorial-pause').click(); expect(await active()).toBe(0);
-    await page.locator('#resume').click(); await expect.poll(active).toBe(1);
+    await page.locator('#resume').click(); expect(await active()).toBe(0);
     await page.locator('#tutorial-exit').click(); expect(await active()).toBe(0);
   }
   expect(await page.evaluate(() => window.musicProbe.effects)).toBe(0);
@@ -182,8 +238,9 @@ test('disabling or destroying music during preparation cannot start late playbac
     };
     const audio = new AudioEngine(message => errors.push(message));
     const cancelled = new AudioEngine(message => errors.push(message));
+    const departed = new AudioEngine(message => errors.push(message));
     try {
-      await audio.unlock(); audio.setPaused(false); audio.music = true;
+      await audio.unlock(); audio.setPaused(false); audio.setGameplay(true); audio.music = true;
       const preparing = pending.length > 0;
       audio.music = false;
       await finishPreparation();
@@ -192,15 +249,18 @@ test('disabling or destroying music during preparation cannot start late playbac
       const enabled = started === 1;
       audio.finish(); audio.setPaused(true);
       const finished = stopped === 1;
-      await cancelled.unlock(); cancelled.setPaused(false); cancelled.music = true;
+      await cancelled.unlock(); cancelled.setPaused(false); cancelled.setGameplay(true); cancelled.music = true;
       cancelled.destroy(); await finishPreparation();
-      return { preparing, disabled, enabled, finished, started, stopped, errors };
+      await departed.unlock(); departed.setPaused(false); departed.setGameplay(true); departed.music = true;
+      departed.setGameplay(false); await finishPreparation();
+      const modeGated = started === 1;
+      return { preparing, disabled, enabled, finished, modeGated, started, stopped, errors };
     } finally {
-      audio.destroy(); cancelled.destroy();
+      audio.destroy(); cancelled.destroy(); departed.destroy();
       window.setTimeout = timeout; AudioContext.prototype.createBufferSource = create;
     }
   });
-  expect(result).toEqual({ preparing: true, disabled: true, enabled: true, finished: true, started: 1, stopped: 1, errors: [] });
+  expect(result).toEqual({ preparing: true, disabled: true, enabled: true, finished: true, modeGated: true, started: 1, stopped: 1, errors: [] });
 });
 
 test('Copilot music is an opt-in doubled-tempo arrangement with phase-preserving bounded crossfades', async ({ page }) => {
@@ -234,7 +294,7 @@ test('Copilot music is an opt-in doubled-tempo arrangement with phase-preserving
     const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
     const connected = () => voices.filter(v => v.connected).length;
     try {
-      await audio.unlock(); audio.setPaused(false); audio.powered = true;
+      await audio.unlock(); audio.setPaused(false); audio.setGameplay(true); audio.powered = true;
       await delay(50); const defaultSilent = voices.length === 0;
       audio.music = true;
       for (let n = 0; n < 300 && !voices.length; n++) await delay(50);
@@ -269,6 +329,8 @@ test('Copilot music is an opt-in doubled-tempo arrangement with phase-preserving
       for (let n = 0; n < 24; n++) {
         audio.play('pickup'); audio.play('coin');
         if (n % 4 === 0) audio.play('stage');
+        if (n % 4 === 1) audio.play('heal');
+        if (n % 4 === 2) audio.play('copilot');
         await delay(40);
         analyser.getFloatTimeDomainData(samples);
         for (const value of samples) mixPeak = Math.max(mixPeak, Math.abs(value));

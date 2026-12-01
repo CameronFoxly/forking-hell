@@ -171,7 +171,7 @@ test('game over saves the coin record and a new run clears collected coins', asy
   await page.waitForFunction(() => window.forkingHell.snapshot().gameOver, undefined, { timeout: 7000 });
   const coins = (await snapshot(page)).coinCount;
   await expect(page.locator('#coins-total')).toHaveText(String(coins));
-  await expect(page.locator('#coins-best')).toHaveText(`Best: ${coins} coins`);
+  await expect(page.locator('#coins-best')).toHaveText(`Best: ${coins} AI Credits`);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!).bestCoins)).toBe(coins);
   expect((await snapshot(page)).health).toBe(0);
   await page.locator('#again').click();
@@ -220,9 +220,9 @@ test('settings survive reload and focus loss preserves playing or manually pause
   await expect(page.locator('#reduced')).toBeChecked();
 });
 
-test('legacy ambient settings cannot create audio in gameplay or tutorial and retain remaining preferences', async ({ page }) => {
+test('explicit music-off survives legacy ambient settings in gameplay and tutorial', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('forking-hell:v1', JSON.stringify({ music: true, ambient: true, sound: false, reducedMotion: true, bestCoins: 17 }));
+    localStorage.setItem('forking-hell:v1', JSON.stringify({ music: true, ambient: true, soundtrackEnabled: false, sound: false, reducedMotion: true, bestCoins: 17 }));
     const create = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function () {
       document.documentElement.dataset.audioVoices = String(Number(document.documentElement.dataset.audioVoices ?? 0) + 1);

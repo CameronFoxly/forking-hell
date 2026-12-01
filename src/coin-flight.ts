@@ -1,7 +1,7 @@
 export const COIN_FLIGHT_TIME = .7;
 export const COIN_LAUNCH_INTERVAL = .05;
 export const MAX_COIN_FLIGHTS = 16;
-export const COIN_HUD = { x: 142, y: 16 } as const;
+export const COIN_HUD = { x: 166, y: 16 } as const;
 export type CoinFlight = {
   id: string; readonly originId: string; x: number; y: number; startedAt: number; age: number; duration: number; reduced: boolean;
 };

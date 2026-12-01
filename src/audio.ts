@@ -24,6 +24,7 @@ export class AudioEngine {
   private coinNote = 0;
   private soundEnabled = true;
   private musicEnabled = false;
+  private gameplay = false;
   private musicBuffer: AudioBuffer | null = null;
   private heroicBuffer: AudioBuffer | null = null;
   private poweredUp = false;
@@ -52,6 +53,13 @@ export class AudioEngine {
   set powered(enabled: boolean) {
     if (enabled === this.poweredUp) return;
     this.poweredUp = enabled; this.updateMusic();
+  }
+
+  setGameplay(active: boolean): void {
+    if (this.gameplay === active) return;
+    this.gameplay = active;
+    if (!active) this.stopMusic(true);
+    else this.updateMusic();
   }
 
   async unlock(): Promise<void> {
@@ -151,7 +159,25 @@ export class AudioEngine {
   play(event: GameEvent, mergeCount = 1, tuning = DEFAULTS.audio, collapseSeconds = DEFAULTS.branches.collapseDuration): void {
     if (event === 'branch-limit' || !this.sound || this.suspended || this.closed || !this.context || this.context.state !== 'running') return;
     if (event === 'coin' || event === 'pickup') { this.playCoin(event); return; }
-    if (event === 'jump' || event === 'air-jump') {
+    if (event === 'heal') {
+      this.emit(event, [
+        { frequency: [[0, 523.25]], duration: .19, level: .038, attack: .01 },
+        { frequency: [[0, 659.25]], delay: .07, duration: .19, level: .034, attack: .01 },
+        { frequency: [[0, 783.99]], delay: .14, duration: .22, level: .032, attack: .012 },
+        { frequency: [[0, 1046.5]], delay: .21, duration: .25, level: .024, attack: .012, type: 'triangle' },
+      ]);
+    } else if (event === 'copilot') {
+      this.emit(event, [
+        { frequency: [[0, 523.25]], duration: .16, level: .031, attack: .01, type: 'triangle' },
+        { frequency: [[0, 659.25]], delay: .06, duration: .17, level: .03, attack: .01, type: 'triangle' },
+        { frequency: [[0, 783.99]], delay: .12, duration: .18, level: .028, attack: .01, type: 'triangle' },
+        { frequency: [[0, 1046.5]], delay: .18, duration: .42, level: .028, attack: .014 },
+        { frequency: [[0, 1318.51]], delay: .18, duration: .38, level: .019, attack: .014 },
+        { frequency: [[0, 1567.98]], delay: .18, duration: .34, level: .014, attack: .014 },
+        { frequency: [[0, 261.63]], delay: .18, duration: .4, level: .023, attack: .014 },
+        { frequency: [[0, 2093]], delay: .34, duration: .18, level: .009, attack: .012 },
+      ]);
+    } else if (event === 'jump' || event === 'air-jump') {
       const pitch = event === 'air-jump' ? 2 ** (1 / 12) : 1;
       this.emit(event, [1, 2].map(harmonic => ({
         frequency: [[0, 180 * pitch * harmonic], [.045, 150 * pitch * harmonic], [.15, 420 * pitch * harmonic], [.21, 620 * pitch * harmonic]],
@@ -196,7 +222,7 @@ export class AudioEngine {
 
   private updateMusic(): void {
     const context = this.context;
-    if (!this.musicEnabled || !context || this.closed || this.musicFailed) return;
+    if (!this.musicEnabled || !this.gameplay || !context || this.closed || this.musicFailed) return;
     if (!this.musicBuffer) {
       if (this.musicPreparing) return;
       this.musicPreparing = true;

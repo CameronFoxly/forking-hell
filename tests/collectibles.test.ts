@@ -60,6 +60,22 @@ describe('authored Copilot pickup clock and contact', () => {
 });
 
 describe('run-stable shared collectible placement', () => {
+  it('emits success cues only on real acquisition, including refresh but not full-health contact or rewind', () => {
+    for (const kind of ['copilot', 'heart'] as const) {
+      const event = kind === 'heart' ? 'heal' : 'copilot';
+      const game = fixture([{ ...boost, kind }, { ...boost, kind, id: 'second', x: 500 }]);
+      if (kind === 'heart') {
+        game.step(); expect(game.events).not.toContain(event);
+        game.player.health = 1;
+      }
+      game.step(); expect(game.events.filter(e => e === event)).toHaveLength(1);
+      game.events.length = 0;
+      ticks(game, 90); ticks(game, 5, -1);
+      expect(game.events).not.toContain(event);
+      game.player.x = 500; game.step();
+      expect(game.events.filter(e => e === event)).toHaveLength(1);
+    }
+  });
   it('keeps independently randomized quotas separated across seeds, cells and chunk seams with safe native-sized art', () => {
     for (const zoom of [.6, .88, 1.4]) for (let seed = 0; seed < 100; seed++) {
       const config = structuredClone(DEFAULTS), width = 480 / zoom;

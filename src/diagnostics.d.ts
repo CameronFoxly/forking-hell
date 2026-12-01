@@ -38,6 +38,7 @@ declare global {
         startup: import('./startup').StartupFrame & { started: boolean; elapsed: number };
         splash: import('./splash').SplashFrame & { elapsed: number };
         coinCountScale: number;
+        recordEligible: boolean;
         motionDraws: number; jumpParticles: number; powerGhosts: number;
         retainedCoins: number; activeBranches: number; averageFrameMs: number;
       };

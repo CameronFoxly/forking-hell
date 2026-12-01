@@ -86,11 +86,11 @@ export const FIELDS = {
     speed: field('Downward drift', 'px/s', 0, 60, 1),
   },
   coins: {
-    popSpeed: field('Coin pop speed', 'px/s', 40, 160, 1),
-    spread: field('Coin launch spread', 'px/s', 10, 90, 1),
-    gravity: field('Coin gravity', 'px/s²', 250, 1000, 10),
-    bounce: field('Coin restitution', 'ratio', 0.1, 0.65, 0.01),
-    friction: field('Coin surface retention', 'ratio', 0.5, 0.95, 0.01),
+    popSpeed: field('AI Credit pop speed', 'px/s', 40, 160, 1),
+    spread: field('AI Credit launch spread', 'px/s', 10, 90, 1),
+    gravity: field('AI Credit gravity', 'px/s²', 250, 1000, 10),
+    bounce: field('AI Credit restitution', 'ratio', 0.1, 0.65, 0.01),
+    friction: field('AI Credit surface retention', 'ratio', 0.5, 0.95, 0.01),
     shimmer: field('Idle shimmer', 'alpha', 0, 1, 0.05),
   },
   crt: {
@@ -129,7 +129,7 @@ export const SECTIONS: Record<Section, string> = {
   characterLighting: 'Character lighting',
   branches: 'Forks & held merge', camera: 'Camera feel', effects: 'Pixels, highlights & particles', audio: 'Merge audio',
   crt: 'CRT monitor optics', motion: 'Object motion aberration',
-  coins: 'Coin pop & bounce',
+  coins: 'AI Credit pop & bounce',
   jumpBurst: 'First-jump poof', doubleJumpBurst: 'Double-jump poof', jumpTrail: 'Jump trail',
 };
 export const RESTART_SECTIONS: Section[] = ['enemies', 'jumpers', 'branches'];
@@ -200,6 +200,12 @@ export function parseTuning(data: unknown): Tuning {
   return result;
 }
 export const DEFAULTS: Tuning = parseTuning(shipped);
+export function isDefaultTuning(values: Tuning): boolean {
+  return entries(DEFAULTS).every(([section, defaults]) => {
+    const actual: Record<string, number> = values[section];
+    return Object.entries(defaults).every(([key, value]) => actual[key] === value);
+  });
+}
 export function tuningDocument(values: Tuning): { format: string; version: number; values: Tuning } {
   return { format: 'forking-hell-tuning', version: 5, values: structuredClone(values) };
 }

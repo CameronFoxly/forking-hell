@@ -206,9 +206,10 @@ describe('contact-only pickup and HUD arrival transactions', () => {
     for (const origin of [{ x: 235, y: 174 }, { x: 70, y: 39 }, { x: 475, y: 265 }]) {
       const positions = [0, STEP, 3 * STEP, .175, .35, .525, .7].map(age => coinFlightPosition({ ...flight, age }, origin));
       expect(positions[0]).toEqual({ ...origin, alpha: 1 });
-      const remaining = positions.map(position => Math.abs(position.x - COIN_HUD.x));
-      expect(remaining[0]! - remaining[1]!).toBeGreaterThanOrEqual(1);
-      expect(remaining[0]! - remaining[2]!).toBeGreaterThanOrEqual(2);
+      const remaining = positions.map(position => Math.hypot(position.x - COIN_HUD.x, position.y - COIN_HUD.y));
+      expect(remaining[1]).toBeLessThan(remaining[0]!);
+      expect(Math.hypot(positions[1]!.x - origin.x, positions[1]!.y - origin.y)).toBeGreaterThanOrEqual(1);
+      expect(Math.hypot(positions[2]!.x - origin.x, positions[2]!.y - origin.y)).toBeGreaterThanOrEqual(2);
       const quarters = [0, 3, 4, 5, 6].map(index => positions[index]!);
       const distance = quarters.slice(1).map((position, index) =>
         Math.hypot(position.x - quarters[index]!.x, position.y - quarters[index]!.y));

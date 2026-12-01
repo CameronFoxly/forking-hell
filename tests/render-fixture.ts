@@ -24,7 +24,7 @@ type HudView = {
   health: number; at: number; invulnerable?: number; hitFlash?: HitFlash; reduced?: boolean;
   best?: number; coins?: number; lesson?: boolean; gameOver?: boolean; scale?: number; crt?: boolean;
   paused?: boolean; steps?: number; worldTime?: number;
-  powered?: boolean; heal?: boolean; impactAt?: number;
+  powered?: boolean; heal?: boolean; impactAt?: number; recordEligible?: boolean; started?: boolean;
 };
 type LightingView = {
   clip?: Clip; index?: number; facing?: -1 | 1; distance?: number; depth?: number;
@@ -330,9 +330,9 @@ class Probe extends Phaser.Scene {
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
       world.camera.zoom = 1; world.camera.centerX = 240; world.camera.centerY = 49;
       world.draw(simulation, {
-        started: true, reducedMotion: view.reduced ?? false, best: view.best ?? 0, touch: false, delta: 0,
+        started: view.started ?? true, reducedMotion: view.reduced ?? false, best: view.best ?? 0, recordEligible: view.recordEligible, touch: false, delta: 0,
         hitFlash: view.hitFlash,
-        lesson: view.lesson ? { number: 5, total: 5, title: 'COLLECT YOUR REWARD', caption: 'TOUCH COINS TO COLLECT THEM.', finished: false } : undefined,
+        lesson: view.lesson ? { number: 5, total: 5, title: 'COLLECT YOUR REWARD', caption: 'TOUCH AI CREDITS TO COLLECT THEM.', finished: false } : undefined,
       }, frame, 'Idle', 0);
       const canvas = this.game.canvas, box = canvas.getBoundingClientRect();
       crt.update({ ...simulation.config.crt, enabled: Number(view.crt ?? false) }, {

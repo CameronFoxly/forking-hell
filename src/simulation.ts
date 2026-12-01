@@ -58,7 +58,7 @@ export type JumpParticleKind = 'first' | 'second' | 'trail';
 export type JumpParticle = { id: number; kind: JumpParticleKind; x: number; y: number; vx: number; vy: number; bornAt: number; life: number; size: number };
 export const MAX_JUMP_PARTICLES = 128;
 export type Transition = { kind: 'branch' | 'merge'; age: number; from: number };
-export type GameEvent = 'jump' | 'air-jump' | 'land' | 'branch' | 'branch-limit' | 'stage' | 'merge-start' | 'merge' | 'destroy' | 'combo' | 'pickup' | 'coin' | 'hit' | 'over';
+export type GameEvent = 'jump' | 'air-jump' | 'land' | 'branch' | 'branch-limit' | 'stage' | 'merge-start' | 'merge' | 'destroy' | 'combo' | 'pickup' | 'coin' | 'heal' | 'copilot' | 'hit' | 'over';
 export type Player = { x: number; y: number; vy: number; grounded: boolean; health: number; invulnerable: number; facing: -1 | 1 };
 
 const EMPTY_INPUT: Input = { move: 0, jump: false, branch: false, merge: false };
@@ -423,9 +423,11 @@ export class Simulation {
         acquired = Math.min(acquired ?? 1, contact);
         this.copilotStarted = this.realTime; this.copilotUntil = this.realTime + COPILOT_DURATION;
         this.pushVelocity = 0;
+        this.events.push('copilot');
       } else {
         this.player.health = Math.min(MAX_HEALTH, this.player.health + 1);
         this.bursts.push({ x: pickup.x, branchId: 0, age: 0, kind: 'heal' });
+        this.events.push('heal');
       }
     }
     return acquired;

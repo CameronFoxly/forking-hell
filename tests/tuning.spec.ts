@@ -4,12 +4,80 @@ import { DEFAULTS, JUMP_EFFECT_SECTIONS, tuningDocument } from '../src/tuning';
 
 async function start(page: Page): Promise<void> {
   await page.goto('/'); await page.locator('#start').click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
 }
 async function fork(page: Page, depth: number): Promise<void> {
   await page.keyboard.press('KeyW');
   await page.waitForFunction(d => window.forkingHell.snapshot().depth === d && !window.forkingHell.snapshot().transition, depth);
 }
 const current = (page: Page) => page.evaluate(() => window.forkingHell.diagnostics().tuning.values);
+test.beforeEach(() => test.skip(Boolean(process.env.PREVIEW_URL), 'Fine tuning is available only in the development server.'));
+
+test('fine tuning permanently disqualifies a run without contaminating retained best or fresh default runs', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.addInitScript(() => {
+    localStorage.setItem('forking-hell:v1', JSON.stringify({ bestCoins: 1, soundtrackEnabled: false }));
+    Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 14; return array; } });
+  });
+  const eligible = () => page.evaluate(() => window.forkingHell.diagnostics().recordEligible);
+  const best = () => page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!).bestCoins as number);
+  const earn = async () => {
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+    await page.locator('#game').focus();
+    await page.evaluate(() => {
+      const sample = () => {
+        if (window.forkingHell.snapshot().coinCount >= 2) {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD', key: 'd' }));
+        } else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await page.keyboard.down('KeyD');
+    await page.waitForFunction(() => window.forkingHell.snapshot().coinCount >= 2);
+    await page.keyboard.up('KeyD');
+  };
+  await start(page); expect(await eligible()).toBe(true);
+  await page.locator('#tuning-toggle').click(); expect(await eligible()).toBe(false);
+  await page.locator('#tuning-close').click(); await earn();
+  await page.locator('#tuning-toggle').click(); await page.locator('#tuning-reset').click();
+  await page.locator('#tuning-close').click(); expect(await eligible()).toBe(false);
+  await page.locator('#pause').click(); await page.locator('#sound').uncheck();
+  expect(await best()).toBe(1);
+  await page.locator('#main-menu').click(); expect(await best()).toBe(1);
+  await page.locator('#start').click(); await expect.poll(eligible).toBe(true); await earn();
+  await page.locator('#pause').click();
+  const earned = await page.evaluate(() => window.forkingHell.snapshot().coinCount);
+  await page.locator('#main-menu').click(); expect(await best()).toBe(earned);
+  await page.locator('#tuning-toggle').click();
+  const modified = structuredClone(DEFAULTS); modified.character.speed += 1;
+  await page.locator('#tuning-file').setInputFiles({
+    name: 'modified.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tuningDocument(modified))),
+  });
+  await page.locator('#tuning-close').click(); await page.locator('#start').click();
+  expect(await eligible()).toBe(false);
+  await page.locator('#pause').click(); await page.locator('#restart').click();
+  expect(await eligible()).toBe(false);
+  await page.locator('#tuning-toggle').click(); await page.locator('#tuning-reset').click();
+  await page.locator('#tuning-close').click(); expect(await eligible()).toBe(false);
+  await page.locator('#pause').click(); await page.locator('#restart').click();
+  expect(await eligible()).toBe(true); expect(await best()).toBe(earned);
+});
+
+test('fine-tuned game over cannot save its score through results or later preference writes', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('forking-hell:v1', JSON.stringify({ bestCoins: 0, soundtrackEnabled: false }));
+    Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 42; return array; } });
+  });
+  await start(page); await page.locator('#tuning-toggle').click(); await page.locator('#tuning-close').click();
+  await page.locator('#game').focus();
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => window.forkingHell.snapshot().gameOver);
+  await page.keyboard.up('KeyD');
+  expect(await page.evaluate(() => window.forkingHell.snapshot().coinCount)).toBeGreaterThan(0);
+  await expect(page.locator('#coins-best')).toHaveText('Best: 0 AI Credits');
+  await page.locator('#again').click(); await page.locator('#pause').click(); await page.locator('#sound').uncheck();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!).bestCoins)).toBe(0);
+});
 
 test('tuning owns keyboard focus, edits live, and exports/imports complete effective JSON', async ({ page }) => {
   await start(page);

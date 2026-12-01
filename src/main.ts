@@ -13,7 +13,7 @@ import { BRANCH_LIMIT_MESSAGE, Simulation, STEP } from './simulation';
 import { loadPreferences, savePreferences } from './preferences';
 import type { Preferences } from './preferences';
 import './style.css';
-import { DEFAULTS, tuningDocument } from './tuning';
+import { DEFAULTS, isDefaultTuning, tuningDocument } from './tuning';
 import { mountTuningPanel } from './tuning-panel';
 import { LESSONS, TutorialDemo } from './tutorial';
 
@@ -26,6 +26,7 @@ function element<T extends HTMLElement>(id: string): T {
 let tuning = structuredClone(DEFAULTS);
 let simulation = new Simulation(undefined, tuning);
 let started = false;
+let recordEligible = true;
 let tutorial: TutorialDemo | null = null;
 let ready = false;
 let discardFrame = false;
@@ -45,7 +46,8 @@ const panel = element('pause-panel');
 const results = element('game-over');
 const errorPanel = element('error');
 const sizeWarning = element('size-warning');
-const tune = element('tuning-panel');
+const tune = import.meta.env.DEV ? element('tuning-panel') : null;
+const tuningToggle = import.meta.env.DEV ? element<HTMLButtonElement>('tuning-toggle') : null;
 const notice = element('notice');
 let noticeReturn: HTMLElement | null = null;
 let blockedButtonActivation: KeyboardEvent | null = null;
@@ -61,6 +63,7 @@ const reducedInput = element<HTMLInputElement>('reduced');
 const soundInput = element<HTMLInputElement>('sound');
 const musicInput = element<HTMLInputElement>('music');
 const audio = new AudioEngine(notify);
+audio.music = true;
 let storageAvailable = true;
 try {
   const saved = loadPreferences(window.localStorage, reducedMotion);
@@ -69,7 +72,7 @@ try {
   audio.music = saved.soundtrackEnabled;
 } catch (error) {
   storageAvailable = false;
-  notify(`Local saves are unavailable. This run still works, but settings and coin records will not persist. ${error instanceof Error ? error.message : ''}`);
+  notify(`Local saves are unavailable. This run still works, but settings and AI Credit records will not persist. ${error instanceof Error ? error.message : ''}`);
 }
 function notify(message: string): void {
   element('notice').hidden = false;
@@ -86,14 +89,14 @@ function visibleAction(node: HTMLElement): boolean {
 }
 function menuContext(): { root: HTMLElement; modal: boolean } | null {
   const blocked = !errorPanel.hidden ? errorPanel : !sizeWarning.hidden ? sizeWarning : !panel.hidden ? panel : !results.hidden ? results : tutorial ? tutorialPanel : null;
-  if (!tune.hidden && errorPanel.hidden) return { root: tune, modal: !!blocked };
+  if (tune && !tune.hidden && errorPanel.hidden) return { root: tune, modal: !!blocked };
   return blocked ? { root: blocked, modal: true } : null;
 }
 function focusMenu(): void {
   const root = menuContext()?.root;
   const preferred = root === panel ? element('resume') : root === results ? element('again') :
     root === errorPanel ? element('reload') : root === sizeWarning ? element('size-fullscreen') :
-      root === tune ? tune.querySelector<HTMLElement>('summary') : root === tutorialPanel ? element('tutorial-next') : started ? viewport : startButton;
+      root === tune ? tune?.querySelector<HTMLElement>('summary') : root === tutorialPanel ? element('tutorial-next') : started ? viewport : startButton;
   if (preferred && visibleAction(preferred)) preferred.focus();
 }
 function dismissNotice(): void {
@@ -112,7 +115,7 @@ function persist(): void {
   try { savePreferences(window.localStorage, preferences); }
   catch {
     storageAvailable = false;
-    notify('Local storage is full or blocked. This run still works, but coin records and settings cannot be saved.');
+    notify('Local storage is full or blocked. This run still works, but AI Credit records and settings cannot be saved.');
   }
 }
 reducedInput.checked = reducedMotion;
@@ -133,14 +136,14 @@ function pause(): void {
   document.body.dataset.state = 'paused';
   controls.clear();
   panel.hidden = false;
-  if (tune.hidden || !tune.contains(document.activeElement)) focusMenu();
+  if (!tune || tune.hidden || !tune.contains(document.activeElement)) focusMenu();
 }
 function resume(): void {
   if ((!started && !tutorial) || simulation.gameOver || !viewportFits) return;
-  controls.clear();
+  clearTutorialInput();
   if (tutorial) tutorial.setPaused(false);
   else simulation.setPaused(false);
-  audio.setPaused(false);
+  audio.setGameplay(started && !tutorial); audio.setPaused(false);
   void audio.unlock();
   document.body.dataset.state = tutorial ? 'tutorial' : 'playing';
   panel.hidden = true;
@@ -148,15 +151,16 @@ function resume(): void {
   else viewport.focus({ preventScroll: true });
 }
 function beginEntry(): void {
+  audio.setGameplay(false);
   splash.begin(performance.now(), reducedMotion);
   clearTutorialInput();
   introActions.hidden = false; introActions.inert = true;
   startButton.hidden = false; startButton.disabled = true; tutorialButton.disabled = true;
   pauseButton.disabled = true;
-  element<HTMLButtonElement>('tuning-toggle').disabled = true;
+  if (tuningToggle) tuningToggle.disabled = true;
   document.body.dataset.state = 'entering';
   audio.setPaused(true);
-  if (tune.hidden) viewport.focus({ preventScroll: true });
+  if (!tune || tune.hidden) viewport.focus({ preventScroll: true });
   if (!splash.active) completeEntry();
 }
 function completeEntry(focus = true): void {
@@ -166,9 +170,9 @@ function completeEntry(focus = true): void {
   startButton.hidden = true;
   tutorialPanel.hidden = !tutorial;
   pauseButton.disabled = false;
-  element<HTMLButtonElement>('tuning-toggle').disabled = !!tutorial;
+  if (tuningToggle) tuningToggle.disabled = !!tutorial;
   document.body.dataset.state = tutorial ? 'tutorial' : 'playing';
-  audio.setPaused(false);
+  audio.setGameplay(started && !tutorial); audio.setPaused(false);
   status.textContent = tutorial ? 'Tutorial ready.' : 'Run started.';
   if (focus && (viewport.contains(document.activeElement) || document.activeElement === document.body)) {
     if (tutorial) focusMenu();
@@ -180,6 +184,7 @@ function restart(focusGame = true): void {
   const fromIntro = !started;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
   simulation = new Simulation(seed, tuning);
+  recordEligible = isDefaultTuning(tuning) && (!tune || tune.hidden);
   character?.reset();
   started = true;
   controls.clear();
@@ -192,7 +197,7 @@ function restart(focusGame = true): void {
   document.body.dataset.state = 'playing';
   if (fromIntro) beginEntry();
   else {
-    audio.setPaused(false);
+    audio.setGameplay(true); audio.setPaused(false);
     if (focusGame) viewport.focus({ preventScroll: true });
   }
   void audio.unlock();
@@ -214,7 +219,7 @@ function enterTutorial(): void {
   tutorial = new TutorialDemo(character ?? undefined);
   simulation = tutorial.game;
   tutorialPanel.hidden = true;
-  element<HTMLButtonElement>('tuning-toggle').disabled = true;
+  if (tuningToggle) tuningToggle.disabled = true;
   element('restart').hidden = true;
   pauseButton.disabled = false;
   document.body.dataset.state = 'tutorial';
@@ -223,7 +228,7 @@ function enterTutorial(): void {
   beginEntry(); void audio.unlock();
 }
 function returnToMenu(focusTarget: HTMLElement): void {
-  if (started && !tutorial) {
+  if (started && !tutorial && recordEligible) {
     best = Math.max(best, simulation.coinCount);
     persist();
   }
@@ -239,12 +244,12 @@ function returnToMenu(focusTarget: HTMLElement): void {
   startButton.hidden = false;
   startButton.disabled = tutorialButton.disabled = !ready || startup.active || !viewportFits;
   results.hidden = true;
-  element<HTMLButtonElement>('tuning-toggle').disabled = false;
+  if (tuningToggle) tuningToggle.disabled = false;
   element('restart').hidden = false;
   pauseButton.disabled = true;
   document.body.dataset.state = 'intro';
   delete document.body.dataset.tutorial;
-  audio.setPaused(true); audio.reset();
+  audio.setGameplay(false); audio.setPaused(true); audio.reset();
   status.textContent = 'Ready to play. Use arrows to choose, then Enter or Space. You can also click or tap a menu button.';
   if (viewportFits && errorPanel.hidden) focusTarget.focus({ preventScroll: true });
   else focusMenu();
@@ -267,7 +272,7 @@ function replayLesson(): void {
 installControlIcons();
 controls = new Controls(() => { void audio.unlock(); }, () => ready && !document.hidden && !startup.active && !splash.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
 function introReady(): boolean {
-  return ready && !startup.active && !splash.active && !started && !tutorial && viewportFits && tune.hidden && errorPanel.hidden && sizeWarning.hidden;
+  return ready && !startup.active && !splash.active && !started && !tutorial && viewportFits && (!tune || tune.hidden) && errorPanel.hidden && sizeWarning.hidden;
 }
 function allowsButtonActivation(event: MouseEvent): boolean {
   return !event.ctrlKey && !event.metaKey && !event.altKey && (event.detail !== 0 || !blockedButtonActivation);
@@ -285,17 +290,21 @@ element('tutorial-pause').addEventListener('click', event => { if (allowsButtonA
 element('restart').addEventListener('click', () => restart());
 mainMenuButton.addEventListener('click', event => { if (allowsButtonActivation(event)) returnToMenu(startButton); });
 element('again').addEventListener('click', () => restart());
-const tuningPanel = mountTuningPanel(() => tuning, (next, newRun) => {
+const tuningPanel = import.meta.env.DEV ? mountTuningPanel(() => tuning, (next, newRun) => {
   if (newRun && (!ready || startup.active || splash.active)) throw new Error('Wait for the game presentation to finish, or reload after an error, before applying a new run.');
   if (newRun && !viewportFits) throw new Error('Enlarge the game viewport before applying a new run. Your pending values are unchanged.');
   tuning = next;
+  if (started) recordEligible = false;
   simulation.config = next;
   if (character) character.settings = next.character;
   if (newRun) restart(false);
-}, () => { controls.clear(); simulation.endMergeHold(); }, () => {
+}, () => {
+  controls.clear(); simulation.endMergeHold();
+  if (started && tune && !tune.hidden) recordEligible = false;
+}, () => {
   if (menuContext()?.modal) focusMenu();
-  else element('tuning-toggle').focus({ preventScroll: true });
-});
+  else tuningToggle?.focus({ preventScroll: true });
+}) : null;
 pauseButton.addEventListener('click', pause);
 element('resume').addEventListener('click', resume);
 function clearInactiveInput(): void {
@@ -341,9 +350,9 @@ document.addEventListener('keydown', event => {
     consumePress();
     if (target && notice.contains(target)) dismissNotice();
     else if (tutorial && errorPanel.hidden) exitTutorial();
-    else if (!errorPanel.hidden || !sizeWarning.hidden && tune.hidden) focusMenu();
-    else if (!tune.hidden) {
-      tuningPanel.close();
+    else if (!errorPanel.hidden || !sizeWarning.hidden && (!tune || tune.hidden)) focusMenu();
+    else if (tune && !tune.hidden) {
+      tuningPanel?.close();
     } else if (!panel.hidden) resume();
     else if (!results.hidden) focusMenu();
     else if (started) pause();
@@ -356,7 +365,8 @@ document.addEventListener('keydown', event => {
   }
   const tab = event.key === 'Tab' && context?.modal;
   const introArrow = introTarget && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key);
-  const arrows = introArrow || ['ArrowUp', 'ArrowDown'].includes(event.key) &&
+  const pauseArrow = context?.root === panel && ['ArrowLeft', 'ArrowRight'].includes(event.key);
+  const arrows = introArrow || pauseArrow || ['ArrowUp', 'ArrowDown'].includes(event.key) &&
     (context?.modal || !started || target?.matches('button, summary, a, input[type="checkbox"]'));
   if (tab || arrows) {
     if (arrows && target?.matches('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]')) return;
@@ -463,7 +473,7 @@ class GameScene extends Phaser.Scene {
       sizeWarning.hidden = viewportFits;
       if (!viewportFits) {
         pause();
-        if (tune.hidden) focusMenu();
+        if (!tune || tune.hidden) focusMenu();
       }
       if (!started) { startButton.disabled = !ready || startup.active || splash.active || !viewportFits; tutorialButton.disabled = !ready || startup.active || splash.active || !viewportFits; }
       if (viewportFits && warningFocused) focusMenu();
@@ -514,6 +524,7 @@ class GameScene extends Phaser.Scene {
         cabinetLightSize: this.crt.lightSize, startup: { started: startup.started, elapsed: startup.elapsed, ...startup.frame },
         splash: { elapsed: splash.elapsed, ...splash.frame },
         coinCountScale: this.world.coinCountScale,
+        recordEligible: started && recordEligible,
         motionDraws: this.world.motion.draws,
         jumpParticles: simulation.jumpParticles.length,
         powerGhosts: this.world.powerGhosts,
@@ -607,7 +618,7 @@ class GameScene extends Phaser.Scene {
     const showingGame = started || tutorial !== null;
     this.palette.strength = simulation.config.effects.paletteStrength;
     try { this.world.draw(simulation, {
-      started: showingGame, reducedMotion, best, touch, hitFlash: character.hitFlash, entry: splash.frame,
+      started: showingGame, reducedMotion, best, recordEligible, touch, hitFlash: character.hitFlash, entry: splash.frame,
       delta: startup.active || entering || tutorial?.finished || incoming ? 0 : Math.min(0.1, delta / 1000), effectDelta: startup.active || entering || incoming ? 0 : delta / 1000,
       lesson: tutorial ? { number: tutorial.lesson + 1, total: LESSONS.length, title: tutorial.script.title, caption: tutorial.caption, finished: tutorial.finished } : undefined,
     }, character.frame, character.clip, character.index); }
@@ -651,7 +662,7 @@ class GameScene extends Phaser.Scene {
       tutorialButton.disabled = startup.active || !viewportFits;
       if (wasBlocked && !startButton.disabled) {
         clearTutorialInput();
-        status.textContent = 'Ready. Arrow keys select Enter the graph or Tutorial. Enter or Space activates the selected button. Tab and click or tap also work.';
+        status.textContent = 'Ready. Arrow keys select Start the game or Tutorial. Enter or Space activates the selected button. Tab and click or tap also work.';
         if (document.activeElement === document.body) startButton.focus({ preventScroll: true });
       }
     }
@@ -669,7 +680,7 @@ class GameScene extends Phaser.Scene {
     keycaps.style.left = `${Math.round(keyX * canvas.width - insetX) / dpr}px`;
     keycaps.style.top = `${Math.round(keyY * canvas.height - insetY) / dpr}px`;
     keycaps.style.transform = `scale(${.68 * scale / dpr * fit * (tutorial ? 1 : placement.scale)})`;
-    tuningPanel.updateCrtStatus({
+    tuningPanel?.updateCrtStatus({
       active: this.crt.active, budgetBlocked: this.crt.budgetBlocked, reduced: reducedMotion,
       mobile: touch || canvas.width / this.presentation.dpr < 700, started,
     });
@@ -679,13 +690,13 @@ class GameScene extends Phaser.Scene {
       element('tutorial-next').setAttribute('aria-disabled', String(!tutorial.finished));
     }
     if (started && simulation.gameOver && element('game-over').hidden) {
-      best = Math.max(best, simulation.coinCount);
+      if (recordEligible) best = Math.max(best, simulation.coinCount);
       persist();
       audio.finish();
       document.body.dataset.state = 'over';
       element('game-over').hidden = false;
       element('coins-total').textContent = String(simulation.coinCount);
-      element('coins-best').textContent = `Best: ${best} coins`;
+      element('coins-best').textContent = `Best: ${best} AI Credits`;
       controls.clear();
       element<HTMLButtonElement>('again').focus({ preventScroll: true });
     }
@@ -702,7 +713,7 @@ function showError(message: string): void {
   screenUi.style.opacity = '1'; screenUi.style.clipPath = ''; screenUi.inert = false;
   simulation.setPaused(true);
   controls.clear(); audio.setPaused(true);
-  tuningPanel.close(false);
+  tuningPanel?.close(false);
   element('error').hidden = false;
   element('error-message').textContent = message;
   startButton.disabled = true;

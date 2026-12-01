@@ -61,6 +61,44 @@ describe('continuous tutorial using real gameplay', () => {
     expect(demo.game.player.health).toBe(3);
   });
 
+  it('passes through the switch, merges right of three landed drops, then collects all moving left', () => {
+    const demo = new TutorialDemo();
+    seek(demo, 4);
+    const before = demo.game.player.x;
+    for (let frame = 0; frame < 33; frame++) demo.step(visible);
+    const staged = demo.game.player.x;
+    expect(demo.game.top.staged.has(demo.target)).toBe(true);
+    expect(demo.game.top.staged.size).toBe(1);
+    expect(staged).toBeCloseTo(306);
+    expect(staged).toBeGreaterThan(before);
+    finish(demo);
+    expect(demo.game.player.x).toBe(staged);
+    demo.advance();
+    while (!demo.finished) {
+      demo.step(visible);
+      expect(demo.game.player.x).toBe(staged);
+    }
+    expect(demo.game.coinCount).toBe(0);
+    expect(demo.game.awarded.size).toBe(1);
+    expect(demo.game.coins.size).toBe(3);
+    for (const drop of demo.game.coins.values()) {
+      expect(drop.x).toBeLessThan(staged);
+      expect(drop.y).toBe(5);
+      expect(drop.vy).toBe(0);
+    }
+    demo.advance();
+    let previous = staged;
+    while (!demo.finished) {
+      demo.step(visible);
+      expect(demo.game.player.x).toBeLessThanOrEqual(previous);
+      previous = demo.game.player.x;
+    }
+    expect(demo.game.coinCount).toBe(3); expect(demo.game.coins.size).toBe(0);
+    const end = demo.game.player.x;
+    while (demo.advance()) { finish(demo); expect(demo.game.player.x).toBe(end); }
+    expect(demo.game.coinCount).toBe(3); expect(demo.game.player.health).toBe(3);
+  });
+
   it('does not skip unfinished steps and restores Previous from its true incoming state', () => {
     const demo = new TutorialDemo();
     expect(demo.advance()).toBe(false);

@@ -17,12 +17,19 @@ test('powered palette overrides the last-heart character warning, freezes on pau
       return { cat: colors(147, 157, 26, 27), timer: colors(10, 36, 104, 22), hud: colors(53, 12, 427, 9) };
     };
     return {
-      purple: await sample(.25), teal: await sample(.65), white: await sample(1.05), paused: await sample(.25, true, false, 120),
+      purple: await sample(.25), teal: await sample(.25 + 1 / 12), white: await sample(.25 + 2 / 12), paused: await sample(.25, true, false, 120),
+      beforeFirst: await sample(1 / 12 - 1e-6), first: await sample(1 / 12),
+      beforeSecond: await sample(2 / 12 - 1e-6), second: await sample(2 / 12), repeated: await sample(3 / 12),
       reducedA: await sample(.25, true, true), reducedB: await sample(1.05, true, true),
       expired: await sample(5.25), warning: await sample(.25, false), normal: await sample(.75, false),
     };
   });
   expect(result.purple.cat).not.toEqual(result.teal.cat);
+  expect(result.beforeFirst.cat).toEqual(result.purple.cat);
+  expect(result.first.cat).toEqual(result.teal.cat);
+  expect(result.beforeSecond.cat).toEqual(result.teal.cat);
+  expect(result.second.cat).toEqual(result.white.cat);
+  expect(result.repeated.cat).toEqual(result.purple.cat);
   expect(result.teal.cat).not.toEqual(result.white.cat);
   expect(result.white.cat.filter(color => color === 0xf5ecff).length).toBeGreaterThan(100);
   expect(result.purple.cat).not.toEqual(result.warning.cat);
@@ -57,6 +64,7 @@ test('powered palette overrides the last-heart character warning, freezes on pau
   test('real pickup supports enabling music mid-boost, muting, menu exit, tutorial and a clean new run', async ({ page }) => {
     test.setTimeout(60000);
     await page.addInitScript(() => {
+      localStorage.setItem('forking-hell:v1', JSON.stringify({ soundtrackEnabled: false }));
       Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => { array[0] = 14; return array; } });
       window.musicProbe = { sources: [], effects: 0 };
       const create = AudioContext.prototype.createBufferSource;
@@ -71,9 +79,14 @@ test('powered palette overrides the last-heart character warning, freezes on pau
     });
     const active = () => page.evaluate(() => window.musicProbe.sources.filter(source => source.active).map(source => source.node.buffer!.duration));
     await page.goto('/'); await page.locator('#start').click();
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
     await page.keyboard.down('KeyD');
-    await page.waitForFunction(() => window.forkingHell.snapshot().copilotRemaining > 0);
-    await page.locator('#pause').click(); await page.keyboard.up('KeyD');
+    await page.waitForFunction(() => {
+      if (window.forkingHell.snapshot().copilotRemaining <= 0) return false;
+      document.getElementById('pause')!.click();
+      return true;
+    });
+    await page.keyboard.up('KeyD');
     const held = await page.evaluate(() => window.forkingHell.snapshot());
     expect(held.copilotRemaining).toBeGreaterThan(0);
     expect(await active()).toEqual([]);
@@ -109,7 +122,8 @@ test('powered palette overrides the last-heart character warning, freezes on pau
     expect(await active()).toEqual([]);
     expect(await page.evaluate(() => window.forkingHell.snapshot().copilotRemaining)).toBe(0);
     await page.locator('#tutorial-start').click();
-    await expect.poll(active).toEqual([expect.closeTo(32 * 4 * 60 / 112, 3)]);
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'tutorial');
+    expect(await active()).toEqual([]);
     expect(await page.evaluate(() => window.forkingHell.collectibles().pickups)).toEqual([]);
     await page.locator('#tutorial-pause').click(); await page.locator('#main-menu').click(); await page.locator('#start').click();
     await page.waitForTimeout(100);

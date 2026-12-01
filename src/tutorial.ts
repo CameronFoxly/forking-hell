@@ -10,13 +10,12 @@ const lesson = (title: string, description: string, ...beats: Beat[]) => ({ titl
 export const LESSONS = [
   lesson('MOVE THROUGH TIME', 'D / \u2192 MOVES YOU AND WORLD TIME FORWARD.', beat(30), beat(39, { move: 1 })),
   lesson('REWIND THE WORLD', 'A / \u2190 MOVES BACK AND REWINDS THE WORLD.', beat(18, { move: -1 }), beat(42)),
-  lesson('JUMP OVER DANGER', 'SPACE + RIGHT JUMPS OVER THE SHOT.', beat(24, { move: 1 }), beat(42, { move: 1, jump: true })),
+  lesson('JUMP OVER DANGER', 'Use space to jump over danger', beat(24, { move: 1 }), beat(42, { move: 1, jump: true })),
   lesson('BRANCH A NEW PATH', 'Use W / \u2191 to create a branch of the world', beat(42), beat(12, { branch: true }), beat(66)),
-  lesson('STAGE THE COMMIT', 'Hit the switch to stage a bug fix commit', beat(22, { move: 1 }), beat(50), beat(24, { move: -1 }), beat(36)),
-  lesson('MERGE THE BRANCH', 'S / \u2193 to merge the branch and squash the bug', beat(12, { merge: true }), beat(48)),
-  lesson('CLAIM YOUR REWARD', 'Squashed bugs turn into AI credits (AIC)', beat(60)),
-  lesson('COLLECT YOUR REWARD', 'Walk through AIC to collect them', beat(35, { move: 1 }), beat(70)),
-  lesson('READY TO PLAY', 'Your AIC total is your score.', beat(60)),
+  lesson('STAGE THE COMMIT', 'Hit the switch to stage a bug fix commit', beat(33, { move: 1 }), beat(60)),
+  lesson('MERGE THE BRANCH', 'S / Down to merge the branch\nand squash the bug into AI credits', beat(12, { merge: true }), beat(100)),
+  lesson('COLLECT YOUR REWARD', 'Walk through AI Credits to collect them', beat(56, { move: -1 }), beat(90)),
+  lesson('Ready to play!', 'Your AI Credits total is your score.', beat(60)),
 ];
 
 type Boundary = { game: Simulation; animation?: ReturnType<CharacterAnimation['snapshot']> };
@@ -32,7 +31,7 @@ export class TutorialDemo {
 
   constructor(private readonly animation?: CharacterAnimation) {
     const source: EncounterSource = (_seed, chunk) => chunk === 0 ? [
-      { id: '0:0', kind: 'shooter', x: 326, phase: .2, period: 3.2 },
+      { id: '0:0', kind: 'shooter', x: 326, phase: 0, period: 3.2 },
       { id: this.target, kind: 'patrol', x: 249, phase: 0, period: 3.6 },
     ] : [];
     this.game = new Simulation(0xf04c, structuredClone(DEFAULTS), source, () => [], () => []);

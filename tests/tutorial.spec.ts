@@ -89,7 +89,7 @@ test('one continuous curriculum finishes back at a clean isolated intro', async 
     } else if (lesson === 5) {
       await page.waitForFunction(() => window.forkingHell.snapshot().converted === 1);
       expect((await state(page)).health).toBe(3);
-    } else if (lesson === 7) {
+    } else if (lesson === 6) {
       await page.waitForFunction(() => window.forkingHell.snapshot().coinCount === 3);
       expect((await state(page)).coinCount).toBe(3);
     }
@@ -97,7 +97,11 @@ test('one continuous curriculum finishes back at a clean isolated intro', async 
     expect((await demo(page))!.lesson).toBe(lesson);
     const layout = await page.evaluate(() => window.forkingHell.diagnostics().tutorialTypography!);
     expect(layout.title.size).toBeLessThan(1);
-    expect(layout.description.map(line => line.text).join(' ')).toBe(LESSONS[lesson]!.description);
+    expect(layout.description.map(line => line.text).join(' ')).toBe(LESSONS[lesson]!.description.replaceAll('\n', ' '));
+    if (lesson === 5) expect(layout.description.map(line => line.text)).toEqual([
+      'S / Down to merge the branch', 'and squash the bug into AI credits',
+    ]);
+    if (lesson === 7) expect(layout.title.text).toBe('8/8 Ready to play!');
     for (const line of layout.description) {
       expect(line.size).toBe(layout.title.size * 2);
       expect(line.size).toBeGreaterThan(1);

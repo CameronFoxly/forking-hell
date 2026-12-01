@@ -16,9 +16,11 @@
   FORM: brief-pinned pixel arcade cabinet, landscape-first; no unrelated visual-world roll. -->
   <main>
     <header class="topbar">
-      <div class="brand"><h1>Forking Hell</h1><p>A reversible-time platformer</p></div>
+      <div class="brand"><h1>Forking Hell</h1><p>A branch-able time-reversable platformer</p></div>
       <nav aria-label="Game actions">
+        <!-- dev-only:start -->
         <button id="tuning-toggle" type="button" aria-controls="tuning-panel" aria-expanded="false">Tune</button>
+        <!-- dev-only:end -->
         <button id="fullscreen" type="button">Fullscreen</button>
         <button id="pause" type="button" disabled>Pause <kbd>Esc</kbd></button>
       </nav>
@@ -34,7 +36,7 @@
           <span class="keycap jump-key" data-keycap="jump"><span data-icon="jump"></span><small>Space</small></span>
         </div>
         <div id="intro-actions">
-          <button id="start" class="primary" type="button" disabled>Enter the graph →</button>
+          <button id="start" class="primary" type="button" disabled>Start the game →</button>
           <button id="tutorial-start" type="button" disabled>Tutorial</button>
         </div>
         <section id="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description tutorial-help" hidden>
@@ -65,7 +67,7 @@
         <section id="game-over" class="overlay" role="dialog" aria-modal="true" aria-label="Run results" hidden>
           <h2>One hell of a run.</h2>
           <strong id="coins-total">0</strong>
-          <p>Coins collected</p>
+          <p>AI Credits collected</p>
           <p id="coins-best"></p>
           <div class="actions"><button id="again" class="primary" type="button">Run it back →</button></div>
         </section>
@@ -88,7 +90,7 @@
       </section>
     </div>
     <footer class="bottom-bar">
-      <p id="instructions" class="sr-only">Press a typing key, Enter, Space or left/right arrow to start, or choose Tutorial for optional guided lessons. Tab and up/down arrows navigate menus. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up forks. S / down merges; hold to repeat. Escape pauses a run or exits the tutorial.</p>
+      <p id="instructions" class="sr-only">Arrow keys select Start the game or Tutorial. Enter or Space activates the selected button; clicking, tapping and Tab navigation also work. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up branches. S / down merges; hold to repeat. Collect AI Credits to increase your score. Escape pauses a run or exits the tutorial.</p>
       <a href="https://github.com/CameronFoxly/forking-hell" target="_blank" rel="noreferrer">About &amp; source ↗</a>
     </footer>
     <p id="status" class="sr-only" role="status" aria-live="polite">Loading the graph…</p>
@@ -98,9 +100,10 @@
       <button id="reload" type="button" onclick="location.reload()">Reload</button>
     </section>
   </main>
+  <!-- dev-only:start -->
   <aside id="tuning-panel" aria-label="Game tuning" hidden>
     <header><h2>Fine tune the feel</h2><button id="tuning-close" type="button" aria-label="Close tuning panel">Close</button></header>
-    <p class="tuning-note">Live edits affect this tab. Enemy, jumper and branch edits need a new run. Click the graph to return keyboard control.</p>
+    <p class="tuning-note">Development only. Entering Tune makes the current run ineligible for saved high scores, even after closing or resetting. Start a fresh run with default settings to qualify again. Live edits affect this tab; enemy, jumper and branch edits need a new run.</p>
     <div class="tuning-actions">
       <button id="tuning-export" type="button">Export JSON</button>
       <button id="tuning-import" type="button">Import JSON</button>
@@ -111,6 +114,7 @@
     <button id="tuning-apply" class="primary" type="button" hidden>Apply &amp; start new run</button>
     <div id="tuning-sections"></div>
   </aside>
+  <!-- dev-only:end -->
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

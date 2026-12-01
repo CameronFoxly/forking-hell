@@ -196,13 +196,7 @@ test('artwork errors focus and contain Reload, and keyboard recovery does not au
 
 test('game-over controls are keyboard-contained and held activation cannot restart twice', async ({ page }) => {
   await countedIntro(page); await page.keyboard.press('Enter');
-  await page.evaluate(() => {
-    const stopAtContact = (): void => {
-      if (window.forkingHell.snapshot().health < 3) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD' }));
-      else requestAnimationFrame(stopAtContact);
-    };
-    requestAnimationFrame(stopAtContact);
-  });
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   await page.keyboard.down('KeyD');
   await page.waitForFunction(() => window.forkingHell.snapshot().gameOver, undefined, { timeout: 12000 });
   await page.keyboard.up('KeyD');
@@ -215,6 +209,29 @@ test('game-over controls are keyboard-contained and held activation cannot resta
   await expect(page.locator('#game')).toBeFocused();
   expect(await page.evaluate(() => ({ starts: document.documentElement.dataset.starts, state: window.forkingHell.snapshot() })))
     .toMatchObject({ starts: '2', state: { gameOver: false, x: 64, health: 3, coinCount: 0 } });
+});
+
+test('pause arrows navigate in both axes without leaking held keys or overriding editable controls', async ({ page }) => {
+  await page.goto('/'); await page.locator('#start').click(); await page.locator('#pause').click();
+  await expect(page.locator('#resume')).toBeFocused();
+  await page.keyboard.press('ArrowLeft'); await expect(page.locator('#music')).toBeFocused();
+  await page.keyboard.press('ArrowRight'); await expect(page.locator('#resume')).toBeFocused();
+  await page.keyboard.press('ArrowDown'); await expect(page.locator('#restart')).toBeFocused();
+  await page.keyboard.press('ArrowUp'); await expect(page.locator('#resume')).toBeFocused();
+  await page.evaluate(() => {
+    const range = document.createElement('input'); range.id = 'native-test-range'; range.type = 'range'; range.value = '50';
+    document.getElementById('pause-panel')!.append(range); range.focus();
+  });
+  await page.keyboard.press('ArrowRight'); await expect(page.locator('#native-test-range')).toHaveValue('51');
+  await page.keyboard.press('ArrowLeft'); await expect(page.locator('#native-test-range')).toHaveValue('50');
+  await page.locator('#native-test-range').evaluate(e => e.remove()); await page.locator('#resume').focus();
+  await page.keyboard.down('ArrowRight'); await expect(page.locator('#restart')).toBeFocused();
+  await page.keyboard.press('Escape');
+  const before = await page.evaluate(() => window.forkingHell.snapshot());
+  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(120);
+  expect(await page.evaluate(() => window.forkingHell.snapshot().x)).toBe(before.x);
+  await page.keyboard.up('ArrowRight'); await page.keyboard.down('ArrowRight'); await page.waitForTimeout(120); await page.keyboard.up('ArrowRight');
+  expect(await page.evaluate(() => window.forkingHell.snapshot().x)).toBeGreaterThan(before.x);
 });
 
 test('keyboard-only menus preserve native editing and restore clean gameplay input', async ({ page }) => {
@@ -230,9 +247,9 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
   await expect(page.locator('#resume')).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('#music')).toBeFocused();
-  await expect(page.locator('#music')).not.toBeChecked();
-  await page.keyboard.press('Space');
   await expect(page.locator('#music')).toBeChecked();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#music')).not.toBeChecked();
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('#sound')).toBeFocused();
   await page.keyboard.press('Space');
@@ -333,7 +350,8 @@ test('Main menu cancels pending runs, preserves earned best and supports tutoria
   await page.keyboard.up('KeyD'); await page.waitForTimeout(800);
   expect(await best()).toBe(0); expect(await music()).toBe(0);
   expect(await page.evaluate(() => window.forkingHell.coinCollection())).toMatchObject({ pending: 0, flights: [] });
-  await page.locator('#tutorial-start').click(); await expect.poll(music).toBe(1);
+  await page.locator('#tutorial-start').click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'tutorial'); expect(await music()).toBe(0);
   for (let lesson = 0; lesson < 7; lesson++) {
     await page.waitForFunction(() => window.forkingHell.tutorial()?.finished);
     await page.keyboard.press('ArrowRight');

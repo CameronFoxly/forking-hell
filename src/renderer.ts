@@ -20,6 +20,7 @@ export type ViewState = {
   started: boolean; reducedMotion: boolean; best: number; touch: boolean; delta: number; effectDelta?: number;
   hitFlash?: HitFlash;
   entry?: SplashFrame;
+  recordEligible?: boolean;
   lesson?: { number: number; total: number; title: string; caption: string; finished: boolean };
 };
 const floorY = 184;
@@ -598,13 +599,13 @@ export class WorldRenderer {
     this.hudBand.clear().setY(Math.round((view.entry?.hudY ?? 0) * this.outputScale));
     this.title.clear().setX(Math.round((view.entry?.active ? view.entry.titleX : 0) * this.outputScale));
     this.coinNumber.clear().setVisible(view.started)
-      .setPosition(154 * this.outputScale, 19 * this.outputScale + this.hudBand.y)
+      .setPosition((COIN_HUD.x + 12) * this.outputScale, 19 * this.outputScale + this.hudBand.y)
       .setScale(this.outputScale * coinCountScale(game.realTime, game.coinImpacts, view.reducedMotion));
     const hitFlash = view.reducedMotion ? null : view.hitFlash ?? null;
     const lowHealth = view.started && !game.gameOver && game.player.health === 1;
     const warning = lowHealth && (view.reducedMotion || Math.floor(game.realTime * 2) % 2 === 0);
     const powered = view.started && game.copilotActive;
-    const powerColor = view.reducedMotion ? C.cyan : [C.violet, C.cyan, C.white][Math.floor(game.copilotAge / .4) % 3]!;
+    const powerColor = view.reducedMotion ? C.cyan : [C.violet, C.cyan, C.white][Math.floor(game.copilotAge * 12) % 3]!;
     if (!powered || view.reducedMotion) this.ghostPoses = [];
     else {
       this.ghostPoses = this.ghostPoses.filter(pose => game.realTime - pose.at < .36);
@@ -657,10 +658,10 @@ export class WorldRenderer {
         const color = i < game.player.health ? C.danger : C.shadow;
         g.fillStyle(color).fillRect(x, 12, 3, 5).fillRect(x + 4, 12, 3, 5).fillRect(x + 1, 14, 5, 5).fillRect(x + 2, 19, 3, 1).fillRect(x + 3, 20, 1, 1);
       }
-      text(g, 'COINS', 100, 12, C.muted);
+      text(g, 'AI CREDITS', 100, 12, C.muted);
       this.coin(g, COIN_HUD.x, COIN_HUD.y);
       text(this.coinNumber, String(game.coinCount), 0, -7, game.coinImpacts.some(impact => game.realTime - impact.at < .08) ? C.white : C.gold);
-      const highScore = `HIGH SCORE ${Math.max(view.best, view.lesson ? 0 : game.coinCount)}`;
+      const highScore = `HIGH SCORE ${Math.max(view.best, view.lesson || view.recordEligible === false ? 0 : game.coinCount)}`;
       text(g, highScore, WIDTH - 12 - textWidth(highScore) + 1, 12, C.pale);
       g.fillStyle(C.shadow).fillRect(12, 29, WIDTH - 24, 1);
       if (powered) {
@@ -679,7 +680,8 @@ export class WorldRenderer {
       if (!game.gameOver && view.lesson && !view.entry?.active) {
         const line = (value: string, y: number, size: number): TextLine => ({ text: value, x: 128, y, size, width: textWidth(value, size) });
         const title = line(`${view.lesson.number}/${view.lesson.total} ${view.lesson.title}`, 37, .75);
-        const description = wrapText(view.lesson.caption, WIDTH - 148, 1.5).map((value, index) => line(value, 48 + index * 14, 1.5));
+        const description = view.lesson.caption.split('\n').flatMap(value => wrapText(value, WIDTH - 148, 1.5))
+          .map((value, index) => line(value, 48 + index * 14, 1.5));
         this.tutorialTypography = { title, description };
         for (const item of [title, ...description]) {
           g.fillStyle(C.ink).fillRect(item.x - 4, item.y - 3, item.width + 8, 7 * item.size + 6);
@@ -689,13 +691,19 @@ export class WorldRenderer {
     }
     if (!view.started || view.entry?.active) {
       g = this.title;
-      text(g, 'FORKING', 28, 36, C.white, 4);
-      text(g, 'HELL', 28, 76, C.cyan, 4);
-      text(g, 'Branch the path.', 262, 44, C.pale);
-      text(g, 'Stage your commits.', 262, 59, C.pale);
-      text(g, 'Merge to win!', 262, 74, C.pale);
-      text(g, 'ARROWS TO CHOOSE. ENTER/SPACE TO START.', 28, 122, C.violet);
-      if (view.best) text(g, `BEST ${view.best} COINS`, 262, 103, C.gold);
+      const compact = HEIGHT * this.outputScale / this.density < 220;
+      const titleY = compact ? 22 : 36;
+      text(g, 'FORKING', 28, titleY, C.white, compact ? 2 : 4);
+      text(g, 'HELL', compact ? 28 + textWidth('FORKING', 2) + 12 : 28, compact ? titleY : 76, C.cyan, compact ? 2 : 4);
+      for (const [index, value] of ['Branch the path.', 'Stage your commits.', 'Merge to win!'].entries()) {
+        text(g, value, 28, (compact ? 48 : 122) + index * (compact ? 13 : 15), C.pale);
+      }
+      if (view.best) {
+        for (const [index, label] of ['High score:', String(view.best), 'ai credits'].entries()) {
+          const size = index === 1 ? 2 : 1;
+          text(g, label, WIDTH - 28 - textWidth(label, size), titleY + [0, 13, 33][index]!, index === 1 ? C.gold : C.violet, size);
+        }
+      }
     }
     this.drawCoinFlights(game, view);
   }

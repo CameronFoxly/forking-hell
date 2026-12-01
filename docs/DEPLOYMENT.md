@@ -31,10 +31,12 @@ mkdir -p releases/zip-check
 unzip -o releases/forking-hell-html5.zip -d releases/zip-check
 python3 -m http.server 4174 --directory releases/zip-check
 # In a second terminal:
-PREVIEW_URL=http://127.0.0.1:4174 npm run test:browser
+PREVIEW_URL=http://127.0.0.1:4174 npx playwright test tests/production.spec.ts
 ```
 
 GitHub Actions also stores the ZIP as its `forking-hell-html5` downloadable artifact. Build/package files are intentionally ignored by Git; source, generators and the workflow are versioned.
+
+The production smoke checks cover the missing Tune HTML/activation code, gameplay, tutorial and gameplay-only browser-gated music. Run editor/instrumented-renderer tests against `npm run dev`, not the distribution: their fixtures and development-only tuner are intentionally absent from production.
 
 ## itch.io upload (requires the user's account)
 
