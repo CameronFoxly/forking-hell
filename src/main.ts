@@ -6,7 +6,7 @@ import { installControlIcons } from './control-icons';
 import { attachCrt } from './crt';
 import { applyDomColors } from './color';
 import { attachColorCorrection } from './color-correction';
-import { MONITOR_FIT, monitorPoint } from './crt-math';
+import { MONITOR_FIT, monitorAperture, monitorPoint } from './crt-math';
 import { STARTUP_SECONDS, startupFrame, StartupTimeline } from './startup';
 import { SplashTimeline } from './splash';
 import { applyPixelComposition, fitCanvas, HEIGHT, WIDTH } from './pixel';
@@ -46,6 +46,7 @@ const screenUi = element('canvas-ui');
 screenUi.style.opacity = startup.active ? '0' : '1';
 const status = element('status');
 const panel = element('pause-panel');
+const pauseScreen = element('pause-screen');
 const results = element('game-over');
 const errorPanel = element('error');
 const sizeWarning = element('size-warning');
@@ -421,7 +422,7 @@ async function toggleFullscreen(): Promise<void> {
     notify('Fullscreen is unavailable here. You can keep playing in this window.');
   }
 }
-element('fullscreen').addEventListener('click', toggleFullscreen);
+document.getElementById('fullscreen')?.addEventListener('click', toggleFullscreen);
 element('size-fullscreen').addEventListener('click', toggleFullscreen);
 
 class GameScene extends Phaser.Scene {
@@ -433,6 +434,7 @@ class GameScene extends Phaser.Scene {
   private frameTimes: number[] = [];
   private presentation = { scale: 1, dpr: 1, fits: true };
   private activeSimulation: Simulation | null = null;
+  private pauseClipKey = '';
   private presentationAt = 0;
   private warmingStartup = false;
 
@@ -680,6 +682,13 @@ class GameScene extends Phaser.Scene {
     screenUi.style.width = `${canvas.width * fit / dpr}px`; screenUi.style.height = `${canvas.height * fit / dpr}px`;
     screenUi.style.left = `${parseFloat(canvas.style.left) + insetX / dpr}px`;
     screenUi.style.top = `${parseFloat(canvas.style.top) + insetY / dpr}px`;
+    const clipKey = [canvas.width, canvas.height, dpr, this.crt.active, u?.curvature].join(':');
+    if (clipKey !== this.pauseClipKey) {
+      this.pauseClipKey = clipKey;
+      pauseScreen.style.clipPath = this.crt.active && u ? `polygon(${monitorAperture(
+        canvas.width / dpr, canvas.height / dpr, u.curvature,
+      ).map(([x, y]) => `${(x - (1 - fit) / 2) / fit * 100}% ${(y - (1 - fit) / 2) / fit * 100}%`).join(',')})` : 'inset(0)';
+    }
     if (splash.active) introActions.style.transform = `translateX(${splash.frame.titleX * scale / dpr * fit}px)`;
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
     const point: [number, number] = [placement.x / WIDTH, placement.y / HEIGHT];

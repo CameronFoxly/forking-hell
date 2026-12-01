@@ -22,7 +22,9 @@ Outputs:
 - `releases/forking-hell-html5.zip`
 - `releases/forking-hell-html5.zip.sha256`
 
-The ZIP puts `index.html` at its root and includes only the build plus licensing/upload documents. Sorted entries, fixed timestamps and fixed compression settings make repeated packaging of the same build byte-identical. Generated character/hazard atlases are committed; private originals and Python are not build dependencies.
+Packaging builds Pages into `dist/` and the game-only itch distribution into `dist-itch/` using Vite's production `itch` mode, not hostname detection. Pages retains its site title, subtitle, toolbar and footer. The itch build removes that markup and layout space entirely; the game fills the embed with black letterboxing, an in-game Pause button, accessible menus and touch controls. Fullscreen is provided by the itch player rather than a second site toolbar.
+
+The ZIP puts `dist-itch/index.html` at its root and includes only that build plus licensing/upload documents. The packager rejects a non-itch entry page. Sorted entries, fixed timestamps and fixed compression settings make repeated packaging of the same build byte-identical. Generated character/hazard atlases are committed; private originals and Python are not build dependencies.
 
 Test the actual extracted ZIP, not only Vite's development server:
 
@@ -31,12 +33,12 @@ mkdir -p releases/zip-check
 unzip -o releases/forking-hell-html5.zip -d releases/zip-check
 python3 -m http.server 4174 --directory releases/zip-check
 # In a second terminal:
-PREVIEW_URL=http://127.0.0.1:4174 npx playwright test tests/production.spec.ts
+DISTRIBUTION=itch PREVIEW_URL=http://127.0.0.1:4174 npx playwright test tests/production.spec.ts tests/pause-containment.spec.ts
 ```
 
 GitHub Actions also stores the ZIP as its `forking-hell-html5` downloadable artifact. Build/package files are intentionally ignored by Git; source, generators and the workflow are versioned.
 
-The production smoke checks cover the missing Tune HTML/activation code, relative favicon, gameplay, tutorial and gameplay-only browser-gated music. A sandboxed iframe also checks keyboard/simultaneous-touch input, pause/resume and responsive portrait layout against the extracted game. The test harness supplies only the containing page, not any game asset. Run editor/instrumented-renderer tests against `npm run dev`, not the distribution: their fixtures and development-only tuner are intentionally absent from production. The README screenshot is a documentation asset and is not included in the HTML5 archive.
+The production smoke checks cover distribution-specific chrome, missing Tune HTML/activation code, relative favicon, gameplay, tutorial and gameplay-only browser-gated music. A sandboxed iframe also checks keyboard/simultaneous-touch input, pause/resume, responsive portrait layout and supported fullscreen transitions against the extracted game. Pause screenshots are compared against the shader's rounded aperture to detect backdrop or focus paint on the bevel. For Pages, run the same checks against a server serving `dist/` without `DISTRIBUTION=itch`. The test harness supplies only the containing page, not any game asset. Run editor/instrumented-renderer tests against `npm run dev`, not the distribution: their fixtures and development-only tuner are intentionally absent from production. The README screenshot is a documentation asset and is not included in the HTML5 archive.
 
 ## itch.io upload (requires the user's account)
 

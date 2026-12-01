@@ -15,6 +15,7 @@
   the Octocat on its main line, nearby hazards, compact instructions and optional tutorial.
   FORM: brief-pinned pixel arcade cabinet, landscape-first; no unrelated visual-world roll. -->
   <main>
+    <!-- site-only:start -->
     <header class="topbar">
       <div class="brand"><h1>Forking Hell</h1><p>A branch-able time-reversable platformer</p></div>
       <nav aria-label="Game actions">
@@ -26,8 +27,12 @@
       </nav>
     </header>
     <p class="rotate-note">Landscape gives the graph more room. You can play either way.</p>
+    <!-- site-only:end -->
     <div id="game" tabindex="0" role="application" aria-label="Forking Hell game" aria-describedby="instructions">
       <div id="canvas-ui">
+        <!-- itch-only:start -->
+        <button id="pause" class="in-game-pause" type="button" aria-label="Pause game" disabled>Pause</button>
+        <!-- itch-only:end -->
         <div id="key-diagram" aria-hidden="true">
           <span class="keycap fork-key" data-keycap="branch"><span data-icon="branch"></span><small>W</small></span>
           <span class="keycap left-key" data-keycap="left"><span data-icon="left"></span><small>A</small></span>
@@ -50,20 +55,24 @@
             <button id="tutorial-next" class="primary" type="button"><span id="tutorial-next-label">Next</span> <kbd aria-label="Right arrow">→</kbd></button>
           </div>
         </section>
-        <section id="pause-panel" class="overlay" role="dialog" aria-modal="true" aria-label="Paused game and settings" hidden>
-          <h2>Take your time.</h2>
-          <p>Both clocks are paused. Your graph will be right here.</p>
-          <div class="settings">
-            <label><input id="reduced" type="checkbox"> Reduce shake &amp; flashes</label>
-            <label><input id="sound" type="checkbox" checked> Sound effects</label>
-            <label><input id="music" type="checkbox"> Music</label>
-          </div>
-          <div class="actions">
-            <button id="resume" class="primary" type="button">Resume</button>
-            <button id="restart" type="button">New run</button>
-            <button id="main-menu" type="button">Main menu</button>
-          </div>
-        </section>
+        <div id="pause-screen">
+          <section id="pause-panel" class="overlay" role="dialog" aria-modal="true" aria-label="Paused game and settings" hidden>
+            <div class="pause-content">
+              <h2>Take your time.</h2>
+              <p>Both clocks are paused. Your graph will be right here.</p>
+              <div class="settings">
+                <label><input id="reduced" type="checkbox"> Reduce shake &amp; flashes</label>
+                <label><input id="sound" type="checkbox" checked> Sound effects</label>
+                <label><input id="music" type="checkbox"> Music</label>
+              </div>
+              <div class="actions">
+                <button id="resume" class="primary" type="button">Resume</button>
+                <button id="restart" type="button">New run</button>
+                <button id="main-menu" type="button">Main menu</button>
+              </div>
+            </div>
+          </section>
+        </div>
         <section id="game-over" class="overlay" role="dialog" aria-modal="true" aria-label="Run results" hidden>
           <h2>One hell of a run.</h2>
           <strong id="coins-total">0</strong>
@@ -89,10 +98,12 @@
         <button id="size-fullscreen" type="button">Try fullscreen</button>
       </section>
     </div>
+    <p id="instructions" class="sr-only">Arrow keys select Start the game or Tutorial. Enter or Space activates the selected button; clicking, tapping and Tab navigation also work. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up branches. S / down merges; hold to repeat. Collect AI Credits to increase your score. Escape pauses a run or exits the tutorial.</p>
+    <!-- site-only:start -->
     <footer class="bottom-bar">
-      <p id="instructions" class="sr-only">Arrow keys select Start the game or Tutorial. Enter or Space activates the selected button; clicking, tapping and Tab navigation also work. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up branches. S / down merges; hold to repeat. Collect AI Credits to increase your score. Escape pauses a run or exits the tutorial.</p>
       <a href="https://github.com/CameronFoxly/forking-hell" target="_blank" rel="noreferrer">About &amp; source ↗</a>
     </footer>
+    <!-- site-only:end -->
     <p id="status" class="sr-only" role="status" aria-live="polite">Loading the graph…</p>
     <aside id="notice" role="status" hidden><p id="notice-message"></p><button id="dismiss-notice" type="button" aria-label="Dismiss notice">Dismiss</button></aside>
     <section id="error" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message" hidden>

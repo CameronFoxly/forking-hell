@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-itch/
 releases/
 playwright-report/
 test-results/

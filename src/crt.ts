@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MONITOR_FIT, monitorUniforms } from './crt-math';
+import { MONITOR_FIT, MONITOR_RADIUS, monitorUniforms } from './crt-math';
 import type { EffectView } from './crt-math';
 import type { Tuning } from './tuning';
 import type { StartupFrame } from './startup';
@@ -80,8 +80,8 @@ uniform float uSplash;
 varying vec2 outTexCoord;
 float screenDistance(vec2 uv) {
     vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
-    vec2 q = abs((uv - 0.5) * aspect) - (aspect * 0.5 - 0.055);
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.055;
+    vec2 q = abs((uv - 0.5) * aspect) - (aspect * 0.5 - ${MONITOR_RADIUS});
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - ${MONITOR_RADIUS};
 }
 vec4 source(vec2 uv) {
     if (screenDistance(uv) > 0.0) return vec4(0.0);
@@ -97,7 +97,7 @@ vec3 cabinet(vec2 uv, float distance) {
     float t = clamp(distance / 0.035, 0.0, 1.0);
     vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
     vec2 point = (uv - 0.5) * aspect;
-    vec2 corner = max(abs(point) - (aspect * 0.5 - 0.055), 0.00001);
+    vec2 corner = max(abs(point) - (aspect * 0.5 - ${MONITOR_RADIUS}), 0.00001);
     vec2 normal = normalize(corner) * sign(point);
     vec2 edge = uv - normal * max(distance, 0.0) / aspect;
     vec3 light = reflectedLight(edge - normal * (0.018 + t * 0.055) / aspect);

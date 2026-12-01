@@ -18,7 +18,7 @@ No installation or account needed. The link opens the last published build; sour
 | Down / S | Merge down one level; hold to merge successive levels |
 | Escape | Pause/resume gameplay; exit the tutorial |
 
-Touch buttons provide the same gameplay actions. All four arrows and Tab navigate the pause menu; Enter/Space activate the focused choice. Losing focus clears held inputs without opening Pause. Hidden tabs freeze the simulation and return without catching up.
+Touch buttons provide the same gameplay actions. All four arrows and Tab navigate the pause menu; Enter/Space activate the focused choice. Pause stays inside the CRT screen, with scrollable controls on smaller screens. Losing focus clears held inputs without opening Pause. Hidden tabs freeze the simulation and return without catching up.
 
 Stage switches on the top branch, then merge to turn the corresponding bugs into physical AI Credits. Unstaged bugs and ranged attacks remain dangerous. Nested merges descend one level at a time. Jump while a branch rises for extra lift: later takeoff gives a stronger launch, and releasing Jump still controls its height.
 
@@ -67,7 +67,9 @@ npx playwright install chromium firefox webkit
 npm run test:browser
 ```
 
-The static build is written to `dist/`; `npm run preview` serves it locally without Tune. `npm run package` builds the upload-ready HTML5 archive at `releases/forking-hell-html5.zip` with `index.html` at its root and a SHA-256 checksum alongside it. Packaging does not publish to itch.io.
+The Pages build is written to `dist/`; `npm run preview` serves it locally without Tune, preserving the site's header and toolbar. `npm run build:itch` writes a game-only production build to `dist-itch/`, without surrounding site chrome or its layout space; essential in-game Pause, menus and touch controls remain. Black letterboxing preserves the pixel canvas.
+
+`npm run package` builds both distributions and packages only `dist-itch/` into `releases/forking-hell-html5.zip`, with `index.html` at its root and a SHA-256 checksum alongside it. Packaging does not publish to itch.io.
 
 Include your browser, device, reproduction steps and expected behavior in bug reports. Keep changes focused and add tests for behavior you change.
 

@@ -1,6 +1,7 @@
 import type { Tuning } from './tuning';
 
 export const MONITOR_FIT = .94;
+export const MONITOR_RADIUS = .055;
 export function monitorPoint(x: number, y: number, curvature: number, hud: number, started: boolean): [number, number] {
   const sx = x * 2 - 1, sy = y * 2 - 1;
   let px = sx, py = sy;
@@ -16,6 +17,33 @@ export function monitorPoint(x: number, y: number, curvature: number, hud: numbe
     px = sx / stretch; py = sy / stretch;
   }
   return [.5 + px * MONITOR_FIT / 2, .5 + py * MONITOR_FIT / 2];
+}
+
+export function monitorAperture(width: number, height: number, curvature: number): [number, number][] {
+  const aspect = width / height, radius = MONITOR_RADIUS;
+  // Keep the native DOM clip inside both shader and CSS antialiasing fringes.
+  const inner = Math.max(0, radius - 3 / height);
+  const corners = [
+    [radius / aspect, radius, Math.PI], [1 - radius / aspect, radius, Math.PI * 1.5],
+    [1 - radius / aspect, 1 - radius, 0], [radius / aspect, 1 - radius, Math.PI * .5],
+  ] as const;
+  const points: [number, number][] = [];
+  const add = (x: number, y: number) => {
+    // The strongest warp is inside every HUD/world treatment band, including their transition.
+    const [u, v] = monitorPoint(x, y, curvature, 1, false);
+    points.push([u, 1 - v]);
+  };
+  for (const [index, [cx, cy, angle]] of corners.entries()) {
+    for (let i = 0; i < 16; i++) {
+      const theta = angle + Math.PI * .5 * i / 16;
+      add(cx + inner * Math.cos(theta) / aspect, cy + inner * Math.sin(theta));
+    }
+    const [nx, ny, nextAngle] = corners[(index + 1) % 4]!;
+    const ax = cx + inner * Math.cos(angle + Math.PI * .5) / aspect, ay = cy + inner * Math.sin(angle + Math.PI * .5);
+    const bx = nx + inner * Math.cos(nextAngle) / aspect, by = ny + inner * Math.sin(nextAngle);
+    for (let i = 0; i < 16; i++) add(ax + (bx - ax) * i / 16, ay + (by - ay) * i / 16);
+  }
+  return points;
 }
 
 export type EffectView = {

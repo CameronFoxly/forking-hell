@@ -269,6 +269,9 @@ test('keyboard-only menus preserve native editing and restore clean gameplay inp
   await expect(page.locator('#tuning-toggle')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#tuning-sections summary').first()).toBeFocused();
+  const characterSection = page.locator('#tuning-sections details').filter({ has: page.locator('#tune-character-speed') }).locator('summary');
+  for (let i = 0; i < 20 && !await characterSection.evaluate(e => e === document.activeElement); i++) await page.keyboard.press('ArrowDown');
+  await expect(characterSection).toBeFocused();
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
   await expect(page.locator('#tune-character-speed')).toBeFocused();

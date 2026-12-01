@@ -77,6 +77,10 @@ body[data-tutorial] .tutorial-actions { pointer-events: auto; }
 .overlay .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 .settings { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--hue-d5b0ff, #d5b0ff); }
 .settings label { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+#pause-screen { position: absolute; inset: 0; pointer-events: none; }
+#pause-panel { align-items: stretch; }
+.pause-content { min-height: 0; max-height: 100%; width: 100%; overflow: auto; padding: 6px; scroll-padding: 6px; overscroll-behavior: contain; }
+.pause-content button, .pause-content input { scroll-margin: 6px; }
 @container (max-width: 600px) {
   #pause-panel { padding: 14px 20px; }
   #pause-panel h2 { font-size: 22px; margin-bottom: 8px; }
@@ -140,12 +144,18 @@ a { color: var(--hue-d5b0ff, #d5b0ff); text-decoration-color: var(--hue-6951a6, 
   body[data-tutorial] #canvas-ui { overflow: visible; }
   body[data-tutorial] .tutorial-actions { bottom: -58px; }
   #canvas-ui:has(.overlay:not([hidden])) { overflow: visible; }
-  #pause-panel, #game-over {
+  #game-over {
     inset: 50% 0 auto; transform: translateY(-50%);
     padding: 16px; border: 1px solid var(--line); background: var(--hue-08060f, #08060f);
   }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+body[data-distribution="itch"] main { min-height: 0; }
+body[data-distribution="itch"] #game { margin: 0; }
+body[data-distribution="itch"] #touch-controls { position: absolute; }
+.in-game-pause { display: none; position: absolute; top: 12%; right: 6%; padding: 8px; font-size: 12px; }
+body[data-state="playing"] .in-game-pause { display: block; }
 
 #tuning-panel { position: fixed; right: 0; top: 0; bottom: 0; width: 360px; padding: 20px; background: #000; border-left: 2px solid var(--hue-6951a6, #6951a6); z-index: 7; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; line-height: 1.6; }
 #tuning-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

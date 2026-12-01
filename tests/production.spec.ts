@@ -1,6 +1,30 @@
 import { expect, test } from './browser-fixture';
-import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import type { Frame, Page } from '@playwright/test';
+import { assertPauseContained } from './pause-evidence';
+
+async function assertDistribution(scope: Page | Frame): Promise<void> {
+  const distribution = process.env.DISTRIBUTION ?? 'pages';
+  await expect(scope.locator('body')).toHaveAttribute('data-distribution', distribution);
+  await expect(scope.locator('#pause')).toHaveCount(1);
+  await expect(scope.locator('#instructions')).toHaveCount(1);
+  await expect(scope.locator('#game')).toHaveAttribute('aria-describedby', 'instructions');
+  if (distribution === 'itch') {
+    await expect(scope.locator('.topbar, .bottom-bar, .rotate-note, #fullscreen')).toHaveCount(0);
+    await expect(scope.locator('#canvas-ui #pause')).toHaveCount(1);
+    expect(await scope.evaluate(() => {
+      const box = document.getElementById('game')!.getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height, viewport: [innerWidth, innerHeight],
+        pageHeight: document.documentElement.scrollHeight };
+    })).toMatchObject(await scope.evaluate(() => ({
+      x: 0, y: 0, width: innerWidth, height: innerHeight, viewport: [innerWidth, innerHeight], pageHeight: innerHeight,
+    })));
+  } else {
+    await expect(scope.locator('.topbar .brand h1')).toHaveText('Forking Hell');
+    await expect(scope.locator('.topbar #pause, .topbar #fullscreen, .bottom-bar')).toHaveCount(3);
+    await expect(scope.locator('.in-game-pause')).toHaveCount(0);
+  }
+}
 
 async function observeMusic(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -18,8 +42,9 @@ async function observeMusic(page: Page): Promise<void> {
   });
 }
 
-test('production removes Tune at build time while keeping menu, tutorial, gameplay and audio preferences', async ({ page }) => {
+test('production removes Tune at build time while keeping menu, tutorial, gameplay and audio preferences', async ({ page }, info) => {
   test.skip(!process.env.PREVIEW_URL, 'Runs against a built production preview, including its Pages subpath.');
+  test.setTimeout(60000);
   await observeMusic(page);
   const active = () => page.evaluate(() => window.musicProbe.sources.filter(s => s.active).length);
   const response = await page.goto('./?tune=1&dev=true');
@@ -40,6 +65,8 @@ test('production removes Tune at build time while keeping menu, tutorial, gamepl
   expect(await bundle.text()).not.toContain('tuning-export');
   await expect(page.locator('#tuning-toggle, #tuning-panel, #tuning-file')).toHaveCount(0);
   await expect(page.locator('#start')).toBeEnabled();
+  await assertDistribution(page);
+  if (process.env.DISTRIBUTION === 'itch') await expect(page.locator('#pause')).toBeHidden();
   await page.keyboard.press('KeyT'); expect(await active()).toBe(0);
   await page.locator('#tutorial-start').click();
   await expect(page.locator('body')).toHaveAttribute('data-state', 'tutorial');
@@ -54,6 +81,7 @@ test('production removes Tune at build time while keeping menu, tutorial, gamepl
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(120); await page.keyboard.up('ArrowRight');
   expect(await page.evaluate(() => window.forkingHell.snapshot().x)).toBeGreaterThan(64);
   await page.locator('#pause').click(); expect(await active()).toBe(0);
+  await assertPauseContained(page, info, 'direct');
   await page.locator('#music').uncheck(); await page.locator('#resume').click();
   expect(await active()).toBe(0);
   await page.locator('#pause').click(); await page.locator('#main-menu').click();
@@ -76,6 +104,7 @@ test('extracted HTML5 runs inside a sandboxed responsive iframe with real input 
   const frame = page.frameLocator('iframe');
   await expect(frame.locator('#start')).toBeEnabled();
   const child = page.frames().find(candidate => candidate.parentFrame() && candidate.url() === source)!;
+  await assertDistribution(child);
   const active = () => child.evaluate(() => window.musicProbe.sources.filter(s => s.active).length);
   expect(await active()).toBe(0);
   await expect(frame.locator('#tuning-toggle, #tuning-panel')).toHaveCount(0);
@@ -105,8 +134,32 @@ test('extracted HTML5 runs inside a sandboxed responsive iframe with real input 
   expect(await child.evaluate(() => window.forkingHell.snapshot().x)).toBeGreaterThan(64);
   await page.screenshot({ path: info.outputPath('embedded-game.png') });
   await frame.locator('#pause').click(); expect(await active()).toBe(0);
+  await page.keyboard.press('ArrowRight'); await expect(frame.locator('#restart')).toBeFocused();
+  await page.keyboard.press('ArrowLeft'); await expect(frame.locator('#resume')).toBeFocused();
+  await assertPauseContained(page, info, 'embedded', child);
   const time = await child.evaluate(() => window.forkingHell.snapshot().time);
   await page.waitForTimeout(150); expect(await child.evaluate(() => window.forkingHell.snapshot().time)).toBe(time);
+  const fullscreen = await page.evaluate(() => document.fullscreenEnabled);
+  if (fullscreen) {
+    await page.evaluate(() => {
+      const trigger = document.createElement('button'); trigger.id = 'host-fullscreen'; trigger.textContent = 'Fullscreen player';
+      trigger.style.cssText = 'position:fixed;top:0;left:0;z-index:10';
+      trigger.addEventListener('click', () => { void document.querySelector('iframe')!.requestFullscreen(); });
+      document.body.append(trigger);
+    });
+    await page.locator('#host-fullscreen').click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.tagName)).toBe('IFRAME');
+    await page.locator('#host-fullscreen').evaluate(node => node.remove());
+    await assertDistribution(child);
+    await assertPauseContained(page, info, 'fullscreen', child);
+    await page.evaluate(() => document.exitFullscreen());
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+    await assertDistribution(child);
+    await assertPauseContained(page, info, 'fullscreen-return', child);
+    await expect(frame.locator('body')).toHaveAttribute('data-state', 'paused');
+    expect(await active()).toBe(0);
+  }
+  writeFileSync(info.outputPath('fullscreen.json'), JSON.stringify({ supported: fullscreen, exercised: fullscreen }));
   await frame.locator('#resume').click(); await expect.poll(active).toBe(1);
   await frame.locator('#pause').click(); await frame.locator('#music').uncheck();
   await frame.locator('#resume').click(); expect(await active()).toBe(0);
@@ -119,6 +172,10 @@ test('extracted HTML5 runs inside a sandboxed responsive iframe with real input 
       return box.left >= 0 && box.right <= innerWidth + .5 && box.top >= 0 && box.bottom <= innerHeight + .5;
     })).toBe(true);
     await page.screenshot({ path: info.outputPath('embedded-portrait.png') });
+    await assertDistribution(child);
+    await frame.locator('#pause').click();
+    await assertPauseContained(page, info, 'embedded-portrait', child);
+    await frame.locator('#resume').click();
   }
   expect(failures).toEqual([]);
 });

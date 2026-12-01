@@ -9,14 +9,18 @@ async function collect(directory) {
   for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) await collect(path);
-    else if (entry.isFile()) entries[relative('dist', path).replaceAll('\\', '/')] = [
+    else if (entry.isFile()) entries[relative('dist-itch', path).replaceAll('\\', '/')] = [
       new Uint8Array(await readFile(path)), { mtime: fixedDate, os: 3, attrs: 0o100644 << 16 },
     ];
     else throw new Error(`Unexpected non-file build entry: ${path}`);
   }
 }
-await collect('dist');
-if (!entries['index.html']) throw new Error('Build dist/index.html before packaging');
+await collect('dist-itch');
+if (!entries['index.html']) throw new Error('Build dist-itch/index.html before packaging');
+const html = new TextDecoder().decode(entries['index.html'][0]);
+if (!html.includes('data-distribution="itch"') || /class="(?:topbar|bottom-bar|rotate-note)"|id="(?:fullscreen|tuning-panel)"/.test(html)) {
+  throw new Error('The HTML5 ZIP must use the game-only production itch build');
+}
 for (const path of ['LICENSE', 'ASSET-LICENSE.md', 'docs/DEPLOYMENT.md']) {
   entries[path.split('/').at(-1)] = [new Uint8Array(await readFile(path)), { mtime: fixedDate, os: 3, attrs: 0o100644 << 16 }];
 }

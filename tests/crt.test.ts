@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monitorUniforms, MotionTracker, MAX_MOTION_OBJECTS } from '../src/crt-math';
+import { monitorAperture, monitorUniforms, MotionTracker, MAX_MOTION_OBJECTS } from '../src/crt-math';
 import { platformFringe, connectorFringe } from '../src/motion-geometry';
 import { DEFAULTS, parseTuning, tuningDocument } from '../src/tuning';
 import type { MotionFrame, Fringe } from '../src/crt-math';
@@ -57,6 +57,24 @@ describe('cosmetic motion without camera coupling', () => {
 });
 describe('static monitor treatment', () => {
   const view = { width: 1920, height: 1080, cssWidth: 960, cssHeight: 540, worldPixelPitch: 3.52, mobile: false, reducedMotion: false, started: true };
+  it('keeps native overlay clip edges inside the shader aperture across sizes and optical treatments', () => {
+    const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (const [width, height] of [[160, 90], [480, 270], [1920, 1080]] as const) {
+      for (const curvature of [0, .075, .25]) for (const hud of [0, .5, 1]) for (const started of [false, true]) {
+        const points = monitorAperture(width, height, curvature);
+        for (const [index, a] of points.entries()) for (const t of [0, .25, .5, .75]) {
+          const b = points[(index + 1) % points.length]!, x = a[0] + (b[0] - a[0]) * t, y = 1 - a[1] - (b[1] - a[1]) * t;
+          const px = (x * 2 - 1) / .94, py = (y * 2 - 1) / .94;
+          const band = smooth(.27, .31, y) * (1 - smooth(.83, .87, y));
+          const stretch = 1 + curvature * (px * px + py * py) * .5 * (hud + (1 - hud) * (started ? band : 0));
+          const aspect = width / height, qx = Math.abs(px * .5 * stretch * aspect) - (aspect * .5 - .055);
+          const qy = Math.abs(py * .5 * stretch) - (.5 - .055);
+          const distance = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - .055;
+          expect(distance, `${width}x${height}, curvature ${curvature}, hud ${hud}, started ${started}`).toBeLessThan(0);
+        }
+      }
+    }
+  });
   it('retains CSS-space optics and integer scanline periods at multiple densities', () => {
     const a = monitorUniforms(DEFAULTS.crt, view);
     const b = monitorUniforms(DEFAULTS.crt, { ...view, width: 2880, height: 1620 });
