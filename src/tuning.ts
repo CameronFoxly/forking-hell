@@ -1,4 +1,5 @@
 import shipped from './defaults.json' with { type: 'json' };
+import { NEUTRAL_COLOR } from './color';
 
 const field = (label: string, unit: string, min: number, max: number, step: number) => ({ label, unit, min, max, step, toggle: false });
 const toggle = (label: string) => ({ ...field(label, '', 0, 1, 1), toggle: true });
@@ -11,6 +12,14 @@ const burstFields = () => ({
 });
 export const JUMP_EFFECT_SECTIONS = ['jumpBurst', 'doubleJumpBurst', 'jumpTrail'] as const;
 export const FIELDS = {
+  color: {
+    purple: field('Purple hue', 'degrees', -180, 180, 0.5),
+    teal: field('Teal / cyan hue', 'degrees', -180, 180, 0.5),
+    tealBrightness: field('Teal brightness', '% change', -100, 100, 0.5),
+    tealSaturation: field('Teal saturation', '% change', -100, 100, 0.5),
+    red: field('Red hue', 'degrees', -180, 180, 0.5),
+    gold: field('Yellow / gold hue', 'degrees', -180, 180, 0.5),
+  },
   character: {
     speed: field('Move speed', 'px/s', 30, 240, 1),
     idleMs: field('Idle frame', 'ms', 50, 500, 5),
@@ -125,6 +134,7 @@ export const FIELDS = {
 export type Section = keyof typeof FIELDS;
 export type Tuning = { [S in Section]: { [K in keyof typeof FIELDS[S]]: number } };
 export const SECTIONS: Record<Section, string> = {
+  color: 'Color correction',
   character: 'Character & animation', physics: 'Jump & physics', enemies: 'Enemies & projectiles', jumpers: 'Jumpers',
   characterLighting: 'Character lighting',
   branches: 'Forks & held merge', camera: 'Camera feel', effects: 'Pixels, highlights & particles', audio: 'Merge audio',
@@ -146,10 +156,11 @@ function exactKeys(object: Record<string, unknown>, keys: string[], name: string
 export function parseTuning(data: unknown): Tuning {
   const root = record(data, 'Tuning file');
   exactKeys(root, ['format', 'version', 'values'], 'Tuning file');
-  if (root.format !== 'forking-hell-tuning' || typeof root.version !== 'number' || ![1, 2, 3, 4, 5].includes(root.version)) throw new Error('Unsupported tuning format or version. Expected forking-hell-tuning version 1, 2, 3, 4 or 5.');
+  if (root.format !== 'forking-hell-tuning' || typeof root.version !== 'number' || ![1, 2, 3, 4, 5, 6, 7].includes(root.version)) throw new Error('Unsupported tuning format or version. Expected forking-hell-tuning version 1, 2, 3, 4, 5, 6 or 7.');
   let values = record(root.values, 'values');
+  const legacyKeys = Object.keys(FIELDS).filter(key => key !== 'color');
   if (root.version === 1) {
-    exactKeys(values, Object.keys(FIELDS).filter(key => !['crt', 'motion', 'coins', 'jumpers', 'characterLighting', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 1 values');
+    exactKeys(values, legacyKeys.filter(key => !['crt', 'motion', 'coins', 'jumpers', 'characterLighting', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 1 values');
     const branches = record(values.branches, 'version 1 branches');
     const eased = Object.hasOwn(branches, 'liftEase') || Object.hasOwn(branches, 'collapseEase');
     exactKeys(branches, ['length', 'height', 'transition', 'holdDelay', ...(eased ? ['liftEase', 'collapseEase'] : [])], 'version 1 branches');
@@ -165,7 +176,7 @@ export function parseTuning(data: unknown): Tuning {
     };
   }
   if (root.version === 2) {
-    exactKeys(values, Object.keys(FIELDS).filter(key => !['jumpers', 'characterLighting', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 2 values');
+    exactKeys(values, legacyKeys.filter(key => !['jumpers', 'characterLighting', ...JUMP_EFFECT_SECTIONS].includes(key)), 'version 2 values');
   }
   if (root.version === 1 || root.version === 2) {
     values = {
@@ -174,12 +185,20 @@ export function parseTuning(data: unknown): Tuning {
     };
   }
   if (root.version < 4) {
-    if (root.version === 3) exactKeys(values, Object.keys(FIELDS).filter(key => !['jumpers', 'characterLighting'].includes(key)), 'version 3 values');
+    if (root.version === 3) exactKeys(values, legacyKeys.filter(key => !['jumpers', 'characterLighting'].includes(key)), 'version 3 values');
     values = { ...values, jumpers: { ...shipped.values.jumpers } };
   }
   if (root.version < 5) {
-    exactKeys(values, Object.keys(FIELDS).filter(key => key !== 'characterLighting'), 'legacy values');
+    exactKeys(values, legacyKeys.filter(key => key !== 'characterLighting'), 'legacy values');
     values = { ...values, characterLighting: { ...shipped.values.characterLighting } };
+  }
+  if (root.version < 6) {
+    exactKeys(values, legacyKeys, 'legacy values');
+    values = { ...values, color: { ...NEUTRAL_COLOR } };
+  } else if (root.version === 6) {
+    const color = record(values.color, 'version 6 color');
+    exactKeys(color, ['purple', 'teal', 'red', 'gold'], 'version 6 color');
+    values = { ...values, color: { ...color, tealBrightness: 0, tealSaturation: 0 } };
   }
   exactKeys(values, Object.keys(FIELDS), 'values');
   for (const [section, fields] of entries(FIELDS)) {
@@ -207,7 +226,7 @@ export function isDefaultTuning(values: Tuning): boolean {
   });
 }
 export function tuningDocument(values: Tuning): { format: string; version: number; values: Tuning } {
-  return { format: 'forking-hell-tuning', version: 5, values: structuredClone(values) };
+  return { format: 'forking-hell-tuning', version: 7, values: structuredClone(values) };
 }
 export function needsRestart(before: Tuning, after: Tuning): boolean {
   return RESTART_SECTIONS.some(section => JSON.stringify(before[section]) !== JSON.stringify(after[section]));

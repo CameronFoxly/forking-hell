@@ -8,7 +8,7 @@ Canonical preview: https://cameronfoxly.github.io/forking-hell/
 
 The repository uses the existing **GitHub Actions** Pages setup. `.github/workflows/pages.yml` runs unit tests, strict TypeScript/build, packages the HTML5 ZIP, then uploads `dist` to Pages on `main` pushes. The workflow also supports manual dispatch. It does not create a second Pages site.
 
-Node 24 and `npm ci` reproduce the locked dependencies. Vite's `base: './'` makes script, style, font and artwork references relative to `index.html`; no backend or CDN is required. Phaser dominates the roughly 1.46 MB raw JavaScript bundle (about 396 KB compressed).
+Node 24 and `npm ci` reproduce the locked dependencies. Vite's `base: './'` makes script, style, font and artwork references relative to `index.html`; no backend or CDN is required. Phaser dominates the roughly 1.54 MB raw JavaScript bundle (about 422 KB compressed).
 
 ## Reproducible itch.io ZIP
 
@@ -36,7 +36,7 @@ PREVIEW_URL=http://127.0.0.1:4174 npx playwright test tests/production.spec.ts
 
 GitHub Actions also stores the ZIP as its `forking-hell-html5` downloadable artifact. Build/package files are intentionally ignored by Git; source, generators and the workflow are versioned.
 
-The production smoke checks cover the missing Tune HTML/activation code, gameplay, tutorial and gameplay-only browser-gated music. Run editor/instrumented-renderer tests against `npm run dev`, not the distribution: their fixtures and development-only tuner are intentionally absent from production.
+The production smoke checks cover the missing Tune HTML/activation code, relative favicon, gameplay, tutorial and gameplay-only browser-gated music. A sandboxed iframe also checks keyboard/simultaneous-touch input, pause/resume and responsive portrait layout against the extracted game. The test harness supplies only the containing page, not any game asset. Run editor/instrumented-renderer tests against `npm run dev`, not the distribution: their fixtures and development-only tuner are intentionally absent from production. The README screenshot is a documentation asset and is not included in the HTML5 archive.
 
 ## itch.io upload (requires the user's account)
 

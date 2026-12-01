@@ -1,7 +1,8 @@
 {
   "format": "forking-hell-tuning",
-  "version": 5,
+  "version": 7,
   "values": {
+    "color": { "purple": 0, "teal": 0, "tealBrightness": 0, "tealSaturation": 0, "red": 0, "gold": 0 },
     "character": { "speed": 121, "idleMs": 240, "walkMs": 50, "jumpMs": 50, "landMs": 60 },
     "characterLighting": { "maxBrightness": 0.57, "minBrightness": 0, "falloffDistance": 78, "falloffPower": 1.05 },
     "physics": { "gravity": 680, "jumpHeight": 56, "hitProtection": 1.35 },

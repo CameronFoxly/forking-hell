@@ -5,7 +5,7 @@
 `public/assets/octocat.png`, `octocat-lighting.png` and `octocat.json` are the unmodified **Gameset_01.png**, **Gameset_Lighting_01.png** and **GameSet_01.json** files authored and supplied by **CameronFoxly**. The author confirmed permission for this project's use and redistribution. The base colors, named frames, transparent margins and silhouette are preserved; a runtime shader uses the companion off-white lighting mask, clipped to the base alpha, to reflect the active teal ground.
 
 This artwork is **not covered by the repository's MIT code license**. Original artwork rights are reserved by its author. No additional general-purpose asset license is granted here; contact the author for other uses.
-`public/favicon.png` is a native-resolution extraction of the first named idle frame, centered on a solid ink-purple square; the same reserved-artwork terms apply. Original artwork rights are reserved by its author. No additional general-purpose asset license is granted here; contact the author for other uses.
+`public/favicon.png` is the supplied 116x116 character icon, preserved byte-for-byte with its original colors and crop. `docs/images/gameplay.png` is the supplied gameplay screenshot, also unmodified and used only in the README, not the runtime download. The same reserved-artwork terms apply.
 
 Octocat, GitHub and associated character/trademark rights belong to their respective rights holders. Permission to distribute this particular artwork does not transfer or waive those rights. Forking Hell is an independent project and is not endorsed by GitHub.
 

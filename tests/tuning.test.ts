@@ -17,12 +17,12 @@ function branches(depth: number): Simulation {
 describe('complete versioned tuning', () => {
   it('migrates all v3 values unchanged and adds jumper and lighting defaults, rejecting mixed schemas', () => {
     const values: Record<string, unknown> = structuredClone(DEFAULTS);
-    delete values.jumpers; delete values.characterLighting;
+    delete values.jumpers; delete values.characterLighting; delete values.color;
     values.enemies = { ...DEFAULTS.enemies, spinSpeed: 2, gateSpeed: 2.5 };
     const source = { format: 'forking-hell-tuning', version: 3, values };
     const decoded = parseTuning(source);
-    expect(decoded).toEqual({ ...values, jumpers: DEFAULTS.jumpers, characterLighting: DEFAULTS.characterLighting });
-    expect(tuningDocument(decoded).version).toBe(5);
+    expect(decoded).toEqual({ ...values, jumpers: DEFAULTS.jumpers, characterLighting: DEFAULTS.characterLighting, color: DEFAULTS.color });
+    expect(tuningDocument(decoded).version).toBe(7);
     expect(() => parseTuning({ ...source, values: { ...values, jumpers: DEFAULTS.jumpers } })).toThrow();
     expect(() => parseTuning({ ...source, version: 4 })).toThrow();
     for (const jumpers of [
@@ -33,12 +33,12 @@ describe('complete versioned tuning', () => {
   });
   it('migrates complete v4 presets losslessly and validates the live lighting curve as a unit', () => {
     const values: Record<string, unknown> = structuredClone(DEFAULTS);
-    delete values.characterLighting;
+    delete values.characterLighting; delete values.color;
     values.jumpTrail = { rate: 42, size: 1, life: .66, spread: 7, speed: 12 };
     values.character = { ...DEFAULTS.character, speed: 137 };
     const source = { format: 'forking-hell-tuning', version: 4, values };
     const migrated = parseTuning(source);
-    expect(migrated).toEqual({ ...values, characterLighting: DEFAULTS.characterLighting });
+    expect(migrated).toEqual({ ...values, characterLighting: DEFAULTS.characterLighting, color: DEFAULTS.color });
     const edited = { ...migrated, characterLighting: { maxBrightness: .8, minBrightness: .2, falloffDistance: 45, falloffPower: 2 } };
     expect(parseTuning(tuningDocument(edited))).toEqual(edited);
     expect(needsRestart(migrated, edited)).toBe(false);

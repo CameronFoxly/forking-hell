@@ -128,7 +128,7 @@ test('intro navigation, shortcuts, composition and Tune editing never start behi
   }
   await navigate(page, '#tuning-export', 'ArrowUp');
   const downloading = page.waitForEvent('download'); await page.keyboard.press('Space');
-  expect((await downloading).suggestedFilename()).toBe('forking-hell-tuning-v5.json');
+  expect((await downloading).suggestedFilename()).toBe('forking-hell-tuning-v7.json');
   await navigate(page, '#tuning-reset', 'ArrowDown'); await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.forkingHell.diagnostics().tuning.values)).toEqual(DEFAULTS);
   await page.keyboard.press('Escape');

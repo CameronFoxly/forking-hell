@@ -51,10 +51,15 @@ export function mountTuningPanel(read: () => Tuning, apply: (next: Tuning, resta
     const summary = document.createElement('summary'); summary.textContent = SECTIONS[section];
     summary.tabIndex = 0;
     details.append(summary);
+    if (section === 'color') {
+      const note = document.createElement('p'); note.className = 'tuning-note';
+      note.textContent = 'Across sprites, effects and all game UI. Families use original colors with soft transitions. Teal also has brightness and saturation: 0% is unchanged, -100% removes that component, +100% doubles it within display limits. Neutrals stay neutral. Independent of CRT and reduced effects.';
+      details.append(note);
+    }
     if (section === 'crt') {
       details.append(crtStatus);
       const note = document.createElement('p'); note.className = 'tuning-note';
-      note.textContent = 'Enable each effect before adjusting its amounts. Disabled values are kept. Threshold 1 removes glow. DOM menus and controls stay unfiltered for readability.';
+      note.textContent = 'Enable each effect before adjusting its amounts. Disabled values are kept. Threshold 1 removes glow. DOM menus and controls skip CRT optics for readability, but receive Color correction.';
       details.append(note);
     }
     if (RESTART_SECTIONS.includes(section)) {
@@ -125,7 +130,7 @@ export function mountTuningPanel(read: () => Tuning, apply: (next: Tuning, resta
   document.getElementById('tuning-export')!.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(tuningDocument(read()), null, 2) + '\n'], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = url; link.download = 'forking-hell-tuning-v5.json'; link.click();
+    link.href = url; link.download = 'forking-hell-tuning-v7.json'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     report('Exported complete effective settings. Unapplied edits are not included.');
   });
@@ -141,10 +146,12 @@ export function mountTuningPanel(read: () => Tuning, apply: (next: Tuning, resta
       const parsed = parseTuning(document);
       if (request === fileRequest) {
         accept(parsed);
-        if (document.version === 1) report(`Migrated version 1: shared timing became equal lift/collapse durations; CRT and motion are off; jump effects, jumpers and character lighting use defaults. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
-        else if (document.version === 2) report(`Migrated version 2: added jump-effect, jumper and character-lighting defaults; existing values are unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
-        else if (document.version === 3) report(`Migrated version 3: added jumper and character-lighting defaults; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
-        else if (document.version === 4) report(`Migrated version 4: added character-lighting defaults; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        if (document.version === 1) report(`Migrated version 1: shared timing became equal lift/collapse durations; CRT and motion are off; jump effects, jumpers and character lighting use defaults; hue correction is neutral. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 2) report(`Migrated version 2: added jump-effect, jumper and character-lighting defaults plus neutral hue correction; existing values are unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 3) report(`Migrated version 3: added jumper and character-lighting defaults plus neutral hue correction; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 4) report(`Migrated version 4: added character-lighting defaults plus neutral hue correction; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 5) report(`Migrated version 5: added neutral hue correction; every existing value is unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
+        else if (document.version === 6) report(`Migrated version 6: added neutral teal brightness and saturation; all existing hues are unchanged. ${commit.hidden ? 'Applied live.' : 'Apply the pending new run.'}`);
       }
     } catch (error) {
       if (request === fileRequest) report(error instanceof Error ? error.message : 'Could not read tuning JSON.', true);

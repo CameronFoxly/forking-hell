@@ -174,14 +174,14 @@ test('four lighting sliders apply live, validate together, export/reset and migr
   const download = page.waitForEvent('download'); await page.locator('#tuning-export').click();
   const exported = await download, stream = await exported.createReadStream(), parts: Buffer[] = [];
   for await (const part of stream!) parts.push(Buffer.from(part));
-  expect(exported.suggestedFilename()).toBe('forking-hell-tuning-v5.json');
+  expect(exported.suggestedFilename()).toBe('forking-hell-tuning-v7.json');
   expect(JSON.parse(Buffer.concat(parts).toString())).toEqual(await read());
-  const legacy: Record<string, unknown> = structuredClone(DEFAULTS); delete legacy.characterLighting;
+  const legacy: Record<string, unknown> = structuredClone(DEFAULTS); delete legacy.characterLighting; delete legacy.color;
   legacy.character = { ...DEFAULTS.character, speed: 137 };
   await page.locator('#tuning-file').setInputFiles({ name: 'v4.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ format: 'forking-hell-tuning', version: 4, values: legacy })) });
   await expect(page.locator('#tuning-status')).toContainText('Migrated version 4');
-  expect((await read()).values).toEqual({ ...legacy, characterLighting: DEFAULTS.characterLighting });
+  expect((await read()).values).toEqual({ ...legacy, characterLighting: DEFAULTS.characterLighting, color: DEFAULTS.color });
   await page.locator('#tuning-reset').click();
   expect((await read()).values).toEqual(DEFAULTS);
 });

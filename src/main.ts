@@ -4,6 +4,8 @@ import { CharacterAnimation, parseCharacterAtlas } from './character';
 import { Controls, isIntroStartKey, preservesNativeKey } from './input';
 import { installControlIcons } from './control-icons';
 import { attachCrt } from './crt';
+import { applyDomColors } from './color';
+import { attachColorCorrection } from './color-correction';
 import { MONITOR_FIT, monitorPoint } from './crt-math';
 import { STARTUP_SECONDS, startupFrame, StartupTimeline } from './startup';
 import { SplashTimeline } from './splash';
@@ -24,6 +26,7 @@ function element<T extends HTMLElement>(id: string): T {
 }
 
 let tuning = structuredClone(DEFAULTS);
+applyDomColors(tuning.color);
 let simulation = new Simulation(undefined, tuning);
 let started = false;
 let recordEligible = true;
@@ -294,6 +297,7 @@ const tuningPanel = import.meta.env.DEV ? mountTuningPanel(() => tuning, (next, 
   if (newRun && (!ready || startup.active || splash.active)) throw new Error('Wait for the game presentation to finish, or reload after an error, before applying a new run.');
   if (newRun && !viewportFits) throw new Error('Enlarge the game viewport before applying a new run. Your pending values are unchanged.');
   tuning = next;
+  applyDomColors(next.color);
   if (started) recordEligible = false;
   simulation.config = next;
   if (character) character.settings = next.character;
@@ -425,6 +429,7 @@ class GameScene extends Phaser.Scene {
   private accumulator = 0;
   private palette!: ReturnType<typeof applyPixelComposition>;
   private crt!: ReturnType<typeof attachCrt>;
+  private colorCorrection!: ReturnType<typeof attachColorCorrection>;
   private frameTimes: number[] = [];
   private presentation = { scale: 1, dpr: 1, fits: true };
   private activeSimulation: Simulation | null = null;
@@ -458,6 +463,7 @@ class GameScene extends Phaser.Scene {
       this.world = new WorldRenderer(this);
       this.palette = applyPixelComposition(this, this.world.composition, 'ForkPalette', () => this.world.characterLighting, this.world.authored);
       this.crt = attachCrt(this, notify, clearNotice);
+      this.colorCorrection = attachColorCorrection(this);
     } catch (error) {
       showError(error instanceof Error ? error.message : 'Character lighting could not initialize. Reload the page to try again.');
       return;
@@ -652,6 +658,7 @@ class GameScene extends Phaser.Scene {
       worldPixelPitch: this.world.camera.zoom * this.presentation.scale,
       mobile: touch || canvas.width / this.presentation.dpr < 700, reducedMotion, started: showingGame,
     }, boot);
+    this.colorCorrection.update(tuning.color);
     if (this.crt.budgetBlocked && startup.active) startup.finish();
     const wasBlocked = startButton.disabled;
     screenUi.style.opacity = String(boot.brightness);

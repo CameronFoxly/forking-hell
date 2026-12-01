@@ -6,6 +6,8 @@ import { WorldRenderer } from '../src/renderer';
 import { encounters, firingTime, Simulation, STEP } from '../src/simulation';
 import { firstShooter, SHOOTER_SEED } from './encounter-fixtures';
 import { attachCrt } from '../src/crt';
+import { attachColorCorrection } from '../src/color-correction';
+import { NEUTRAL_COLOR, type ColorCorrection } from '../src/color';
 import type { Tuning } from '../src/tuning';
 import { COIN_HUD } from '../src/coin-flight';
 import { starsInView } from '../src/starfield';
@@ -25,6 +27,7 @@ type HudView = {
   best?: number; coins?: number; lesson?: boolean; gameOver?: boolean; scale?: number; crt?: boolean;
   paused?: boolean; steps?: number; worldTime?: number;
   powered?: boolean; heal?: boolean; impactAt?: number; recordEligible?: boolean; started?: boolean;
+  hues?: ColorCorrection; content?: boolean; glow?: boolean;
 };
 type LightingView = {
   clip?: Clip; index?: number; facing?: -1 | 1; distance?: number; depth?: number;
@@ -97,6 +100,7 @@ class Probe extends Phaser.Scene {
     const world = new WorldRenderer(this);
     const palette = applyPixelComposition(this, world.composition, 'ForkPalette', () => world.characterLighting, world.authored);
     const crt = attachCrt(this);
+    const colorCorrection = attachColorCorrection(this);
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
@@ -310,7 +314,7 @@ class Probe extends Phaser.Scene {
       };
     };
     window.hudProbe = async view => {
-      simulation = new Simulation(42, undefined, () => [], () => [],
+      simulation = new Simulation(42, undefined, view.content ? undefined : () => [], view.content ? undefined : () => [],
         (_seed, cell) => cell || !(view.powered || view.heal) ? [] :
           [{ id: 'probe:0', kind: view.powered ? 'copilot' : 'heart', x: 160, y: 30 }]);
       simulation.player.x = 160; simulation.player.health = view.health;
@@ -335,10 +339,12 @@ class Probe extends Phaser.Scene {
         lesson: view.lesson ? { number: 5, total: 5, title: 'COLLECT YOUR REWARD', caption: 'TOUCH AI CREDITS TO COLLECT THEM.', finished: false } : undefined,
       }, frame, 'Idle', 0);
       const canvas = this.game.canvas, box = canvas.getBoundingClientRect();
-      crt.update({ ...simulation.config.crt, enabled: Number(view.crt ?? false) }, {
+      crt.update({ ...simulation.config.crt, enabled: Number(view.crt ?? false),
+        ...(view.glow ? { glowEnabled: 1, glowThreshold: .4, glowStrength: 1.5 } : {}) }, {
         width: canvas.width, height: canvas.height, cssWidth: box.width, cssHeight: box.height,
         worldPixelPitch: world.presentation.scaleX, mobile: scale === 3, reducedMotion: view.reduced ?? false, started: true,
       });
+      colorCorrection.update(view.hues ?? NEUTRAL_COLOR);
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       return { image: canvas.toDataURL(), actionTime: simulation.realTime, worldTime: simulation.time, health: simulation.player.health,
         numberScale: world.coinCountScale, unchanged: before === JSON.stringify([simulation.realTime, simulation.coinCount, simulation.coinImpacts]) };

@@ -1,5 +1,7 @@
 # Forking Hell
 
+![Forking Hell gameplay with branching paths and AI Credits](docs/images/gameplay.png)
+
 **Branch the path. Stage your commits. Merge to win!**
 
 An endless pixel-art platformer where you guide an Octocat along a git graph, control time with your movement, and collect AI Credits.
@@ -31,6 +33,8 @@ The pause menu controls **Sound effects** and **Music** independently. Music def
 **Tune is available only through `npm run dev`, not production previews, Pages or HTML5 builds. Fine-tuned runs do not retain high scores.** Opening Tune during a run or playing with modified/imported settings makes that run ineligible, even after closing the panel or resetting settings. Existing legitimate bests are preserved. Start a fresh run with default settings and Tune closed to qualify again; current-run AI Credit collection and feedback always work.
 
 Open **Tune** in development to adjust the game. Most changes apply live; enemy, jumper and branch changes require **Apply & start new run**, replacing the current run. While a restart-required edit is pending, the whole draft waits together.
+
+**Color correction** has independent purple, teal/cyan, red and yellow/gold hue sliders, plus teal brightness and saturation. All default to an unchanged appearance. They affect all sprites, effects, canvas UI and native game controls, with CRT on or off and with reduced effects. Export/import/reset includes these settings; reviewed values can ship as production defaults without exposing Tune.
 
 **Export JSON** saves the complete applied configuration, not pending edits. Apply those edits first if you want to include them. **Import JSON** restores a configuration using the same restart rules; **Reset defaults** restores the shipped values through those rules.
 
