@@ -1,6 +1,26 @@
 import { expect, test } from './browser-fixture';
 import { monitorPoint } from '../src/crt-math';
 
+declare global { interface Window { bootSamples: { elapsed: number; reveal: number; pixels: number }[] } }
+
+test('warmed first-load frames show the early reveal and resolution steps in real cadence', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.bootSamples = [];
+    const request = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = callback => request(timestamp => {
+      callback(timestamp);
+      if (window.forkingHell) window.bootSamples.push(window.forkingHell.diagnostics().startup);
+    });
+  });
+  await page.goto('/'); await expect(page.locator('#start')).toBeEnabled();
+  const frames = await page.evaluate(() => window.bootSamples);
+  expect(frames.some(frame => frame.elapsed > 0 && frame.elapsed < .2)).toBe(true);
+  expect(frames.some(frame => frame.elapsed > .2 && frame.elapsed < .4 && frame.reveal > 0 && frame.reveal < 1)).toBe(true);
+  const steps = new Set(frames.map(frame => Math.floor(2 + frame.pixels * 13)));
+  for (const step of [2, 3, 7, 14]) expect(steps.has(step)).toBe(true);
+  expect(await page.evaluate(() => window.forkingHell.snapshot())).toMatchObject({ started: false, time: 0, x: 64 });
+});
+
 test('cabinet light follows local source color, vanishes with it, and stays inside the bevel', async ({ page }) => {
   test.skip(Boolean(process.env.PREVIEW_URL), 'Controlled source fixture is not distributed.');
   await page.goto('/tests/render-fixture.html'); await page.waitForFunction(() => !!window.monitorProbe);

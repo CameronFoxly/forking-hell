@@ -1,5 +1,11 @@
 # Validation
 
+## Cold first-load startup cadence correction
+
+A release review correctly identified skipped early reveal frames. Lightweight uncaptured first loads confirmed that the first GPU submission completed asynchronously: the next animation frame advanced directly to 697ms desktop / 725ms touch-emulated. A postrender `gl.finish()` alone did not synchronize Chromium's work. The correction keeps the loading canvas hidden and performs one four-byte pixel readback after the first real filtered render, then consumes/starts the presentation clock and reveals that prepared frame. There is no per-frame readback, clock clamping or flash held through compilation.
+
+Uncaptured corrected loads advance first to 2.5ms / 3.4ms and observe every temporary resolution level 2-14 plus early 200-400ms reveal frames. Sixteen four-profile cadence/lifecycle cases and the strict build pass. Refreshed actual first-load recordings and lightweight traces are in session `startup-cadence/final-{desktop,touch}.mp4` and `.json`; `before-*` and `readback-*` preserve the uncaptured comparison. These supersede the earlier startup footage as timing evidence.
+
 ## Splash exit and HUD entrance
 
 The title, tagline, best score and native buttons leave left over 220ms; the life/coin/high-score strip enters from above at 60-300ms. Three timing units, eight four-profile entry/lifecycle cases, four existing tutorial-keyboard cases and four startup-reentry cases pass, as does the strict build. Input, damage, action/environment clocks and tutorial progression wait for the settled frame; repeated activation cannot restart entry. Reduced motion skips travel, focus loss settles into pause, and portrait resize/menu return/replay preserve accessible controls.

@@ -35,7 +35,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 400; }
 .topbar button { font-size: 14px; }
 kbd { color: #a17be3; font: inherit; margin-left: 10px; }
 #game { position: relative; flex: 1; min-height: 0; outline: none; overflow: hidden; }
-#game canvas { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; }
+#game canvas { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; visibility: hidden; }
 #canvas-ui { position: absolute; pointer-events: none; z-index: 2; overflow: hidden; }
 #canvas-ui button, #canvas-ui input, #canvas-ui label { pointer-events: auto; }
 [data-icon] { display: inline-flex; width: 32px; height: 32px; vertical-align: middle; }

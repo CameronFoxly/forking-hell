@@ -34,7 +34,7 @@ declare global {
         crtActive: boolean; crtBudgetBlocked: boolean; reducedMotion: boolean;
         crtUniforms: ReturnType<typeof import('./crt-math').monitorUniforms> | null;
         cabinetLightSize: number[];
-        startup: import('./startup').StartupFrame & { elapsed: number };
+        startup: import('./startup').StartupFrame & { started: boolean; elapsed: number };
         splash: import('./splash').SplashFrame & { elapsed: number };
         motionDraws: number; jumpParticles: number; powerGhosts: number;
         retainedCoins: number; activeBranches: number; averageFrameMs: number;

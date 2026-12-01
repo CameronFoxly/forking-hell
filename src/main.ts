@@ -5,7 +5,7 @@ import { Controls, isIntroStartKey, preservesNativeKey } from './input';
 import { installControlIcons } from './control-icons';
 import { attachCrt } from './crt';
 import { MONITOR_FIT, monitorPoint } from './crt-math';
-import { StartupTimeline } from './startup';
+import { STARTUP_SECONDS, startupFrame, StartupTimeline } from './startup';
 import { SplashTimeline } from './splash';
 import { applyPixelComposition, fitCanvas, HEIGHT, WIDTH } from './pixel';
 import { WorldRenderer } from './renderer';
@@ -406,6 +406,7 @@ class GameScene extends Phaser.Scene {
   private presentation = { scale: 1, dpr: 1, fits: true };
   private activeSimulation: Simulation | null = null;
   private presentationAt = 0;
+  private warmingStartup = false;
 
   preload(): void {
     this.load.image('octocat', `${import.meta.env.BASE_URL}assets/octocat.png`);
@@ -439,6 +440,7 @@ class GameScene extends Phaser.Scene {
       return;
     }
     const canvas = this.game.canvas;
+    canvas.style.visibility = startup.started ? 'visible' : 'hidden';
     canvas.setAttribute('aria-label', 'Forking Hell pixel game. Keyboard controls are described below.');
     const resize = (): void => {
       const warningFocused = sizeWarning.contains(document.activeElement);
@@ -495,7 +497,7 @@ class GameScene extends Phaser.Scene {
         worldTarget: [this.world.composition.width, this.world.composition.height], filterResolution: this.palette.resolution,
         outputResolution: [canvas.width, canvas.height], worldPixelPitch: this.world.camera.zoom * this.presentation.scale,
         crtActive: this.crt.active, crtUniforms: this.crt.uniforms, crtBudgetBlocked: this.crt.budgetBlocked, reducedMotion,
-        cabinetLightSize: this.crt.lightSize, startup: { elapsed: startup.elapsed, ...startup.frame },
+        cabinetLightSize: this.crt.lightSize, startup: { started: startup.started, elapsed: startup.elapsed, ...startup.frame },
         splash: { elapsed: splash.elapsed, ...splash.frame },
         motionDraws: this.world.motion.draws,
         jumpParticles: simulation.jumpParticles.length,
@@ -594,16 +596,34 @@ class GameScene extends Phaser.Scene {
       showError(error instanceof Error ? error.message : 'Character/world rendering failed. Reload the page to try again.');
       return;
     }
-    startup.begin(reducedMotion);
     const canvas = this.game.canvas;
+    if (!startup.started && !this.warmingStartup) {
+      this.warmingStartup = true;
+      this.game.events.once('postrender', () => {
+        try {
+          // Finish the first GPU submission while hidden: cold driver compilation can
+          // continue after postrender and otherwise consume the entire reveal.
+          if (this.game.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) {
+            const gl = this.game.renderer.gl;
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+          }
+          startup.begin(reducedMotion);
+          this.presentationAt = performance.now();
+          canvas.style.visibility = 'visible';
+        } catch (error) {
+          showError(error instanceof Error ? error.message : 'The monitor could not finish preparing its first frame.');
+        } finally { this.warmingStartup = false; }
+      });
+    }
+    const boot = reducedMotion ? startupFrame(STARTUP_SECONDS) : startup.frame;
     this.crt.update(simulation.config.crt, {
       width: canvas.width, height: canvas.height,
       cssWidth: canvas.width / this.presentation.dpr, cssHeight: canvas.height / this.presentation.dpr,
       worldPixelPitch: this.world.camera.zoom * this.presentation.scale,
       mobile: touch || canvas.width / this.presentation.dpr < 700, reducedMotion, started: showingGame,
-    }, startup.frame);
+    }, boot);
     if (this.crt.budgetBlocked && startup.active) startup.finish();
-    const boot = startup.frame, wasBlocked = startButton.disabled;
+    const wasBlocked = startButton.disabled;
     screenUi.style.opacity = String(boot.brightness);
     screenUi.style.clipPath = boot.active ? `inset(${Math.max(0, (1 - boot.reveal * 1.1) * 50)}% 0)` : '';
     screenUi.inert = startup.active;
@@ -658,6 +678,8 @@ function showError(message: string): void {
   startup.finish();
   splash.finish();
   introActions.style.transform = ''; introActions.inert = false;
+  const canvas = viewport.querySelector('canvas');
+  if (canvas) canvas.style.visibility = 'visible';
   screenUi.style.opacity = '1'; screenUi.style.clipPath = ''; screenUi.inert = false;
   simulation.setPaused(true);
   controls.clear(); audio.setPaused(true);
