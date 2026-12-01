@@ -1,5 +1,11 @@
 # Validation
 
+## Jumper 03 artwork
+
+The replacement PNG is byte-identical to `Jumper_03.png`. All eight 26x36 alpha masks and opaque bounds match the prior sheet; 100 colored pixels change, adding blue/lavender accents and deeper dark details. The compatible original atlas, fixed `(13,36)` origin, staged accent mapping and 33ms/200ms timeline remain unchanged.
+
+Session `jumper-03/` contains the passing strict build, **19 focused timing/tutorial units**, **12 four-profile native-frame/palette/staging/culling/error cases**, real desktop/touch gameplay MP4s and signed-time traces. Controlled native frame samples accompany the clips. Movement, height, travel, cadence and defaults are unchanged; no deployment.
+
 ## Authored Copilot pickup and stepped hover
 
 The supplied 144x12 PNG and eight-frame atlas are byte-identical to their attachments. The strict build, **38 focused units** and **20 four-profile browser cases** pass. Checks cover every 700ms/100ms boundary, signed wrap, held integer hover, reversal, idle/pause, culling, clone replay, exact authored RGBA/alpha, native/physical pitch and explicit malformed/missing artwork errors. Contact regressions prove both the hovered center and the previous center at a crossed 100ms boundary are used; five-second duration, hearts, powered rendering and tutorial replay remain intact.
