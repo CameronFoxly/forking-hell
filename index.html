@@ -77,50 +77,52 @@
             </div>
           </section>
         </div>
-        <div id="score-screen">
-          <section id="game-over" class="overlay" role="dialog" aria-modal="true" aria-label="Run results" hidden>
-            <div class="results-content">
-              <div class="results-summary">
-                <h2>One hell of a run.</h2>
-                <strong id="coins-total">0</strong>
-                <p>AI Credits collected</p>
-                <p id="coins-best"></p>
-                <p id="ranked-status" role="status" aria-live="polite"></p>
-                <div class="actions">
-                  <button id="again" class="primary" type="button">Run it back →</button>
-                  <button id="results-leaderboard" type="button">High scores</button>
-                </div>
+      </div>
+      <div id="score-screen">
+        <section id="game-over" class="overlay" role="dialog" aria-modal="true" aria-label="Run results" hidden>
+          <div class="results-content">
+            <div class="results-summary">
+              <h2>One hell of a run.</h2>
+              <strong id="coins-total">0</strong>
+              <p>AI Credits collected</p>
+              <p id="coins-best"></p>
+              <p id="ranked-status" role="status" aria-live="polite"></p>
+              <div class="actions">
+                <button id="again" class="primary" type="button">Run it back →</button>
+                <button id="results-leaderboard" type="button">High scores</button>
               </div>
-              <form id="nickname-form" novalidate hidden>
+            </div>
+            <form id="nickname-form" novalidate hidden>
+              <div class="nickname-fields">
                 <label for="nickname">Nickname</label>
                 <input id="nickname" name="nickname" type="text" autocomplete="nickname" autocapitalize="off" spellcheck="false"
-                  aria-describedby="nickname-help nickname-error">
+                  aria-describedby="nickname-help nickname-error ranked-status">
                 <p id="nickname-help">1–16 characters: letters, numbers, spaces, dots or dashes.</p>
                 <p id="nickname-error" role="alert" hidden></p>
-                <div class="actions">
-                  <button id="nickname-submit" class="primary" type="submit">Submit</button>
-                  <button id="nickname-skip" type="button">Skip</button>
-                </div>
-              </form>
-            </div>
-          </section>
-          <section id="leaderboard-panel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title" hidden>
-            <div class="leaderboard-content">
-              <h2 id="leaderboard-title">High scores</h2>
-              <p id="leaderboard-status" role="status" aria-live="polite"></p>
-              <div class="leaderboard-scroll">
-                <table id="leaderboard-table" hidden>
-                  <thead><tr><th scope="col">Nickname</th><th scope="col">AI Credits</th></tr></thead>
-                  <tbody id="leaderboard-rows"></tbody>
-                </table>
               </div>
               <div class="actions">
-                <button id="leaderboard-close" class="primary" type="button">Close</button>
-                <button id="leaderboard-refresh" type="button">Refresh</button>
+                <button id="nickname-submit" class="primary" type="submit">Submit</button>
+                <button id="nickname-skip" type="button">Skip</button>
               </div>
+            </form>
+          </div>
+        </section>
+        <section id="leaderboard-panel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title" hidden>
+          <div class="leaderboard-content">
+            <h2 id="leaderboard-title">High scores</h2>
+            <p id="leaderboard-status" role="status" aria-live="polite"></p>
+            <div class="leaderboard-scroll">
+              <table id="leaderboard-table" hidden>
+                <thead><tr><th scope="col">Nickname</th><th scope="col">AI Credits</th></tr></thead>
+                <tbody id="leaderboard-rows"></tbody>
+              </table>
             </div>
-          </section>
-        </div>
+            <div class="actions">
+              <button id="leaderboard-close" class="primary" type="button">Close</button>
+              <button id="leaderboard-refresh" type="button">Refresh</button>
+            </div>
+          </div>
+        </section>
       </div>
       <div id="touch-controls" aria-label="Touch game controls">
         <div class="move-controls">

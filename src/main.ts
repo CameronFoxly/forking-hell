@@ -21,6 +21,7 @@ import { mountTuningPanel } from './tuning-panel';
 import { LESSONS, TutorialDemo } from './tutorial';
 import { LeaderboardClient, LEADERBOARD_URL, leaderboardFailureMessage } from './leaderboard-client';
 import type { RankedState } from './leaderboard-client';
+import { fitResultsPanel } from './results-layout';
 
 function element<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -105,6 +106,7 @@ function updateRankedUi(state: RankedState): void {
     element('nickname-error').hidden = true;
   }
   nicknameForm.hidden = !naming;
+  if (!naming) scoreScreen.classList.remove('short-results');
   nicknameInput.readOnly = state.phase === 'publishing';
   element<HTMLButtonElement>('nickname-submit').disabled = state.phase === 'publishing';
   element<HTMLButtonElement>('nickname-skip').disabled = state.phase === 'publishing';
@@ -551,6 +553,7 @@ class GameScene extends Phaser.Scene {
   private presentation = { scale: 1, dpr: 1, fits: true };
   private activeSimulation: Simulation | null = null;
   private pauseClipKey = '';
+  private resultsBounds: ReturnType<typeof fitResultsPanel> = null;
   private presentationAt = 0;
   private warmingStartup = false;
 
@@ -578,6 +581,13 @@ class GameScene extends Phaser.Scene {
     const canvas = this.game.canvas;
     canvas.style.visibility = startup.started ? 'visible' : 'hidden';
     canvas.setAttribute('aria-label', 'Forking Hell pixel game. Keyboard controls are described below.');
+    const measureResults = (): void => {
+      const visible = window.visualViewport;
+      this.resultsBounds = fitResultsPanel(viewport.getBoundingClientRect(), {
+        left: visible?.offsetLeft ?? 0, top: visible?.offsetTop ?? 0,
+        width: visible?.width ?? window.innerWidth, height: visible?.height ?? window.innerHeight,
+      }, touch);
+    };
     const resize = (): void => {
       const warningFocused = sizeWarning.contains(document.activeElement);
       this.presentation = fitCanvas(this.game, viewport);
@@ -593,11 +603,19 @@ class GameScene extends Phaser.Scene {
       const ui = element('canvas-ui');
       for (const property of ['width', 'height', 'left', 'top'] as const) ui.style[property] = canvas.style[property];
       viewport.scrollTo(0, 0);
+      measureResults();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(viewport);
     window.addEventListener('resize', resize);
-    this.events.once('shutdown', () => { observer.disconnect(); window.removeEventListener('resize', resize); });
+    window.addEventListener('scroll', measureResults, { passive: true });
+    window.visualViewport?.addEventListener('resize', measureResults);
+    window.visualViewport?.addEventListener('scroll', measureResults);
+    this.events.once('shutdown', () => {
+      observer.disconnect(); window.removeEventListener('resize', resize); window.removeEventListener('scroll', measureResults);
+      window.visualViewport?.removeEventListener('resize', measureResults);
+      window.visualViewport?.removeEventListener('scroll', measureResults);
+    });
     ready = true;
     resize();
     status.textContent = 'Powering on the monitor...';
@@ -796,8 +814,14 @@ class GameScene extends Phaser.Scene {
       pauseScreen.style.clipPath = this.crt.active && u ? `polygon(${monitorAperture(
         canvas.width / dpr, canvas.height / dpr, u.curvature,
       ).map(([x, y]) => `${(x - (1 - fit) / 2) / fit * 100}% ${(y - (1 - fit) / 2) / fit * 100}%`).join(',')})` : 'inset(0)';
-      scoreScreen.style.clipPath = pauseScreen.style.clipPath;
     }
+    const compactResults = (!results.hidden || !leaderboardPanel.hidden) ? this.resultsBounds : null;
+    scoreScreen.classList.toggle('compact-results', !!compactResults);
+    scoreScreen.classList.toggle('short-results', !!compactResults && compactResults.height < 300 && !nicknameForm.hidden);
+    scoreScreen.inert = screenUi.inert;
+    scoreScreen.style.clipPath = compactResults ? 'none' : pauseScreen.style.clipPath;
+    for (const property of ['width', 'height', 'left', 'top'] as const)
+      scoreScreen.style[property] = compactResults ? `${compactResults[property]}px` : screenUi.style[property];
     if (splash.active) introActions.style.transform = `translateX(${splash.frame.titleX * scale / dpr * fit}px)`;
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
     const point: [number, number] = [placement.x / WIDTH, placement.y / HEIGHT];
