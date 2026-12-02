@@ -1,8 +1,13 @@
 import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
-import { resolve, dirname, relative, isAbsolute } from 'node:path';
+import { resolve, dirname, relative, isAbsolute, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer } from 'vite';
 import { replayQuery } from './replay-query.mjs';
+
+function outsideRoot(root, path) {
+  const local = relative(root, path);
+  return local === '..' || local.startsWith(`..${sep}`) || isAbsolute(local);
+}
 
 async function main() {
   const [operation, source, destination, ...extra] = process.argv.slice(2);
@@ -14,8 +19,7 @@ async function main() {
   }
   if (!destination?.endsWith('.fh-replay.json')) throw new Error('Use an outside-repository .fh-replay.json destination');
   const root = await realpath('.'), parent = await realpath(dirname(resolve(destination)));
-  const rel = relative(root, parent);
-  if (rel === '' || !rel.startsWith('..') && !isAbsolute(rel)) throw new Error('Private exports must be outside the repository');
+  if (!outsideRoot(root, parent)) throw new Error('Private exports must be outside the repository');
   const maxBytes = 64 * 1024 * 1024;
   let raw;
   if (operation === '--snapshot') {
@@ -26,8 +30,8 @@ async function main() {
     if (!process.env.PGSERVICE || !process.env.PGSERVICEFILE || !process.env.PGPASSFILE)
       throw new Error('Set PGSERVICE, PGSERVICEFILE and PGPASSFILE to existing external operator credentials; no credentials in arguments');
     for (const path of [process.env.PGSERVICEFILE, process.env.PGPASSFILE]) {
-      const info = await stat(path), actual = await realpath(path), local = relative(root, actual);
-      if (info.mode & 0o077 || !info.isFile() || local === '' || !local.startsWith('..') && !isAbsolute(local))
+      const info = await stat(path), actual = await realpath(path);
+      if (info.mode & 0o077 || !info.isFile() || !outsideRoot(root, actual))
         throw new Error('Operator credential files must be mode 0600 and outside the repository');
     }
     raw = await new Promise((accept, reject) => {
