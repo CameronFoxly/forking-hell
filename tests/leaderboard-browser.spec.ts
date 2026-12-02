@@ -148,7 +148,7 @@ test('real private leaderboard preserves play, retries and native score entry', 
   await page.locator('#results-leaderboard').click();
   await expect(page.locator('#leaderboard-rows')).toContainText('Cat W.A-1');
   await expect(page.locator('#leaderboard-refresh')).toBeEnabled();
-  await expect(page.locator('#leaderboard-table th')).toHaveText(['Nickname', 'AI Credits']);
+  await expect(page.locator('#leaderboard-table th')).toHaveText(['Name', 'AI Credits']);
   await page.screenshot({ path: join(output, `${info.project.name}-board.png`) });
   if (info.project.name === 'touch') {
     await page.screenshot({ path: join(output, 'portrait-board.png') });

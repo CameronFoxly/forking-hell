@@ -38,7 +38,8 @@ export async function capabilityDigest(runId: string, token: string): Promise<st
 
 export function serviceError(code: string) {
   const status = statuses[code] ?? 503;
-  const retryable = !isLeaderboardCapacity(code) && (status >= 500 || status === 429 || status === 425 || code === 'FENCE_LOST');
+  const retryable = code === 'VERIFICATION_BUSY' ||
+    !isLeaderboardCapacity(code) && (status >= 500 || status === 429 || status === 425 || code === 'FENCE_LOST');
   return { code, message: code, retryable, ...(retryable ? { retryAfterMs: status === 429 ? 15000 : 1000 } : {}) };
 }
 

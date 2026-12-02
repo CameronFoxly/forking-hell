@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LeaderboardClient } from '../src/leaderboard-client';
-import { normalizeNickname } from '../src/leaderboard-protocol';
+import { localCapacityMessage, normalizeNickname } from '../src/leaderboard-protocol';
 import { RankedReplay } from '../src/replay';
 import { RANKED_RULES } from '../src/ranked-rules';
 import { Simulation, STEP } from '../src/simulation';
@@ -9,10 +9,18 @@ import { digest } from '../server/transport';
 const clients: LeaderboardClient[] = [];
 const runId = '00000000-0000-4000-8000-000000000001', token = 'A'.repeat(43);
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
-afterEach(() => { clients.splice(0).forEach(client => client.leave()); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(async () => {
+  const exits = clients.splice(0).map(client => client.leave());
+  await vi.advanceTimersByTimeAsync(2001);
+  await Promise.all(exits);
+  vi.useRealTimers(); vi.unstubAllGlobals();
+});
 function client() { const instance = new LeaderboardClient('https://api.invalid/v1'); clients.push(instance); return instance; }
-function service(options: { loseFirstChunk?: boolean; qualifies?: boolean } = {}) {
-  const replay = new RankedReplay(11), calls: { operation: string; body: string; headers: Headers; credentials?: RequestCredentials }[] = [];
+function service(options: { loseFirstChunk?: boolean; qualifies?: boolean; busyChunks?: number; busyActivate?: number } = {}) {
+  let replay = new RankedReplay(11), currentId = runId, issued = 0;
+  let busyChunks = options.busyChunks ?? 0, busyActivate = options.busyActivate ?? 0;
+  const live = new Set<string>();
+  const calls: { operation: string; body: string; headers: Headers; credentials?: RequestCredentials; keepalive?: boolean; at: number }[] = [];
   let lastHash: string | null = null, status = 'prepared', revision = 0, expiresAt = Date.now() + 60000, renewAfter = Date.now();
   let lost = false;
   const receipts = new Map<number, object>();
@@ -24,20 +32,32 @@ function service(options: { loseFirstChunk?: boolean; qualifies?: boolean } = {}
   vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
     const operation = url.pathname.split('/').at(-1)!;
     const headers = new Headers(init.headers), body = String(init.body);
-    calls.push({ operation, body, headers, credentials: init.credentials });
+    calls.push({ operation, body, headers, credentials: init.credentials, keepalive: init.keepalive, at: performance.now() });
     expect(url.searchParams.get('forceFunctionRegion')).toBe('us-east-1');
     let data: object;
-    if (operation === 'prepare') data = { ...authority(), runId, seed: 11, token, ruleset: RANKED_RULES.id,
+    if (operation === 'prepare') {
+      currentId = `00000000-0000-4000-8000-${String(++issued).padStart(12, '0')}`;
+      replay = new RankedReplay(11); lastHash = null; status = 'prepared'; revision = 0; receipts.clear();
+      expiresAt = Date.now() + 60000; live.add(currentId);
+      data = { ...authority(), runId: currentId, seed: 11, token, ruleset: RANKED_RULES.id,
       limits: { revision: '1', chunkTicks: RANKED_RULES.chunkTicks, chunkCommands: RANKED_RULES.chunkCommands,
         chunkBytes: RANKED_RULES.chunkBytes, checkpointBytes: RANKED_RULES.checkpointBytes,
         queuedChunks: RANKED_RULES.queuedChunks, preparedSeconds: 60, activeSeconds: 900, publicationSeconds: 600 } };
-    else if (operation === 'activate') { status = 'active'; extend(); data = authority(); }
+    } else if (operation === 'abandon') {
+      live.delete(url.pathname.split('/').at(-2)!);
+      data = { released: true };
+    } else if (operation === 'activate' && busyActivate-- > 0 || operation === 'chunks' && busyChunks-- > 0) {
+      // Older deployments advertised worker contention as non-retryable.
+      return Response.json({ ok: false, error: { code: 'VERIFICATION_BUSY', retryable: false, retryAfterMs: 1000 },
+        meta: { requestId: 'busy', serverTime: new Date().toISOString() } }, { status: 503 });
+    } else if (operation === 'activate') { status = 'active'; extend(); data = authority(); }
     else if (operation === 'chunks') {
       const sequence = JSON.parse(body).sequence;
       if (!receipts.has(sequence)) {
         replay.apply(body);
-        const hash = await digest(`FH/chunk/v1\n${runId}\n${headers.get('x-previous-chunk-hash')}\n${body}`);
+        const hash = await digest(`FH/chunk/v1\n${currentId}\n${headers.get('x-previous-chunk-hash')}\n${body}`);
         lastHash = hash; status = replay.simulation.gameOver ? 'replay_complete' : 'active'; extend(replay.simulation.gameOver);
+        if (replay.simulation.gameOver) live.delete(currentId);
         receipts.set(sequence, { sequence, hash, startTick: JSON.parse(body).startTick, endTick: replay.tick,
           gameOver: replay.simulation.gameOver, committedAt: new Date().toISOString() });
       }
@@ -57,13 +77,14 @@ function service(options: { loseFirstChunk?: boolean; qualifies?: boolean } = {}
     } else throw new Error(`Unexpected operation ${operation}`);
     return Response.json({ ok: true, data, meta: { requestId: 'test', serverTime: new Date().toISOString() } });
   });
-  return { calls, replay, receipts };
+  return { calls, get replay() { return replay; }, receipts, live };
 }
 const neutral = { move: 0 as const, jump: false, branch: false, merge: false };
 
 describe('leaderboard client', () => {
   it.each([
-    ['SERVICE_BUDGET_EXHAUSTED', 'Server limit reached.', true],
+    ['SERVICE_BUDGET_EXHAUSTED', localCapacityMessage, true],
+    ['ADMISSION_BUSY', localCapacityMessage, true],
     ['INVALID_CAPABILITY', 'authorization was lost', false],
     ['INVALID_REPLAY', 'could not be verified', false],
     ['NETWORK', 'Could not connect to high scores', false],
@@ -95,11 +116,12 @@ describe('leaderboard client', () => {
     vi.stubGlobal('fetch', fetch);
     for (let i = 0; i < 600; i++) online.step(neutral);
     await vi.waitFor(() => expect(online.state.capacityLimited).toBe(true));
-    expect(online.state.message).toContain('Try again later');
-    expect(await online.board(true)).toMatchObject({ stale: true, message: 'Server limit reached. Try again later.' });
+    expect(online.state.message).toBe(localCapacityMessage);
+    expect(online.state.capacityReason).toBe('monthly');
+    expect(await online.board(true)).toMatchObject({ stale: true, message: 'Monthly score budget reached. Online scores resume next month.' });
     online.end();
     await vi.advanceTimersByTimeAsync(1000000);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3); // Replay rejection, bounded release attempt, board read.
   });
 
   it('prepares before play, retains no score authority and records ordered zero-tick events', async () => {
@@ -209,6 +231,108 @@ describe('leaderboard client', () => {
       expect(online.state.phase).toBe('online');
     }
     expect(backend.replay.tick).toBe(0);
+    expect(backend.calls.some(call => call.operation === 'abandon')).toBe(false);
+  });
+
+  it('releases each of ten consecutive runs before preparing its replacement', async () => {
+    const backend = service(), online = client();
+    for (let i = 0; i < 10; i++) {
+      expect(await online.prepare()).toBe(11);
+      expect(backend.live.size).toBe(1);
+      online.start(true, false);
+      await vi.waitFor(() => expect(online.state.phase).toBe('online'));
+      if (i % 2 === 0) await online.leave();
+    }
+    await online.leave();
+    expect(backend.live.size).toBe(0);
+    expect(backend.calls.filter(c => c.operation === 'abandon')).toHaveLength(10);
+    for (const call of backend.calls.filter(c => c.operation === 'abandon')) {
+      expect(call.body).toBe('{}');
+      expect(call.headers.get('x-run-capability')).toBe(token);
+      expect(call.keepalive).toBe(false);
+    }
+  });
+
+  it.each(['activate', 'chunks'])('discards late %s completion after an idempotent exit', async operation => {
+    const backend = service(), online = client();
+    await online.prepare();
+    if (operation === 'chunks') {
+      online.start(true, false);
+      await vi.waitFor(() => expect(online.state.phase).toBe('online'));
+    }
+    const transport = fetch;
+    let deliver: (() => void) | undefined;
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const response = await transport(url, init);
+      if (url.pathname.endsWith(`/${operation}`)) await new Promise<void>(resolve => { deliver = resolve; });
+      return response;
+    });
+    if (operation === 'activate') online.start(true, false);
+    else for (let tick = 0; tick < 600; tick++) online.step(neutral);
+    await vi.waitFor(() => expect(deliver).toBeTypeOf('function'));
+    await Promise.all([online.leave(true), online.leave(true)]);
+    expect(backend.live.size).toBe(0);
+    expect(backend.calls.filter(c => c.operation === 'abandon')).toHaveLength(1);
+    expect(backend.calls.find(c => c.operation === 'abandon')!.keepalive).toBe(true);
+    await online.prepare();
+    deliver!();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(online.state.phase).toBe('prepared');
+    expect(backend.calls.filter(c => c.operation === operation)).toHaveLength(1);
+  });
+
+  it('releases a valid preparation response arriving after cancellation without promoting it', async () => {
+    const backend = service(), online = client(), transport = fetch;
+    let deliver: (() => void) | undefined;
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const response = await transport(url, init);
+      if (url.pathname.endsWith('/prepare')) await new Promise<void>(resolve => { deliver = resolve; });
+      return response;
+    });
+    const preparing = online.prepare();
+    await vi.waitFor(() => expect(deliver).toBeTypeOf('function'));
+    await online.leave();
+    deliver!();
+    expect(await preparing).toBe(null);
+    expect(backend.live.size).toBe(0);
+    expect(backend.calls.map(c => c.operation)).toEqual(['prepare', 'abandon']);
+  });
+
+  it.each(['activate', 'chunks'])('backs off transient %s contention without changing the run/prefix', async operation => {
+    const backend = service(operation === 'activate' ? { busyActivate: 2 } : { busyChunks: 2 }), online = client();
+    await online.prepare(); online.start(true, false);
+    if (operation === 'chunks') {
+      await vi.waitFor(() => expect(online.state.phase).toBe('online'));
+      for (let tick = 0; tick < 600; tick++) online.step(neutral);
+    }
+    await vi.waitFor(() => expect(online.state.message).toBe('Score server busy. Retrying...'));
+    await vi.advanceTimersByTimeAsync(7000);
+    await vi.waitFor(() => expect(online.state.message).toBe('Online score checking active.'));
+    const attempts = backend.calls.filter(c => c.operation === operation);
+    expect(attempts).toHaveLength(3);
+    expect(attempts[1]!.at - attempts[0]!.at).toBeGreaterThanOrEqual(1000);
+    expect(attempts[2]!.at - attempts[1]!.at).toBeGreaterThanOrEqual(2000);
+    expect(new Set(attempts.map(c => c.body)).size).toBe(1);
+    expect(new Set(attempts.map(c => c.headers.get('x-previous-chunk-hash'))).size).toBe(1);
+    expect(backend.calls.filter(c => c.operation === 'prepare')).toHaveLength(1);
+    expect(backend.replay.sequence).toBe(operation === 'chunks' ? 1 : 0);
+    expect(online.state.phase).toBe('online');
+  });
+
+  it('bounds worker-busy retries and keeps the final fallback local with the exact requested warning', async () => {
+    const backend = service({ busyChunks: 10 }), online = client();
+    await online.prepare(); online.start(true, false);
+    await vi.waitFor(() => expect(online.state.phase).toBe('online'));
+    for (let tick = 0; tick < 600; tick++) online.step(neutral);
+    await vi.waitFor(() => expect(online.state.message).toBe('Score server busy. Retrying...'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(online.state).toMatchObject({ phase: 'local', capacityReason: 'busy', message: localCapacityMessage });
+    expect(backend.calls.filter(c => c.operation === 'chunks')).toHaveLength(5);
+    expect(backend.calls.filter(c => c.operation === 'abandon')).toHaveLength(1);
+    online.start(true, false); online.step(neutral);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(backend.calls.filter(c => c.operation === 'prepare')).toHaveLength(1);
+    expect(backend.replay.sequence).toBe(0);
   });
 
   it('drops eligibility on recording overflow and validates raw nickname characters before trimming', async () => {

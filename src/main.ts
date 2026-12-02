@@ -99,7 +99,10 @@ function updateRankedUi(state: RankedState): void {
   if (state.capacityLimited) notify(state.message);
   element('ranked-status').textContent = state.message;
   element('ranked-menu-status').textContent = state.phase === 'prepared' ? 'Online scores ready' :
-    state.phase === 'preparing' ? 'Connecting...' : state.phase === 'local' ? 'Local best only' : '';
+    state.phase === 'preparing' ? 'Connecting...' : state.phase === 'local' ?
+      state.capacityReason === 'monthly' ? 'Monthly budget reached - local best only' :
+        state.capacityReason === 'busy' ? 'Server busy - local best only' :
+          state.capacityReason === 'capacity' ? 'Server capacity reached - local best only' : 'Local best only' : '';
   const naming = state.phase === 'qualified' || state.phase === 'publishing';
   if (naming && nicknameForm.hidden) {
     nicknameInput.value = lastNickname;
@@ -395,7 +398,7 @@ nicknameForm.addEventListener('submit', event => {
   if (nicknameComposing || suppressNicknameSubmit) return;
   try { ranked.publish(nicknameInput.value); element('nickname-error').hidden = true; }
   catch (error) {
-    element('nickname-error').textContent = error instanceof Error ? error.message : 'Check your nickname.';
+    element('nickname-error').textContent = error instanceof Error ? error.message : 'Check your name.';
     element('nickname-error').hidden = false; nicknameInput.focus();
   }
 });
@@ -438,7 +441,7 @@ window.addEventListener('focus', () => { discardFrame = true; });
 document.addEventListener('visibilitychange', clearInactiveInput);
 window.addEventListener('pagehide', e => {
   if (e.persisted) clearInactiveInput();
-  else { ranked.leave(); audio.destroy(); controls.destroy(); }
+  else { void ranked.leave(true); audio.destroy(); controls.destroy(); }
 });
 window.addEventListener('pageshow', e => { if (e.persisted) clearInactiveInput(); });
 document.addEventListener('focusin', event => {

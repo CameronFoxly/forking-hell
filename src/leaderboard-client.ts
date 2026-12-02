@@ -2,24 +2,24 @@ import { ReplayRecorder, inspectReplayChunk } from './replay';
 import { RANKED_RULES } from './ranked-rules';
 import type { Input } from './simulation';
 import { boardData, capabilityPattern, chunkData, finishedData, normalizeNickname, preparedData, publishedData,
-  responseData, runData, uuidPattern, capacityMessage, isLeaderboardCapacity } from './leaderboard-protocol';
+  responseData, runData, uuidPattern, capacityMessage, localCapacityMessage, isLeaderboardCapacity } from './leaderboard-protocol';
 import type { Board } from './leaderboard-protocol';
 
 export const LEADERBOARD_URL = 'https://detgnlgsdehntggaakxn.supabase.co/functions/v1/leaderboard/v1';
 export type RankedState = { phase: 'preparing' | 'prepared' | 'connecting' | 'online' | 'finishing' | 'qualified' |
   'publishing' | 'published' | 'cutoff-changed' | 'unqualified' | 'local' | 'skipped';
-  message: string; capacityLimited?: boolean; aiCredits?: number; nickname?: string };
+  message: string; capacityLimited?: boolean; capacityReason?: 'monthly' | 'busy' | 'capacity'; aiCredits?: number; nickname?: string };
 type Authority = ReturnType<typeof runData>;
 type Reply = { data: unknown; serverTime: number; receivedAt: number; elapsed: number; etag: string | null; unchanged: boolean };
 type Run = { id: string; token: string; abort: AbortController; authority: Authority; deadline: number; renewAt: number;
-  active: boolean; ended: boolean; finished: boolean; busy: boolean; retryAt: number; failures: number;
+  active: boolean; ended: boolean; finished: boolean; busy: boolean; retryAt: number; failures: number; busyRetries: number;
   recorder: ReplayRecorder; dirty: boolean; tick: number; queue: string[]; lastFlush: number; publishName?: string };
 class ApiFailure extends Error {
   constructor(readonly code: string, readonly retryable = false, readonly delay = 1000) { super(code); }
 }
 export function leaderboardFailureMessage(error: unknown): string {
   return error instanceof ApiFailure && isLeaderboardCapacity(error.code) ?
-    'Server limit reached. Try again later.' : 'High scores are unavailable. Try again later.';
+    capacityMessage(error.code) : 'High scores are unavailable. Try again later.';
 }
 type BoardReply = { data: Board; stale: boolean; message?: string };
 const now = () => performance.now();
@@ -35,6 +35,7 @@ export class LeaderboardClient {
   private cachedBoard?: { data: Board; etag: string | null; fetchedAt: number };
   private boardRequest?: Promise<BoardReply>;
   private boardVersion = 0;
+  private releasing: Promise<void> = Promise.resolve();
 
   constructor(private readonly endpoint: string, private readonly changed: (state: RankedState) => void = () => {}) {}
 
@@ -42,26 +43,45 @@ export class LeaderboardClient {
   private local(code: string): void {
     this.leave();
     const capacityLimited = isLeaderboardCapacity(code);
-    const message = capacityLimited ? capacityMessage :
+    const message = capacityLimited ? localCapacityMessage :
       code === 'RUN_EXPIRED' ? 'Online run expired. Your local best is kept.' :
       code === 'INVALID_CAPABILITY' || code === 'RUN_REVOKED' ? 'Online run authorization was lost. This score stays local.' :
       code === 'INVALID_REPLAY' ? 'This run could not be verified. Your local best is kept.' :
       code === 'NETWORK' ? 'Could not connect to high scores. Your local best is kept.' :
       code === 'BACKLOG' ? 'Connection fell behind. This score stays local.' :
       code === 'CUSTOM_RULES' ? 'Custom runs stay local.' : 'Online scores unavailable. Your local best is kept.';
-    this.setState({ phase: 'local', message, capacityLimited });
+    this.setState({ phase: 'local', message, capacityLimited, ...(capacityLimited ? {
+      capacityReason: code === 'SERVICE_BUDGET_EXHAUSTED' ? 'monthly' as const :
+        code === 'VERIFIER_CAPACITY' ? 'capacity' as const : 'busy' as const,
+    } : {}) });
   }
-  leave(): void {
+  leave(pageExit = false): Promise<void> {
+    const run = this.run;
     this.generation++;
     this.preparation?.abort(); this.preparation = undefined;
-    this.run?.abort.abort(); this.run = undefined;
+    run?.abort.abort(); this.run = undefined;
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
+    if (run && now() < run.deadline && ['prepared', 'active'].includes(run.authority.head.status)) {
+      this.releasing = this.releaseRun(run.id, run.token, pageExit);
+    }
+    return this.releasing;
+  }
+  private async releaseRun(id: string, token: string, pageExit = false): Promise<void> {
+    try {
+      const reply = await this.request(`/runs/${id}/abandon`, { body: '{}', token, timeout: 2000, keepalive: pageExit });
+      if (!reply.data || typeof reply.data !== 'object' || !('released' in reply.data) || reply.data.released !== true) {
+        throw new ApiFailure('BAD_RESPONSE');
+      }
+    } catch (error) {
+      // The capability still expires if exit delivery fails, including on old servers.
+      console.warn('fh_run_release_unconfirmed', error instanceof ApiFailure ? error.code : 'BAD_RESPONSE');
+    }
   }
   disqualify(): void { this.local('CUSTOM_RULES'); }
 
   private async request(path: string, options: { body?: string; token?: string; headers?: Record<string, string>;
-    signal?: AbortSignal; timeout?: number } = {}): Promise<Reply> {
+    signal?: AbortSignal; timeout?: number; keepalive?: boolean } = {}): Promise<Reply> {
     const url = new URL(`${this.endpoint}${path}`, typeof location === 'undefined' ? 'http://localhost' : location.href);
     url.searchParams.set('forceFunctionRegion', 'us-east-1');
     const abort = new AbortController(), started = now();
@@ -71,7 +91,7 @@ export class LeaderboardClient {
     const timeout = setTimeout(cancel, options.timeout ?? 12000);
     try {
       const response = await fetch(url, { method: options.body === undefined ? 'GET' : 'POST',
-        credentials: 'omit', cache: 'no-store', redirect: 'error', signal: abort.signal,
+        credentials: 'omit', cache: 'no-store', redirect: 'error', signal: abort.signal, keepalive: options.keepalive ?? false,
         headers: { 'x-region': 'us-east-1', ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
           ...(options.token ? { 'x-run-capability': options.token } : {}), ...options.headers }, body: options.body });
       if (response.status === 304) return { data: undefined, serverTime: 0, receivedAt: now(),
@@ -107,17 +127,24 @@ export class LeaderboardClient {
   }
 
   async prepare(): Promise<number | null> {
-    this.leave();
+    const released = this.leave();
     const generation = this.generation, abort = new AbortController(), deadline = now() + 4000;
     this.preparation = abort;
     this.setState({ phase: 'preparing', message: 'Connecting to high scores...' });
+    await released;
+    if (generation !== this.generation) return null;
     let failureCode = 'UNAVAILABLE';
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const reply = await this.request('/runs/prepare', { body: JSON.stringify({ protocol: 1, ruleset: RANKED_RULES.id }),
           headers: { 'idempotency-key': crypto.randomUUID() }, signal: abort.signal, timeout: Math.min(2000, deadline - now()) });
-        if (generation !== this.generation) return null;
         const data = preparedData(reply.data);
+        if (generation !== this.generation) {
+          if (uuidPattern.test(data.runId) && capabilityPattern.test(data.token)) {
+            await this.releaseRun(data.runId, data.token);
+          }
+          return null;
+        }
         if (now() >= deadline || !uuidPattern.test(data.runId) || !capabilityPattern.test(data.token) ||
           data.ruleset !== RANKED_RULES.id || data.head.ruleset !== RANKED_RULES.id || data.head.status !== 'prepared' ||
           data.head.tick !== 0 || data.head.nextSequence !== 0 || data.head.lastChunkHash !== null ||
@@ -125,7 +152,7 @@ export class LeaderboardClient {
           data.limits.chunkBytes !== RANKED_RULES.chunkBytes || data.limits.queuedChunks !== RANKED_RULES.queuedChunks ||
           data.limits.checkpointBytes !== RANKED_RULES.checkpointBytes) throw new ApiFailure('BAD_RESPONSE');
         const run: Run = { id: data.runId, token: data.token, abort, authority: data, deadline: 0, renewAt: Infinity,
-          active: false, ended: false, finished: false, busy: false, retryAt: 0, failures: 0,
+          active: false, ended: false, finished: false, busy: false, retryAt: 0, failures: 0, busyRetries: 0,
           recorder: new ReplayRecorder(), dirty: false, tick: 0, queue: [], lastFlush: now() };
         this.acceptAuthority(run, data, reply);
         this.run = run; this.preparation = undefined;
@@ -230,6 +257,7 @@ export class LeaderboardClient {
           { nextSequence: run.authority.head.nextSequence, tick: run.authority.head.tick, lastChunkHash: run.authority.head.lastChunkHash } :
           operation === 'publish' ? { nickname: run.publishName } : {});
       const expectedHash = operation === 'chunks' ? await hash(`FH/chunk/v1\n${run.id}\n${previous}\n${body}`) : null;
+      if (run !== this.run) return;
       const reply = await this.request(`/runs/${run.id}/${operation}`, { body, token: run.token, signal: run.abort.signal,
         ...(operation === 'chunks' ? { headers: { 'x-previous-chunk-hash': previous } } : {}) });
       if (run !== this.run) return;
@@ -245,13 +273,14 @@ export class LeaderboardClient {
           data.head.nextSequence !== chunk.batch.sequence + 1 || data.head.tick !== chunk.endTick ||
           data.head.lastChunkHash !== expectedHash || data.receipt.gameOver && (!run.ended || chunk.endTick !== run.tick)) throw new ApiFailure('BAD_RESPONSE');
         this.acceptAuthority(run, data, reply); run.queue.shift();
+        if (!run.ended) this.setState({ phase: 'online', message: 'Online score checking active.' });
       } else if (operation === 'finish') {
         const data = finishedData(reply.data);
         if (data.head.tick !== run.tick || data.head.status !== 'verified' || data.result.publishUntil !== data.capability.expiresAt) throw new ApiFailure('BAD_RESPONSE');
         this.acceptAuthority(run, data, reply); run.finished = true;
         if (!data.result.qualifies) this.leave();
         this.setState({ phase: data.result.qualifies ? 'qualified' : 'unqualified', aiCredits: data.result.aiCredits,
-          message: data.result.qualifies ? 'Top ten! Add a nickname to submit.' : 'Verified score. Outside the current top ten.' });
+          message: data.result.qualifies ? 'Top ten! Add a name to submit.' : 'Verified score. Outside the current top ten.' });
       } else {
         const data = publishedData(reply.data);
         if (data.publication.nickname !== run.publishName) throw new ApiFailure('BAD_RESPONSE');
@@ -263,10 +292,14 @@ export class LeaderboardClient {
           aiCredits, nickname: data.publication.nickname,
           message: data.publication.outcome === 'published' ? 'Score submitted.' : 'The cutoff changed. Your local best is kept.' });
       }
-      run.failures = 0; run.retryAt = 0;
+      run.failures = 0; run.busyRetries = 0; run.retryAt = 0;
     } catch (error) {
       if (run !== this.run) return;
-      if (error instanceof ApiFailure && error.retryable && !isLeaderboardCapacity(error.code)) {
+      if (error instanceof ApiFailure && error.code === 'VERIFICATION_BUSY') {
+        if (run.busyRetries >= 4) { this.local(error.code); return; }
+        run.retryAt = now() + Math.min(8000, Math.max(error.delay, 1000 * 2 ** run.busyRetries++));
+        this.setState({ ...this.state, message: 'Score server busy. Retrying...' });
+      } else if (error instanceof ApiFailure && error.retryable && !isLeaderboardCapacity(error.code)) {
         run.failures++;
         run.retryAt = now() + Math.max(error.delay, Math.min(8000, 1000 * 2 ** Math.min(run.failures - 1, 3)));
         if (run.ended) this.setState({ ...this.state, message: 'Waiting for the score service...' });

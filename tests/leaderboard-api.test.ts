@@ -140,4 +140,38 @@ describe('production leaderboard API', () => {
     }
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it('authenticates empty-body abandonment only through the run capability header', async () => {
+    const events: unknown[] = [];
+    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ released: true }));
+    vi.stubGlobal('fetch', fetch);
+    const path = `/runs/${id}/abandon`;
+    for (const request of [post(path, '{}'), post(path, '{}', { authorization: `Bearer ${token}` }),
+      post(path, '{}', { apikey: token }), post(path + `?token=${token}`, '{}'),
+      post(path, JSON.stringify({ token }), { 'x-run-capability': token })]) {
+      expect((await handleLeaderboardRequest(request, env)).status).toBeGreaterThanOrEqual(400);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    const response = await handleLeaderboardRequest(post(path, '{}', { 'x-run-capability': token,
+      origin: 'https://cameronfoxly.github.io' }), { ...env, observe: event => events.push(event) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual({ released: true });
+    expect(response.headers.get('access-control-allow-origin')).toBe('https://cameronfoxly.github.io');
+    const args = JSON.parse(String(fetch.mock.calls[0]![1]?.body));
+    expect(args).toEqual({ p_op: 'abandon', p: { id, board: 'global-v1', digest: await capabilityDigest(id, token) } });
+    expect(JSON.stringify([args, events])).not.toContain(token);
+  });
+
+  it('advertises worker contention as transient on activation and replay without running the verifier', async () => {
+    const fetch = vi.fn(async () => Response.json({ error: 'VERIFICATION_BUSY' }));
+    vi.stubGlobal('fetch', fetch);
+    const recorder = new ReplayRecorder(); recorder.effects(true);
+    for (const request of [post(`/runs/${id}/activate`, '{}', { 'x-run-capability': token }),
+      post(`/runs/${id}/chunks`, recorder.drain()[0]!, { 'x-run-capability': token, 'x-previous-chunk-hash': 'none' })]) {
+      const response = await handleLeaderboardRequest(request, env);
+      expect(response.status).toBe(503);
+      expect((await response.json()).error).toMatchObject({ code: 'VERIFICATION_BUSY', retryable: true, retryAfterMs: 1000 });
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

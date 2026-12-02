@@ -85,11 +85,17 @@ export async function handleLeaderboardRequest(request: Request, env: ApiEnviron
           response = reply({ ...data, token }, 201);
         }
       } else {
-        const run = /^\/runs\/([^/]+)\/(activate|chunks|renew|finish|publish)$/.exec(path);
+        const run = /^\/runs\/([^/]+)\/(activate|chunks|renew|finish|publish|abandon)$/.exec(path);
         if (!run || !uuidPattern.test(run[1]!)) throw new ServiceFailure('NOT_FOUND');
         operation = run[2]!;
         if (request.method !== 'POST') throw new ServiceFailure('METHOD_NOT_ALLOWED');
-        if (operation === 'activate') {
+        if (operation === 'abandon') {
+          const token = request.headers.get('x-run-capability');
+          if (!token || !capabilityPattern.test(token)) throw new ServiceFailure('INVALID_CAPABILITY');
+          const parsed = await jsonBody(request);
+          decodeRequest(() => object({})(parsed));
+          response = reply(await rpc('abandon', { id: run[1]!, digest: await capabilityDigest(run[1]!, token) }));
+        } else if (operation === 'activate') {
           const token = request.headers.get('x-run-capability');
           if (!token || !capabilityPattern.test(token)) throw new ServiceFailure('INVALID_CAPABILITY');
           const parsed = await jsonBody(request);

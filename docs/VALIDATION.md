@@ -1,5 +1,21 @@
 # Validation
 
+## Capacity, run departure and player-facing copy
+
+The public launch baseline is `964bf64`, deployed to Pages with the global leaderboard enabled on December 2, 2026. Earlier sections below preserve historical pre-release/private acceptance evidence, not the current public flags. This follow-up was validated locally before deployment; no live migration, flag/counter change, server deploy, Pages push or itch upload was used for its validation.
+
+Focused client/API tests cover ten consecutive replacements, header-only authenticated exit, duplicate exits, delayed activation/chunk/preparation responses, keepalive transport, unchanged held-pause renewal, exact-prefix worker retries/backoff and bounded local fallback. The requested final warning is exactly "Our leaderboard server limit has been reached. Your score for this run will remain local." Player-facing form/column/status text uses Name, while internal `nickname` fields and guest-name validation are unchanged.
+
+`supabase/tests/run_abandonment.sql` executes ten repeated prepare/activate/exit/complete transaction cases and separately verifies ten concurrent active slots with only two worker leases, immediate active-slot reuse, wrong-run/capability/board rejection, late-work fencing, duplicate-exit no-ops, terminal leader preservation, accepted receipts/checkpoints/review retention, metered exit with no refunds and minute-versus-monthly limit categories. Final inspection caught premature worker-slot reuse on abandonment: regressions now require the still-running worker to remain counted, reject a mismatched acknowledgement and allow reuse only when the matching worker returns (or its existing lease expires). The existing `lifecycle.sql` and `automatic_budgets.sql` regressions also pass against the full migration composition.
+
+SQL validation used an isolated in-memory PGlite PostgreSQL engine installed only in session files after local `psql` was unavailable. Fixtures are synthetic and rolled back; no real records/counters or hosted traffic are involved. It proves PostgreSQL transaction/fence behavior, not multi-connection scheduling, hosted capacity or canonical replay of the synthetic SQL checkpoint. The unchanged pg_cron scheduling migration is omitted locally. Repeat the SQL files only in a local test database with the existing migrations and registered synthetic fixtures, never against public scoring data.
+
+Forty-five focused tests pass with `npx vitest run tests/leaderboard.test.ts tests/leaderboard-api.test.ts tests/leaderboard-client.test.ts tests/results-layout.test.ts tests/preferences.test.ts`. Strict TypeScript, unchanged ranked rules/34 visibility masks, both Pages/itch builds and `node scripts/check-replay-distribution.mjs` pass. The local-only inspector, private exports and privileged dependencies remain absent from both distributions. No replacement ZIP was packaged before review.
+
+Four Chromium/WebKit checks pass across `tests/leaderboard-lifecycle.spec.ts` and `tests/leaderboard-capacity.spec.ts`. Each engine performs ten real client/game starts through restart/menu, confirms pause/blur/hidden/BFCache do not release authority, naturally finishes the last run, compares canonical replay credits and submits a Name through an entirely local intercepted API. The final form checks unscrolled input/Submit visibility and hit targets at 402x874/DPR3 with a modeled 200px visual viewport and 40px offset. Warning checks assert the exact sentence appears once, is not clipped, has a reachable 44px dismissal target at desktop, 320px portrait and a 200px visual viewport, and leaves local movement working. All Supabase requests are intercepted; no public test score is created. Run against the local game preview with `PREVIEW_URL=http://127.0.0.1:4173 npx playwright test tests/leaderboard-lifecycle.spec.ts tests/leaderboard-capacity.spec.ts --project=chromium --project=webkit --workers=1`.
+
+Early browser fixtures incorrectly inferred the initial intro state, used DPR1 below the game's supported pixel-canvas size and overloaded software Chromium with desktop DPR3 tracing. The final fixtures observe actual intro visibility, use supported DPR3/mobile raster, disable recording overhead and allow bounded natural game-over time without changing simulation or weakening the minimum-size guard. Final repeated-play checks passed in 59.4s/25.8s; the final warning checks passed in 13.5s/4.4s. These are local browser and modeled visual-viewport checks, not new physical-phone, actual OS-keyboard or hosted-concurrency acceptance.
+
 ## Horizontal main-menu actions
 
 Start the game, Tutorial and High scores now share one horizontal row at every supported size, with unchanged labels/DOM focus order and at least 44px touch targets. Online status is separately visible below the row, including narrow containers. The change only groups the existing controls and replaces their presentation rules; nickname/results behavior, gameplay, replay and backend are unchanged.
@@ -8,7 +24,7 @@ Eight focused Chromium/WebKit checks pass at 1280x800 desktop, 844x390 landscape
 
 The parent subsequently reported successful native iPhone 17 nickname entry in portrait and landscape with Submit reachable, plus Safari opening. This closes the tested native nickname-flow gate; it does not establish a Safari network fix or exhaustive Safari interaction coverage. Bounded review of the preceding nickname delta passed, and the user explicitly approved Pages/source/global-leaderboard release and the matching game-only ZIP after this menu adjustment. Itch upload is not included.
 
-## Portrait nickname layout correction (unpublished)
+## Portrait Name-entry layout correction (released)
 
 Native iPhone 17 testing of the temporary simulated phone preview passed landscape but found Submit below the visible portrait area. The original automated clicks scrolled the control into view, so those checks did not establish initial discoverability. Chromium and WebKit reproduced clipping at 402x874/DPR3 with the test banner removed: Submit ended around y707, outside the 163px-high CRT aperture ending around y519.
 

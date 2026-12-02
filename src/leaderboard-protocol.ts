@@ -4,7 +4,11 @@ export const capabilityPattern = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const capacityCodes = new Set(['SERVICE_BUDGET_EXHAUSTED', 'RATE_LIMITED', 'ADMISSION_BUSY', 'VERIFICATION_BUSY', 'VERIFIER_CAPACITY']);
 export const isLeaderboardCapacity = (code: string): boolean => capacityCodes.has(code);
-export const capacityMessage = 'Server limit reached. Try again later. This run stays local.';
+export const localCapacityMessage = 'Our leaderboard server limit has been reached. Your score for this run will remain local.';
+export const capacityMessage = (code: string): string => code === 'SERVICE_BUDGET_EXHAUSTED' ?
+  'Monthly score budget reached. Online scores resume next month.' :
+  code === 'VERIFIER_CAPACITY' ? 'Score-service capacity reached. Try again later.' :
+  'Score server busy. Try again shortly.';
 const timestamp = (value: unknown) => { const s = text(value); return Number.isFinite(Date.parse(s)) ? s : fail(); };
 const revision = (value: unknown) => { const s = text(value); return /^\d+$/.test(s) ? s : fail(); };
 export function normalizeNickname(raw: string): string {
