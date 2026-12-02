@@ -8,7 +8,9 @@ Builds verify generated visibility metadata and the canonical ruleset identity. 
 
 ## Leaderboard operations
 
-Only project `detgnlgsdehntggaakxn` in `us-east-1` is configured. The organization is Free; authoritative quota remainder, billed egress and physical disk/WAL headroom are not exposed by the current MCP. App counters and database allocation are not substitutes.
+Only project `detgnlgsdehntggaakxn` in `us-east-1` is configured. The organization is Free. A read-only signed-in dashboard snapshot reported by the coordinator on December 2, 2026 shows organization-wide usage for December 1-January 1: database 0.028/0.5 GB, Edge invocations 56/500,000 and egress 0/5 GB. Infrastructure shows disk 0.31/2 GB used, including database 26.9 MB, WAL 128 MB and system 167.6 MB, on Nano. The dashboard reports no exceeded quota and restrictions rather than billed overages on Free.
+
+These are delayed, rounded provider readings, not exact remaining capacity or production costs. The dashboard warns of up to one hour of reporting delay; the displayed invocation count and zero egress do not account for all known probes. Quota review must reserve unreflected recent diagnostic traffic, rounded-display uncertainty and an hour of forecast workload under the chosen admission budget. The earlier 43.26 MB all-direction diagnostic-transfer estimate can be retained as a conservative allowance, not a measured billed-egress value. Preserve the configured database headroom below; do not activate from this snapshot alone.
 
 Apply the versioned migrations in order, never rewrite an applied migration. On a fresh database, register the reviewed ruleset's exact immutable runnable verifier artifact and hash before selecting it for `global-v1` or `acceptance-v1`; the lifecycle migration selects an already-registered ruleset and deliberately does not fabricate one. Keep prior ruleset artifacts while any retained run references them. Preserve the existing diagnostic leaders and their full evidence.
 
@@ -28,7 +30,7 @@ For moderation, use the operator-only `public.fh_leaderboard_remove(run_uuid, re
 
 Controlled acceptance requires a separately approved `--acceptance` build. Its two-hour operator capability is saved outside the repository with mode 0600; `scripts/leaderboard-preview.mjs` keeps it server-side in a bounded loopback proxy. Enable only `acceptance-v1`, run the opt-in `tests/leaderboard-browser.spec.ts` with traces/video off, then disable its flags, redeploy the default bundle, stop the proxy and delete temporary credentials. Never copy acceptance names or scores into `global-v1`.
 
-**Public release gates:** independent review of the integrated paths, authoritative Free quota/headroom confirmation, an explicit sustained/larger-state capacity decision and real mobile soft-keyboard acceptance. The measured legal state envelope does not establish support near the retained 8 MiB guard. Final Pages/ZIP/itch rollout and activation also require explicit approval; no package command or main-branch push is part of private acceptance.
+**Public release gates:** independent review of the integrated paths, conservative reconciliation of provider usage with unreflected traffic, an explicit sustained/larger-state capacity decision and real mobile soft-keyboard acceptance. A native handset is unavailable in this environment, so that last item remains explicitly untested; another emulator pass is not equivalent. The measured legal state envelope does not establish support near the retained 8 MiB guard. Final Pages/ZIP/itch rollout and activation also require explicit approval; no package command or main-branch push is part of private acceptance.
 
 ## GitHub Pages
 
