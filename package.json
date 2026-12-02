@@ -11,6 +11,8 @@
     "build": "npm run check:rules && tsc --noEmit && vite build",
     "build:itch": "npm run check:rules && tsc --noEmit && vite build --mode itch",
     "preview": "vite preview --host 127.0.0.1",
+    "replay:viewer": "vite --config admin/vite.config.ts",
+    "replay:export": "node scripts/replay-export.mjs",
     "test": "npm run check:rules && vitest run",
     "test:browser": "playwright test",
     "package": "npm run build && npm run build:itch && node scripts/package.mjs"

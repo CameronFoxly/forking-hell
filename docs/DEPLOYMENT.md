@@ -6,6 +6,38 @@ The local source now includes the real recorder, client and score UI. The releas
 
 Builds verify generated visibility metadata and the canonical ruleset identity. Regeneration is a reviewed source change, not automatic acceptance of a changed verifier. A leaderboard release must coordinate its stored ruleset, client build and both distributions; public activation remains a separate approval gate. See [architecture](ARCHITECTURE.md#guest-leaderboard-lifecycle) and [measured limitations](VALIDATION.md#integrated-leaderboard-private-acceptance).
 
+## Local admin replay inspection
+
+Viewer source is public; run evidence is private. Nothing below activates admission, creates an export endpoint or grants database access. Visible leaders retain their full evidence. Departed/removed runs retain it only through the configured review window; after cleanup an export is impossible. Keep required review exports privately, outside the repository, `public/`, build output and release directories.
+
+Start the local inspector with `npm run replay:viewer`, then open `http://127.0.0.1:4175/`. It cannot fetch runs or accept credentials. Open a `.fh-replay.json` file; Play/Pause, speed, Restart and Step 1 tick inspect the whole action sequence. Space toggles playback and period steps one tick. Exact terminal match appears only after the recorded action has fully reproduced. Replays are held only in tab memory; no upload or score submission exists.
+
+**Existing privileged SQL tooling (no new credentials required):**
+
+```sh
+npm run replay:export -- --query RUN_UUID
+```
+
+Run the emitted single SELECT in the authorized Supabase SQL editor/admin tooling for the intended project. It reads one consistent statement snapshot without changing records. Save its JSON rows locally, not CSV or a truncated display; then validate and write the private export:
+
+```sh
+npm run replay:export -- --snapshot /private/path/query-result.json /private/path/run.fh-replay.json
+```
+
+The snapshot must contain exactly one `{ "replay": { ... } }` row (or the bare JSON cell). Missing/truncated data fails. Tool framing must not be copied as JSON. Query results contain private run evidence: do not paste them into public issues or remote viewers.
+
+**Optional direct PostgreSQL command:** install the PostgreSQL `psql` client and use an already-authorized operator connection. Put its libpq service definition and password file outside the repository with permissions 0600. Set `PGSERVICE`, `PGSERVICEFILE` and `PGPASSFILE` in the operator shell; never put credential values in command arguments, code, chat or the viewer.
+
+```sh
+npm run replay:export -- --run RUN_UUID /private/path/run.fh-replay.json
+```
+
+This command forces certificate/hostname-verified TLS, a repeatable-read/read-only transaction, bounded statement/lock/process timeouts and noninteractive authentication. Configure the provider's trusted root certificate in the service definition if needed; never disable verification. No service-role API key or new grants are used. The destination must be outside the repository and must not exist; output is mode 0600. The SQL-editor path was exercised against actual retained evidence; direct psql transport requires operator credentials/client tools and was not live-tested here.
+
+Current viewer support is the pinned ruleset in `src/ranked-rules.json`, protocol 1 and export schema `fh-admin-replay-1`. Unknown versions fail explicitly; verifier source/URLs from files are never executed. Retain the matching viewer revision for future rulesets. The local safety bounds are 64 MiB JSON, 100,000 accepted chunks and the unchanged 8 MiB checkpoint guard; the SQL query stops aggregate export above its 60 MiB estimated JSON payload allowance. These are local-tool safeguards, not new gameplay-duration caps. Playback may be slower than its nominal speed for large states. Equal-tick controls are ordered, but unrecorded paused/hidden time is skipped and cosmetic timing is approximate.
+
+`node scripts/check-replay-distribution.mjs` checks both built game directories. The ZIP packager runs the same exclusion check before writing; no viewer build or private export belongs in Pages/itch output. Never deploy the local Vite viewer.
+
 ## Leaderboard operations
 
 Only project `detgnlgsdehntggaakxn` in `us-east-1` is configured. The organization is Free. A read-only signed-in dashboard snapshot reported by the coordinator on December 2, 2026 shows organization-wide usage for December 1-January 1: database 0.028/0.5 GB, Edge invocations 56/500,000 and egress 0/5 GB. Infrastructure shows disk 0.31/2 GB used, including database 26.9 MB, WAL 128 MB and system 167.6 MB, on Nano. The dashboard reports no exceeded quota and restrictions rather than billed overages on Free.

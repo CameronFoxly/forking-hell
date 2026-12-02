@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { AudioEngine } from './audio';
-import { CharacterAnimation, parseCharacterAtlas } from './character';
+import type { CharacterAnimation } from './character';
+import { createGameCharacter, preloadGameArt } from './game-art';
 import { Controls, isIntroStartKey, preservesNativeKey } from './input';
 import { installControlIcons } from './control-icons';
 import { attachCrt } from './crt';
 import { applyDomColors } from './color';
 import { attachColorCorrection } from './color-correction';
 import { MONITOR_FIT, monitorAperture, monitorPoint } from './crt-math';
-import { COIN_ART } from './coin-appearance';
 import { STARTUP_SECONDS, startupFrame, StartupTimeline } from './startup';
 import { SplashTimeline } from './splash';
 import { applyPixelComposition, fitCanvas, HEIGHT, WIDTH } from './pixel';
@@ -555,16 +555,7 @@ class GameScene extends Phaser.Scene {
   private warmingStartup = false;
 
   preload(): void {
-    this.load.image('octocat', `${import.meta.env.BASE_URL}assets/octocat.png`);
-    this.load.image('octocat-lighting', `${import.meta.env.BASE_URL}assets/octocat-lighting.png`);
-    this.load.json('octocat-atlas', `${import.meta.env.BASE_URL}assets/octocat.json`);
-    this.load.atlas('hazards', `${import.meta.env.BASE_URL}assets/hazards.png`, `${import.meta.env.BASE_URL}assets/hazards.json`);
-    this.load.atlas('shooter', `${import.meta.env.BASE_URL}assets/shooter.png`, `${import.meta.env.BASE_URL}assets/shooter.json`);
-    this.load.spritesheet('walker', `${import.meta.env.BASE_URL}assets/walker.png`, { frameWidth: 26, frameHeight: 26 });
-    this.load.atlas('jumper', `${import.meta.env.BASE_URL}assets/jumper.png`, `${import.meta.env.BASE_URL}assets/jumper.json`);
-    this.load.atlas('copilot', `${import.meta.env.BASE_URL}assets/copilot.png`, `${import.meta.env.BASE_URL}assets/copilot.json`);
-    this.load.spritesheet('coin', `${import.meta.env.BASE_URL}assets/coin.png`, { frameWidth: COIN_ART.width, frameHeight: COIN_ART.height });
-    this.load.image('coin-static', `${import.meta.env.BASE_URL}assets/coin-static.png`);
+    preloadGameArt(this);
     this.load.on('loaderror', () => showError('The game artwork could not load. Reload the page to try again.'));
   }
 
@@ -573,15 +564,8 @@ class GameScene extends Phaser.Scene {
     const seed = await initialPreparation;
     if (!errorPanel.hidden) return;
     if (seed !== null) simulation = new Simulation(seed, tuning);
-    const texture = this.textures.get('octocat');
-    const image = texture.getSourceImage();
-    let atlas: ReturnType<typeof parseCharacterAtlas>;
-    try { atlas = parseCharacterAtlas(this.cache.json.get('octocat-atlas'), image.width, image.height); }
+    try { character = createGameCharacter(this, tuning.character); }
     catch (error) { showError(error instanceof Error ? error.message : 'The character atlas could not load.'); return; }
-    for (const frames of Object.values(atlas)) {
-      for (const frame of frames) texture.add(frame.key, 0, frame.x, frame.y, frame.w, frame.h);
-    }
-    character = new CharacterAnimation(atlas, tuning.character);
     try {
       this.world = new WorldRenderer(this);
       this.palette = applyPixelComposition(this, this.world.composition, 'ForkPalette', () => this.world.characterLighting, this.world.authored);

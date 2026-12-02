@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- THESIS: Inspect the recorded action, not a score dashboard.
+OWN-WORLD: Fork Pixel type, indigo fields, cyan action and square controls inherited from the game.
+STORY: Open private evidence, inspect tick-by-tick, compare the terminal result.
+FIRST VIEWPORT: File action above a large game stage; transport below; run identity in a narrow right column.
+FORM: Precisely scoped local inspection tool; established visual system, no new identity. -->
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Forking Hell - Replay inspector</title></head>
+<body>
+  <main>
+    <header><div><h1>Replay inspector</h1><p>Forking Hell / local operator tools</p></div>
+      <label class="file-label">Open replay file<input id="file" type="file" accept=".fh-replay.json,.json,application/json" disabled></label>
+    </header>
+    <div class="workspace">
+      <section aria-label="Replay player">
+        <div id="stage"><div id="empty"><h2>See how the run happened.</h2><p>Open a private <code>.fh-replay.json</code> export.<br>No database credentials or uploads.</p></div><div id="viewport"></div></div>
+        <div class="transport">
+          <button id="play" class="primary" disabled>Play</button>
+          <button id="step" disabled>Step 1 tick</button>
+          <button id="restart" disabled>Restart</button>
+          <label>Speed <select id="speed" disabled><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+          <output id="tick">Tick 0 / 0</output>
+        </div>
+        <progress id="progress" max="1" value="0" aria-label="Replay tick progress"></progress>
+        <p id="status" role="status">Loading the shared pixel renderer...</p>
+        <p id="error" role="alert" hidden></p>
+      </section>
+      <aside aria-label="Run evidence">
+        <h2>Run evidence</h2>
+        <dl><dt>Nickname</dt><dd id="nickname">No file open</dd><dt>Authoritative AI Credits</dt><dd id="credits">-</dd>
+          <dt>Playback AI Credits</dt><dd id="playback-credits">-</dd><dt>Run ID</dt><dd id="run-id">-</dd>
+          <dt>Ruleset</dt><dd id="ruleset">-</dd><dt>Reproduction</dt><dd id="match">Not started</dd></dl>
+        <details><summary>What this replay proves</summary>
+          <p>Checks the full input hash chain and receipts, then compares the reproduced terminal state and AI Credits with the export.</p>
+          <p>An edited file is not proof of server authenticity. Use your own privileged export.</p>
+          <p>Pause and hidden-tab durations were not recorded. They take no playback time. Some cosmetic timing, sound and the monitor overlay are not reproduced.</p>
+        </details>
+      </aside>
+    </div>
+    <footer>Files stay in this tab. The viewer cannot fetch runs, edit inputs or submit scores. <kbd>Space</kbd> play/pause · <kbd>.</kbd> one tick</footer>
+  </main>
+  <script type="module" src="/viewer.ts"></script>
+</body>
+</html>

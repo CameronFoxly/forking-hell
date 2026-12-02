@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { zipSync, unzipSync } from 'fflate';
+import { assertGameDistribution } from './check-replay-distribution.mjs';
 
+await assertGameDistribution('dist-itch');
 const entries = {};
 const fixedDate = new Date(1980, 0, 1, 0, 0, 0);
 async function collect(directory) {

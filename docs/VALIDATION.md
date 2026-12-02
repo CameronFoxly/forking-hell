@@ -1,5 +1,17 @@
 # Validation
 
+## Local admin replay inspector
+
+The read-only export query retrieved retained acceptance run `aa7c4579-ccf4-4060-842c-780602a99813` without changing records or grants. The documented snapshot-import command validated its three accepted chunks/hash links/receipts and wrote a mode-0600 private export outside the repository. Local visual playback reproduced all 712 ticks, 36 AI Credits and the exact 36,783-byte terminal checkpoint hash recorded below. No database or run capability is present in the export or viewer.
+
+Four focused inspector tests cover per-tick versus whole-chunk checkpoint parity, nested branches/merges/reverse motion, ordered control-only pause/reset/effects boundaries, malformed/unknown/truncated or secret-bearing exports, input corruption and terminal-score mismatch. The ten existing canonical replay tests also pass. Strict typing and unchanged rules/visibility checks pass. Both static game builds exclude inspector/export markers and private files; the ZIP packager now enforces the same check. No replacement ZIP was generated.
+
+The bounded Chromium desktop inspection passed in 12.8 seconds and covers opening actual retained evidence, play/pause, nominal speed selection, keyboard and single-tick controls, restart, exact terminal match, malformed/missing-chunk/unsupported-version rejection and untrusted nickname text. No external-origin requests occur; Phaser's same-origin in-memory blob artwork is not a network transfer. The initial browser assertion incorrectly classified those local blob URLs as external and was corrected to compare URL origins. A first unit assertion incorrectly expected the right-only travel fixture to reverse; reverse coverage belongs to the existing fork fixture. Neither correction changed runtime behavior. The normal game separately booted with the extracted shared art loader and accepted real movement with no page errors.
+
+The exported file is 2,435 bytes, mode 0600, with no credential/digest/private configuration or executable-verifier fields. A deliberately misnamed copy in a temporary packaging-test directory was rejected by the distribution guard and removed. The actual private export remains outside the repository. No privileged library was added.
+
+The local server remains on loopback port 4175; existing game preview 4173 is preserved. Screenshot and private evidence are in session `files/replay-viewer/`. This is a desktop check, not physical-handset acceptance. Direct psql transport was not live-tested (no local psql/operator connection); the actual privileged SQL-tool snapshot workflow was. Hosted automatic-budget runtime, default deployment and disabled public flags are unchanged.
+
 ## Automatic-budget real-client acceptance
 
 Independent review of `16b4596` reported no high-confidence findings. One Chromium run then completed the real hosted prepare/activate/three-chunk/game-over/finish/nickname path on December 2, 2026 at 05:09 UTC, without mocked successes, edited state or counter resets. The existing right-only controller naturally ended at tick 712 with 36 AI Credits. Local replay matched the complete hosted terminal checkpoint byte for byte: 36,783 decoded bytes, SHA-256 `3a2dcc710af1b7429db650be12fbfd6ae0773739f97b196e15ef7b32e91d1100`. Its three immutable receipts matched client observations.
