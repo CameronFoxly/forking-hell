@@ -1,5 +1,13 @@
 # Validation
 
+## Horizontal main-menu actions
+
+Start the game, Tutorial and High scores now share one horizontal row at every supported size, with unchanged labels/DOM focus order and at least 44px touch targets. Online status is separately visible below the row, including narrow containers. The change only groups the existing controls and replaces their presentation rules; nickname/results behavior, gameplay, replay and backend are unchanged.
+
+Eight focused Chromium/WebKit checks pass at 1280x800 desktop, 844x390 landscape, 402x874 portrait and 320x740 narrow portrait (touch cases use DPR3). They assert same-row bounds, no text overflow, corner hit tests, target dimensions, separate status, Tab/arrow ordering, Tutorial/High scores opening and return focus, and actual Start activation by keyboard/touch. Remote API requests are blocked in these layout checks. The first pass caught an obsolete small-container rule hiding status; it was removed rather than weakening the assertion. Run with `npx playwright test tests/menus.spec.ts --grep 'main menu keeps three actions' --project=chromium --project=webkit`.
+
+The parent subsequently reported successful native iPhone 17 nickname entry in portrait and landscape with Submit reachable, plus Safari opening. This closes the tested native nickname-flow gate; it does not establish a Safari network fix or exhaustive Safari interaction coverage. Bounded review of the preceding nickname delta passed, and the user explicitly approved Pages/source/global-leaderboard release and the matching game-only ZIP after this menu adjustment. Itch upload is not included.
+
 ## Portrait nickname layout correction (unpublished)
 
 Native iPhone 17 testing of the temporary simulated phone preview passed landscape but found Submit below the visible portrait area. The original automated clicks scrolled the control into view, so those checks did not establish initial discoverability. Chromium and WebKit reproduced clipping at 402x874/DPR3 with the test banner removed: Submit ended around y707, outside the 163px-high CRT aperture ending around y519.
@@ -10,7 +18,7 @@ Three focused geometry tests and strict TypeScript pass. The opt-in `tests/nickn
 
 Run the browser check only against an explicitly authorized simulated fixture, never a live scoring service: `NICKNAME_LAYOUT_URL=http://<approved-lan-host>:4176/ PREVIEW_URL=http://<approved-lan-host>:4176/ npx playwright test tests/nickname-layout.spec.ts --project=chromium --project=webkit --workers=1`. The fixture/build hooks remain outside the repository and distributions; production has no synthetic qualification path.
 
-The same isolated LAN preview has been refreshed for native retest. Local Chromium/WebKit HTTP navigation succeeds, but the reported handset Safari progress-bar hang remains unexplained; its hidden scheme is not evidence of an HTTPS upgrade. The narrow server keeps no access logs, so historical handset request arrival is unknown. No firewall, router, exposure or provider changes were made. Physical portrait keyboard/Submit acceptance, the Safari retry and explicit release approval remain outstanding; the earlier `a86eb633` candidate is held rather than released.
+The isolated LAN preview was refreshed for native retest, subsequently accepted as recorded above. Local Chromium/WebKit HTTP navigation succeeded; the earlier handset Safari progress-bar hang's cause remains unexplained, and hiding the scheme was not evidence of an HTTPS upgrade. The narrow server keeps no access logs, so historical request arrival is unknown. No firewall, router, exposure or provider changes were made. The earlier `a86eb633` candidate remains a preserved historical artifact, not the release candidate.
 
 ## Local admin replay inspector
 

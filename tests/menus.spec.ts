@@ -21,6 +21,66 @@ async function countedIntro(page: Page): Promise<void> {
   await expect(page.locator('#start')).toBeEnabled();
 }
 
+for (const size of [
+  { name: 'desktop', width: 1280, height: 800, touch: false },
+  { name: 'landscape', width: 844, height: 390, touch: true },
+  { name: 'portrait', width: 402, height: 874, touch: true },
+  { name: 'narrow portrait', width: 320, height: 740, touch: true },
+]) {
+  test.describe(`horizontal menu ${size.name}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch,
+      deviceScaleFactor: size.touch ? 3 : 1 });
+    test('main menu keeps three actions on one reachable row', async ({ page }, info) => {
+      await page.route('https://detgnlgsdehntggaakxn.supabase.co/**', route => route.abort());
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto('/');
+      await expect(page.locator('#start')).toBeEnabled();
+      await expect(page.locator('#ranked-menu-status')).toHaveText('Local best only');
+      await expect(page.locator('.intro-buttons button')).toHaveText(['Start the game →', 'Tutorial', 'High scores']);
+      await expect.poll(() => page.evaluate(() => {
+        const buttons = [...document.querySelectorAll<HTMLButtonElement>('.intro-buttons button')];
+        const bounds = buttons.map(button => button.getBoundingClientRect());
+        const status = document.getElementById('ranked-menu-status')!.getBoundingClientRect();
+        return buttons.length === 3 && buttons.every((button, index) => {
+          const box = bounds[index]!;
+          return box.height >= 44 && box.width >= 44 && Math.abs(box.top - bounds[0]!.top) < 1 &&
+            (index === 0 || box.left > bounds[index - 1]!.right) &&
+            box.left >= 0 && box.right <= innerWidth && box.top >= 0 && status.top >= box.bottom + 4 &&
+            button.scrollWidth <= button.clientWidth &&
+            [[box.left + 2, box.top + 2], [box.right - 2, box.bottom - 2]]
+              .every(([x, y]) => button.contains(document.elementFromPoint(x!, y!)));
+        });
+      })).toBe(true);
+      await page.screenshot({ path: info.outputPath('horizontal-menu.png') });
+      await page.locator('#start').focus();
+      for (const [key, id] of [['Tab', 'tutorial-start'], ['Tab', 'leaderboard-open'],
+        ['Shift+Tab', 'tutorial-start'], ['ArrowLeft', 'start'], ['ArrowRight', 'tutorial-start']] as const) {
+        await page.keyboard.press(key);
+        await expect(page.locator(`#${id}`)).toBeFocused();
+      }
+      await page.keyboard.press('Enter');
+      await expect(page.locator('body')).toHaveAttribute('data-state', 'tutorial');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#tutorial-start')).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator('#leaderboard-open')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#leaderboard-panel')).toBeVisible();
+      await page.locator('#leaderboard-close').click();
+      await expect(page.locator('#leaderboard-open')).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator('#start')).toBeFocused();
+      if (size.touch) {
+        const box = (await page.locator('#start').boundingBox())!;
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      } else await page.keyboard.press('Enter');
+      await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
 for (const key of ['Enter', 'Space']) {
   test(`${key} starts once and is consumed until release`, async ({ page }) => {
     await countedIntro(page);

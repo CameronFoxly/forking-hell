@@ -55,13 +55,11 @@ body[data-tuning="open"] #key-diagram { display: none; }
 .primary { background: var(--cyan); border-color: var(--cyan); color: var(--hue-08060f, #08060f); font-weight: 750; }
 .primary:hover { background: var(--hue-d5b0ff, #d5b0ff); color: var(--hue-08060f, #08060f); }
 #intro-actions { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-#intro-actions button { width: clamp(196px, 42cqw, 260px); max-width: 90%; font-size: clamp(12px, 1.3vw, 17px); }
-.intro-secondary { display: flex; gap: 8px; width: clamp(236px, 52cqw, 310px); max-width: 90%; }
-#intro-actions .intro-secondary button { min-width: 0; width: 50%; max-width: none; padding-inline: 6px; font-size: clamp(10px, 2.1cqw, 15px); }
+.intro-buttons { display: flex; justify-content: center; gap: clamp(4px, 1cqw, 8px); max-width: 94%; }
+#intro-actions button { flex: 0 0 auto; min-width: 44px; padding-inline: clamp(4px, 1.6cqw, 16px); font-size: clamp(10px, 2.1cqw, 17px); white-space: nowrap; }
 .intro-status { margin: 0; color: var(--hue-d5b0ff, #d5b0ff); font-size: clamp(8px, 1.8cqw, 12px); line-height: 1.2; }
 body[data-state="entering"] #intro-actions button:disabled { opacity: 1; }
 body[data-state="entering"] #key-diagram { display: none; }
-#start { padding-inline: 24px; }
 #canvas-ui { container-type: inline-size; }
 #tutorial-panel { position: absolute; inset: 0; }
 .tutorial-actions { position: absolute; bottom: 4%; right: 3%; left: 3%; display: flex; justify-content: center; gap: 6px; }
@@ -187,10 +185,6 @@ body[data-state="playing"] .in-game-pause { display: block; }
 #leaderboard-panel .actions { flex-shrink: 0; }
 #leaderboard-panel { background: var(--hue-08060f, #08060f); }
 @container (max-width: 600px) {
-  #intro-actions { flex-direction: row; justify-content: center; gap: 6px; }
-  #intro-actions button, #intro-actions .intro-secondary button { width: auto; padding-inline: 8px; font-size: clamp(10px, 2.4cqw, 14px); }
-  .intro-secondary { width: auto; gap: 6px; }
-  .intro-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #score-screen .overlay { padding: 14px 20px; }
   #score-screen button { padding-inline: 6px; }
 }
