@@ -7,10 +7,11 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
-    "build:itch": "tsc --noEmit && vite build --mode itch",
+    "check:rules": "node scripts/visibility-metadata.mjs --check && node scripts/ranked-rules.mjs --check",
+    "build": "npm run check:rules && tsc --noEmit && vite build",
+    "build:itch": "npm run check:rules && tsc --noEmit && vite build --mode itch",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "vitest run",
+    "test": "npm run check:rules && vitest run",
     "test:browser": "playwright test",
     "package": "npm run build && npm run build:itch && node scripts/package.mjs"
   },

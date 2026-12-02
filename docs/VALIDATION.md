@@ -1,5 +1,35 @@
 # Validation
 
+## Ranked replay prerequisite (not released)
+
+**300 unit tests**, the strict production build and **28 focused browser checks** pass. Chromium, Firefox, WebKit and DPR3 touch compare exact canonical Node/browser, rendered/headless and checkpoint-restored state. Checks cover normal keyboard branching, stationary world time during lifts, pause containment, exact menu-entry coin pixels and ground contact; four additional focus cases verify the shared input-reset boundary without pausing gravity. Unit boundaries include blur versus pause, zero-tick control ordering across chunks, active Copilot and grace, flights, merges, rewind, terminal ticks and atomic rejection.
+
+The broader Chromium integration pass had eleven passes, one skip and five failures. An isolated checkout of unchanged `adc8f62` reproduced all four underlying legacy-fixture assumptions: obsolete crawler colors, a physical-pixel edge assertion, branching before the gated entrance settles, and a collapsed tuning section. They are not represented as passing or silently weakened. Existing tutorial choreography, camera entry and consecutive-frame continuity passed.
+
+Legal fixtures use shipped rules and controls only. A 36,000-tick lookahead-controlled journey survives ten simulated minutes with eight forks, seven covered targets, 314 retained shots, 14 simultaneous flights, 32 merges, rewind, Copilot and 282 earned credits. It reaches 10,897 source pixels by roughly two minutes, then stays near that frontier; this is **not** sustained ten-minute forward exploration. Its peak checkpoint is 235,602 bytes. A separate ten-minute opening-area loop performs 300 merges with a 47,406-byte peak. The maximum measured local replay-plus-restore time for full 600-tick chunks was 94.0ms; Node heap measurements include fixture generation and Vite and are not verifier memory measurements.
+
+A bounded authenticated probe in the designated Supabase Free project produced **33 successful exact checkpoint matches**, including cold/warm requests and six concurrent requests. Local Deno 2.9.8 and hosted Edge Runtime 1.79.1 (Deno 2.1.4-compatible) agree with Node. The heaviest recorded case takes at most 204.7ms for restore/replay/re-encoding on the hosted runtime. Sampled heap reaches 27.1 MiB; shutdown logs report up to 31.8 MiB total memory and 1,088-1,287ms accumulated CPU with `EarlyDrop`. These are sampled/shutdown observations, not continuous peak/RSS guarantees. Worker reuse/replacement produced no failed replay requests.
+
+An isolated service-only, one-row storage probe stores the 235,602-byte checkpoint in 89,654 bytes. Eighteen rewrites produce a roughly 1.76MB relation before cleanup: budgeting only the live row misses TOAST churn. RPC wall latency was 224-1,129ms (the sampled Edge workers were in us-west-1; the database is in us-east-1). This is not a measurement of the future lease/receipt/publication transaction path.
+
+The probe's table, RPC and schema were removed. Its function is a JWT-gated 410 tombstone; the operator capability was deleted and no longer authorizes calls. No public leaderboard, production admissions, Pages deployment or replacement itch ZIP was activated. The gateway logged a prefix of custom Bearer credentials; a noncredential `X-Run-Capability` canary was absent from sampled request metadata. Full accepted/error/retry redaction still needs production-service acceptance.
+
+Remaining gate questions include continued forward-history growth, larger verified states, actual production retention/autovacuum/admission budgets and complete service memory/transaction behavior. Do not treat these bounded results as proof of unlimited Free hosting or impose an unapproved gameplay-duration cap.
+
+Reproduction:
+
+```sh
+npm test
+npm run build
+npx playwright test tests/replay.spec.ts tests/coin-entry.spec.ts tests/coin-ground.spec.ts tests/focus.spec.ts
+node scripts/replay-benchmark.mjs
+node scripts/replay-benchmark.mjs journey 36000 /absolute/session/path/journey.json
+node scripts/replay-probe-build.mjs /absolute/session/path/probe /absolute/session/path/journey.json
+# In Node or Deno: import probe.mjs, then await run(0), run(1), run(2), run(3).
+```
+
+The probe builder creates a fixed, self-contained shared-code bundle and expected checkpoint hashes; it does not deploy anything. Hosted execution requires a separately approved, expiring, authenticated diagnostic envelope. Session evidence includes `replay-final-{units,build,browser}.log`, `replay-existing-fixture-failures.json`, `replay-journey-growth.json`, `replay-deno*.json`, `replay-probe/warm-concurrent.json`, `replay-probe-heavy/hosted.json` and `replay-probe-cleanup.json`.
+
 ## Native coin replacement, continuity and Copilot protection
 
 The supplied `coin_02.png` (five 10x12 frames) and `coin_static_02.png` are byte-identical to their originals. The old drop reproduced 30 opaque pixels penetrating flat ground by three native rows. GPU edge checks now find contact with zero penetration in all five poses on flat/ramped terrain, multiple branch depths and fractional camera scales. Actual desktop/portrait tutorial conversion and collection preserve the three-credit arrival reward.

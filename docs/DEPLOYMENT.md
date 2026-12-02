@@ -1,5 +1,11 @@
 # Static deployment and HTML5 distribution
 
+## Leaderboard work is not publicly activated
+
+The replay prerequisite and bounded Free-tier feasibility probe do not enable online scores. The recorder is not yet attached to the game's public run lifecycle; no runtime backend credentials or operator capability belong in either static distribution.
+
+Builds verify generated visibility metadata and the canonical ruleset identity. Regeneration is a reviewed source change, not automatic acceptance of a changed verifier. A future leaderboard deployment must coordinate its stored ruleset, client build and both distributions; public activation remains a separate approval gate. See [architecture](ARCHITECTURE.md#ranked-replay-prerequisite) and [measured limitations](VALIDATION.md#ranked-replay-prerequisite-not-released).
+
 ## GitHub Pages
 
 Canonical repository: https://github.com/CameronFoxly/forking-hell

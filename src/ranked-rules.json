@@ -1,0 +1,23 @@
+{
+  "id": "fh-replay-1-6e72897855d79680de83d206e2353c37f8f1dc291e7957f85a342b46bb952ae4",
+  "files": [
+    "src/simulation.ts",
+    "src/simulation-state.ts",
+    "src/replay-format.ts",
+    "src/replay.ts",
+    "src/ranked-rules.ts",
+    "src/camera.ts",
+    "src/deterministic-math.ts",
+    "src/visibility.ts",
+    "src/visibility-data.json",
+    "src/tuning.ts",
+    "src/defaults.json",
+    "src/color.ts",
+    "src/coin-flight.ts",
+    "src/coin-appearance.ts",
+    "src/copilot-pickup.ts",
+    "src/turret.ts",
+    "src/intercept.ts",
+    "src/walker.ts"
+  ]
+}

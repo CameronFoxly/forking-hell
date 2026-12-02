@@ -1,4 +1,5 @@
 import { interceptTime } from './intercept';
+import { hypot, atan2, cos, sin } from './deterministic-math';
 
 export type Vector = { x: number; y: number };
 export type AimSample = Vector & { time: number };
@@ -10,7 +11,7 @@ export function turretAim(pivot: Vector, target: Vector, velocity: Vector, speed
   const offset = { x: target.x - pivot.x, y: target.y - pivot.y };
   const time = interceptTime(offset, velocity, speed, lifetime, TURRET.reach) ?? 0;
   const x = offset.x + velocity.x * time, y = offset.y + velocity.y * time;
-  const length = Math.hypot(x, y);
+  const length = hypot(x, y);
   return length > 0 ? { x: x / length, y: y / length } : { x: -1, y: 0 };
 }
 
@@ -25,12 +26,12 @@ export function barrelContains(x: number, y: number, aim: Vector): boolean {
 }
 
 export function aimDelta(from: Vector, to: Vector): number {
-  return Math.atan2(from.x * to.y - from.y * to.x, from.x * to.x + from.y * to.y);
+  return atan2(from.x * to.y - from.y * to.x, from.x * to.x + from.y * to.y);
 }
 
 export function blendAim(from: Vector, to: Vector, mix: number): Vector {
-  const angle = Math.atan2(from.y, from.x) + aimDelta(from, to) * mix;
-  return { x: Math.cos(angle), y: Math.sin(angle) };
+  const angle = atan2(from.y, from.x) + aimDelta(from, to) * mix;
+  return { x: cos(angle), y: sin(angle) };
 }
 
 export function trackAim(from: Vector, direct: Vector, prediction: Vector, charge: number, seconds: number,
@@ -46,8 +47,8 @@ export function trackAim(from: Vector, direct: Vector, prediction: Vector, charg
       turn = lo <= hi ? Math.max(lo, Math.min(hi, turn)) : Math.sign(goal) * limit;
     }
   }
-  const angle = Math.atan2(from.y, from.x) + turn;
-  return { x: Math.cos(angle), y: Math.sin(angle) };
+  const angle = atan2(from.y, from.x) + turn;
+  return { x: cos(angle), y: sin(angle) };
 }
 
 export function sampleAim(samples: readonly AimSample[], time: number): Vector | null {

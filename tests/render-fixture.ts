@@ -14,6 +14,9 @@ import { COIN_ART, coinFrame } from '../src/coin-appearance';
 import { starsInView } from '../src/starfield';
 import { turretMuzzle } from '../src/turret';
 import { startupFrame } from '../src/startup';
+import { replayFixture } from './replay-fixture';
+import { RankedReplay } from '../src/replay';
+import { encodeNumbers } from '../src/replay-format';
 
 type ProbeResult = { native: string; filtered: string; screen: string; left: number; top: number; x: number; y: number; pitch: number; filter: number[] };
 type JunctionResult = { image: string; left: number; top: number; forks: { x: number; y: number; end: number }[]; supports: number[]; depth: number; danger: boolean; converted: boolean };
@@ -41,6 +44,7 @@ type WalkerView = {
   depth?: number; activated?: boolean; opacity?: number; merges?: number; kind?: 'patrol' | 'jumper';
 };
 declare global { interface Window {
+  replayRenderProbe: (mode: 'travel' | 'forks', cadence: number) => { final: string; verified: string; restored: string };
   coinFeedbackProbe: (reduced: boolean, steps: number) => Promise<{ samples: FeedbackSample[]; images: { name: string; image: string }[]; count: number; hudWrong: number }>;
   placementProbe: (depth: number, time: number) => Promise<{ image: string; pickup: { x: number; y: number }; coins: WorldRenderer['coinDraws']; zoom: number }>;
   monitorProbe: (view: { x?: number; y?: number; color?: number; seconds?: number; enabled?: boolean; scale?: number; hues?: ColorCorrection }) =>
@@ -113,6 +117,19 @@ class Probe extends Phaser.Scene {
     const frame = atlas.Idle[0]!;
     const draw = (): void => world.draw(simulation, { started: true, reducedMotion: true, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
     draw();
+    window.replayRenderProbe = (mode, cadence) => {
+      const fixture = replayFixture(11, 1800, mode, (game, tick) => {
+        if (tick % cadence) return;
+        world.draw(game, { started: true, reducedMotion: true, best: 0, touch: false, delta: cadence / 144 }, frame, 'Idle', 0);
+      });
+      const verified = new RankedReplay(11);
+      let restored = new RankedReplay(11);
+      for (const chunk of fixture.chunks) {
+        verified.apply(chunk);
+        restored = RankedReplay.restore(restored.apply(chunk));
+      }
+      return { final: fixture.final, verified: encodeNumbers(verified.simulation.checkpoint()), restored: encodeNumbers(restored.simulation.checkpoint()) };
+    };
     window.placementProbe = async (depth, time) => {
       simulation = new Simulation(0);
       const pickup = simulation.collectiblesNear(480, 2100).find(pickup => pickup.kind === 'copilot')!;
@@ -123,7 +140,7 @@ class Probe extends Phaser.Scene {
       }
       simulation.time = time; simulation.paused = true;
       this.scale.resize(1440, 810); world.resize(3); draw();
-      world.camera.centerX = pickup.x; world.camera.centerY = 49; world.camera.zoom = 1;
+      simulation.camera.centerX = pickup.x; simulation.camera.centerY = 49; simulation.camera.zoom = 1;
       world.draw(simulation, { started: true, reducedMotion: false, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
       crt.suspend(); colorCorrection.update(NEUTRAL_COLOR);
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
@@ -239,9 +256,9 @@ class Probe extends Phaser.Scene {
       const render = () => world.draw(simulation, { started: true, reducedMotion: view.reduced ?? false,
         best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
       const support = simulation.surfaceAt(simulation.depth, coin.x).height;
-      world.camera.zoom = zoom; world.camera.centerY = support + 49;
-      if (view.reenter) { world.camera.centerX = 5000; render(); }
-      world.camera.centerX = coin.x + 40.7; render(); crt.suspend();
+      simulation.camera.zoom = zoom; simulation.camera.centerY = support + 49;
+      if (view.reenter) { simulation.camera.centerX = 5000; render(); }
+      simulation.camera.centerX = coin.x + 40.7; render(); crt.suspend();
       colorCorrection.update(view.hues ?? NEUTRAL_COLOR);
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       render(); crt.suspend();
@@ -271,10 +288,10 @@ class Probe extends Phaser.Scene {
       simulation = new Simulation(42, undefined, () => [], () => [], (_seed, cell) => cell || !visible ? [] : [pickup]);
       simulation.time = time; simulation.paused = true;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = zoom; world.camera.centerY = 49;
+      simulation.camera.zoom = zoom; simulation.camera.centerY = 49;
       const before = simulation.collectiblePose(pickup);
-      if (reenter) { world.camera.centerX = 5000; draw(); }
-      world.camera.centerX = 240.7; draw(); crt.suspend();
+      if (reenter) { simulation.camera.centerX = 5000; draw(); }
+      simulation.camera.centerX = 240.7; draw(); crt.suspend();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
         texture.snapshot(value => value instanceof HTMLImageElement ? resolve(value.src) : reject(new Error('Pickup snapshot failed')));
@@ -307,11 +324,11 @@ class Probe extends Phaser.Scene {
       simulation.paused = true;
       const scale = view.scale ?? 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = view.zoom ?? 1;
-      world.camera.centerY = 49;
+      simulation.camera.zoom = view.zoom ?? 1;
+      simulation.camera.centerY = 49;
       const before = JSON.stringify([...simulation.mergeCommits].map(([id, marks]) => [id, [...marks]]));
-      if (view.reenter) { world.camera.centerX = 3000; draw(); }
-      world.camera.centerX = 240 + (view.pan ?? 0); draw(); crt.suspend();
+      if (view.reenter) { simulation.camera.centerX = 3000; draw(); }
+      simulation.camera.centerX = 240 + (view.pan ?? 0); draw(); crt.suspend();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
         texture.snapshot(value => value instanceof HTMLImageElement ? resolve(value.src) : reject(new Error('Graph snapshot failed')));
@@ -345,7 +362,7 @@ class Probe extends Phaser.Scene {
       simulation.paused = true;
       const scale = view.scale ?? 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = view.zoom ?? 1; world.camera.centerX = 240; world.camera.centerY = 49;
+      simulation.camera.zoom = view.zoom ?? 1; simulation.camera.centerX = 240; simulation.camera.centerY = 49;
       draw(); crt.suspend();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
@@ -380,7 +397,7 @@ class Probe extends Phaser.Scene {
       };
       const scale = view.scale ?? 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = view.zoom ?? 1; world.camera.centerX = 240 + (view.pan ?? 0); world.camera.centerY = 49;
+      simulation.camera.zoom = view.zoom ?? 1; simulation.camera.centerX = 240 + (view.pan ?? 0); simulation.camera.centerY = 49;
       draw(); crt.suspend();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const capture = (texture: Phaser.GameObjects.RenderTexture): Promise<string> => new Promise((resolve, reject) => {
@@ -409,8 +426,8 @@ class Probe extends Phaser.Scene {
       simulation.realTime = view.at ?? .25; simulation.paused = true;
       const scale = view.scale ?? 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = view.zoom ?? 1; world.camera.centerX = 240 + (view.pan ?? 0);
-      world.camera.centerY = simulation.playerWorldY - simulation.player.y + 49;
+      simulation.camera.zoom = view.zoom ?? 1; simulation.camera.centerX = 240 + (view.pan ?? 0);
+      simulation.camera.centerY = simulation.playerWorldY - simulation.player.y + 49;
       const clip = view.clip ?? 'Idle', index = view.index ?? 0;
       world.draw(simulation, { started: true, reducedMotion: view.reduced ?? false, best: 0, touch: scale === 3,
         delta: 0, hitFlash: view.hitFlash }, atlas[clip][index]!, clip, index);
@@ -445,7 +462,7 @@ class Probe extends Phaser.Scene {
       const before = JSON.stringify([simulation.realTime, simulation.coinCount, simulation.coinImpacts]);
       const scale = view.scale ?? 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = 1; world.camera.centerX = 240; world.camera.centerY = 49;
+      simulation.camera.zoom = 1; simulation.camera.centerX = 240; simulation.camera.centerY = 49;
       world.draw(simulation, {
         started: view.started ?? true, reducedMotion: view.reduced ?? false, best: view.best ?? 0, recordEligible: view.recordEligible, touch: false, delta: 0,
         hitFlash: view.hitFlash,
@@ -473,7 +490,7 @@ class Probe extends Phaser.Scene {
       simulation.player.x = 330; simulation.paused = true;
       this.scale.resize(480 * view.scale, 270 * view.scale);
       world.resize(view.scale, view.mobile ? 3 : 1); draw();
-      world.camera.zoom = view.zoom; world.camera.centerX = view.x; world.camera.centerY = view.y;
+      simulation.camera.zoom = view.zoom; simulation.camera.centerX = view.x; simulation.camera.centerY = view.y;
       draw();
       const canvas = this.game.canvas;
       canvas.style.width = `${canvas.width / (view.mobile ? 3 : 1)}px`;
@@ -503,8 +520,8 @@ class Probe extends Phaser.Scene {
       const x = world.camera.centerX, y = world.camera.centerY;
       let previous = performance.now();
       for (let index = 0; index < frames; index++) {
-        world.camera.centerX = x + index * 2 * direction;
-        world.camera.centerY = y + index * .5 * direction;
+        simulation.camera.centerX = x + index * 2 * direction;
+        simulation.camera.centerY = y + index * .5 * direction;
         const start = performance.now(); draw(); drawMs.push(performance.now() - start);
         await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
         const now = performance.now(); frameMs.push(now - previous); previous = now;
@@ -519,7 +536,7 @@ class Probe extends Phaser.Scene {
       while (simulation.transition) simulation.step();
       simulation.stage('0:1'); simulation.paused = true;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = .88; world.camera.centerX = 240; world.camera.centerY = 73;
+      simulation.camera.zoom = .88; simulation.camera.centerX = 240; simulation.camera.centerY = 73;
       draw();
       const canvas = this.game.canvas, box = canvas.getBoundingClientRect();
       crt.update({ ...simulation.config.crt, enabled: Number(enabled) }, {
@@ -546,7 +563,7 @@ class Probe extends Phaser.Scene {
       simulation = new Simulation(42);
       simulation.paused = true;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = zoom; world.camera.centerX = pan; world.camera.centerY = 80;
+      simulation.camera.zoom = zoom; simulation.camera.centerX = pan; simulation.camera.centerY = 80;
       const capture = async (reducedMotion = false): Promise<Uint8Array> => {
         world.draw(simulation, { started: true, reducedMotion, best: 0, touch: false, delta: 0 }, frame, 'Idle', 0);
         await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
@@ -604,7 +621,7 @@ class Probe extends Phaser.Scene {
       }
       if (staged) simulation.stage(crawler.id);
       world.resize(3); draw();
-      world.camera.zoom = .65; world.camera.centerX = crawler.x - 60; world.camera.centerY = 58;
+      simulation.camera.zoom = .65; simulation.camera.centerX = crawler.x - 60; simulation.camera.centerY = 58;
       const sample = world.motion.tracker.sample.bind(world.motion.tracker);
       let anchor: CrawlerFrame['anchor'] = null;
       world.motion.tracker.sample = (id, x, y) => {
@@ -639,14 +656,14 @@ class Probe extends Phaser.Scene {
       simulation.paused = true;
       simulation.config.effects.inactiveOpacity = kind === 'switch' ? 0 : 1;
       this.scale.resize(480 * scale, 270 * scale); world.resize(scale); draw();
-      world.camera.zoom = zoom;
+      simulation.camera.zoom = zoom;
       const x = side === 'right' ? 480 + offset * zoom : side === 'left' ? offset * zoom : 440;
       const y = side === 'top' ? 34 + offset * zoom : side === 'bottom' ? 270 + offset * zoom : 160;
       const pose = simulation.pose(shooter);
       const worldX = kind === 'switch' ? shooter.x : pose.x;
       const worldY = simulation.surfaceAt(simulation.depth, worldX).height + (kind === 'switch' ? 15 : pose.y);
-      world.camera.centerX = worldX - (x - 240) / zoom;
-      world.camera.centerY = worldY + (y - 135) / zoom;
+      simulation.camera.centerX = worldX - (x - 240) / zoom;
+      simulation.camera.centerY = worldY + (y - 135) / zoom;
       const capture = async (): Promise<string> => {
         draw(); await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
         return this.game.canvas.toDataURL();
@@ -659,8 +676,8 @@ class Probe extends Phaser.Scene {
       simulation.branch(targets);
       const covered = simulation.top.covered.has(shooter.id);
       simulation.paused = true;
-      world.camera.centerX = shooter.x;
-      world.camera.centerY = simulation.lane + 49 / zoom;
+      simulation.camera.centerX = shooter.x;
+      simulation.camera.centerY = simulation.lane + 49 / zoom;
       await capture();
       return { baseline, image, visible, covered, afterPan: simulation.top.covered.has(shooter.id), rendered };
     };
@@ -702,7 +719,7 @@ class Probe extends Phaser.Scene {
       simulation.time += .25;
       simulation.paused = true;
       draw();
-      world.resize(3); world.camera.zoom = .65; world.camera.centerX = shooter.x - 60; world.camera.centerY = 58;
+      world.resize(3); simulation.camera.zoom = .65; simulation.camera.centerX = shooter.x - 60; simulation.camera.centerY = 58;
       draw();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const image = await new Promise<string>((resolve, reject) => {
@@ -729,9 +746,9 @@ class Probe extends Phaser.Scene {
     window.renderProbe = async (zoom, pan, scale) => {
       this.scale.resize(480 * scale, 270 * scale);
       world.resize(scale);
-      world.camera.zoom = zoom;
-      world.camera.centerX = 200 + pan;
-      world.camera.centerY = 0;
+      simulation.camera.zoom = zoom;
+      simulation.camera.centerX = 200 + pan;
+      simulation.camera.centerY = 0;
       draw();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const native = await new Promise<string>((resolve, reject) => {
@@ -762,9 +779,9 @@ class Probe extends Phaser.Scene {
       simulation.player.x = 320;
       simulation.paused = true;
       draw();
-      world.camera.zoom = .65;
-      world.camera.centerX = 200 + pan;
-      world.camera.centerY = 0;
+      simulation.camera.zoom = .65;
+      simulation.camera.centerX = 200 + pan;
+      simulation.camera.centerY = 0;
       draw();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const image = await new Promise<string>((resolve, reject) => {
@@ -796,8 +813,8 @@ class Probe extends Phaser.Scene {
       for (let n = 0; n < steps; n++) simulation.step();
       simulation.paused = true;
       draw();
-      world.camera.zoom = zoom;
-      world.camera.centerX = 200;
+      simulation.camera.zoom = zoom;
+      simulation.camera.centerX = 200;
       draw();
       await new Promise<void>(resolve => this.game.events.once('postrender', resolve));
       const image = await new Promise<string>((resolve, reject) => {

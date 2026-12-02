@@ -340,10 +340,7 @@ export class WorldRenderer {
     if (view.lesson) {
       this.camera.reset(game.config.camera);
       this.camera.centerX += 64 * (1 - (1 - (view.entry?.progress ?? 1)) ** 3);
-    } else this.camera.update(game.paused || game.gameOver ? 0 : view.delta, {
-      x: game.player.x, ground: game.playerWorldY - game.player.y,
-      axis: game.axis, depth: game.depth, physicalDepth: game.currentDepth, mapStart: game.mapStart,
-    }, game.config.camera);
+    } else Object.assign(this.camera, game.camera);
     const effects = game.config.effects;
     const LANE = game.lane, UNIT = game.unit;
     const minimumZoom = Math.min(this.camera.zoom, game.config.camera.minZoom);
@@ -554,7 +551,7 @@ export class WorldRenderer {
 
     const visibleBranches = new Map([...depths].map(depth => [game.branches[depth]!.id, depth]));
     let usedPickups = 0;
-    for (const pickup of game.collectiblesNear(this.cameraX - 24, right + 24)) {
+    for (const pickup of game.pickups.filter(pickup => pickup.x >= this.cameraX - 24 && pickup.x <= right + 24)) {
       const pose = game.collectiblePose(pickup), x = screenX(pose.x), y = screenY(pose.y);
       if (pickup.kind === 'heart') {
         g.fillStyle(C.danger).fillRect(x - 3, y - 4, 3, 5).fillRect(x + 1, y - 4, 3, 5)

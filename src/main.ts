@@ -318,7 +318,7 @@ function clearInactiveInput(): void {
   if (splash.active) completeEntry(false);
   blockedButtonActivation = null;
   heldMenuKeys.clear(); consumedMenuKeys.clear();
-  controls.clear(); simulation.endMergeHold();
+  controls.clear(); simulation.resetInput();
   discardFrame = true;
 }
 window.addEventListener('blur', clearInactiveInput);
@@ -608,7 +608,6 @@ class GameScene extends Phaser.Scene {
           }
         } else {
           const input = controls.sample();
-          if (input.branch) input.forkTargets = this.world.forkTargets(simulation);
           simulation.step(input, STEP, reducedMotion);
         }
         for (const event of tutorial ? [] : simulation.events.slice(firstEvent)) {

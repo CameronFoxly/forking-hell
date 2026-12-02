@@ -1,6 +1,9 @@
 import { DEFAULTS } from './tuning';
 import type { Tuning } from './tuning';
-import { openingMapStart } from './camera';
+import { CameraRig, openingMapStart } from './camera';
+import { forkTargets } from './visibility';
+import type { SimulationState } from './simulation-state';
+import { sin, cos, hypot, exp, pow } from './deterministic-math';
 import { COIN_FLIGHT_TIME, COIN_LAUNCH_INTERVAL, MAX_COIN_FLIGHTS } from './coin-flight';
 import type { CoinFlight } from './coin-flight';
 import { aimDelta, recordAim, sampleAim, trackAim, TURRET, turretAim, turretMuzzle } from './turret';
@@ -102,7 +105,7 @@ export function encounters(seed: number, chunk: number, settings = DEFAULTS.enem
     { id: '0:1', kind: 'shooter', x: 298 + settings.patrolRange, phase: .6 / settings.firingRate, period: 3.2 / settings.firingRate },
   ];
   const random = (offset: number): number => hash(seed, chunk * 101 + offset) / 0x100000000;
-  const progress = 1 - Math.exp(-chunk / 14);
+  const progress = 1 - exp(-chunk / 14);
   const expectedCount = 2.6 + 2.3 * progress;
   const count = Math.floor(expectedCount) + Number(random(70) < expectedCount % 1);
   const shooterShare = .05 + .28 * progress;
@@ -247,7 +250,7 @@ export function hazardPose(hazard: Encounter, time: number, settings = DEFAULTS.
     const facing = returning ? (side === 1 ? -1 : 1) : side;
     if (age < jumpers.jiggleDuration) {
       const t = age / jumpers.jiggleDuration;
-      return { x: hazard.x + start + JUMPER_JIGGLE * Math.sin(t * Math.PI * 6) * Math.sin(t * Math.PI), y: 0, angle: phase, active: true, frame: 'ready', spriteFrame, facing };
+      return { x: hazard.x + start + JUMPER_JIGGLE * sin(t * Math.PI * 6) * sin(t * Math.PI), y: 0, angle: phase, active: true, frame: 'ready', spriteFrame, facing };
     }
     if (age < jumpers.jiggleDuration + timing.flight) {
       const t = (age - jumpers.jiggleDuration) / timing.flight;
@@ -256,10 +259,10 @@ export function hazardPose(hazard: Encounter, time: number, settings = DEFAULTS.
     return { x: hazard.x + end, y: 0, angle: phase, active: true, frame: 'idle', spriteFrame, facing };
   }
   return {
-    x: hazard.x + (hazard.kind === 'patrol' ? Math.sin(phase) * settings.patrolRange : 0),
-    y: hazard.kind === 'spinner' ? settings.spinnerHeight + Math.sin(phase * 0.5) * settings.spinnerBob : 0,
+    x: hazard.x + (hazard.kind === 'patrol' ? sin(phase) * settings.patrolRange : 0),
+    y: hazard.kind === 'spinner' ? settings.spinnerHeight + sin(phase * 0.5) * settings.spinnerBob : 0,
     angle: phase,
-    active: hazard.kind !== 'gate' || Math.sin(phase) > -0.35,
+    active: hazard.kind !== 'gate' || sin(phase) > -0.35,
   };
 }
 
@@ -293,6 +296,7 @@ function sweptContact(ax: number, ay: number, bx: number, by: number, halfWidth:
 
 export class Simulation {
   readonly seed: number;
+  readonly camera = new CameraRig();
   readonly mapStart: number;
   player: Player = { x: 64, y: 0, vy: 0, grounded: true, health: MAX_HEALTH, invulnerable: 0, facing: 1 };
   branches: Branch[] = [{ id: 0, forkX: 0, forkBase: 0, covered: new Set(), staged: new Set(), converted: new Set() }];
@@ -366,6 +370,7 @@ export class Simulation {
     private readonly collectibleSource: CollectibleSource = collectibles,
   ) {
     this.seed = seed;
+    this.camera.reset(config.camera);
     this.mapStart = openingMapStart(config.camera);
     this.openingScreenWidth = 480 / config.camera.startZoom;
     this.collectibleConfig = structuredClone(config);
@@ -374,9 +379,100 @@ export class Simulation {
   }
 
   clone(): Simulation {
-    const { encounterSource, pathCoinSource, collectibleSource, ...state } = this;
+    const { encounterSource, pathCoinSource, collectibleSource, camera, ...state } = this;
     // Clone the whole graph together so spatial indexes retain object identity.
-    return Object.assign(new Simulation(this.seed, this.config, encounterSource, pathCoinSource, collectibleSource), structuredClone(state));
+    const clone = Object.assign(new Simulation(this.seed, this.config, encounterSource, pathCoinSource, collectibleSource), structuredClone(state));
+    Object.assign(clone.camera, camera);
+    return clone;
+  }
+
+  checkpoint(): SimulationState {
+    const refs = <K, T extends { id: string }>(map: Map<K, Set<T>>): [K, string[]][] =>
+      [...map].map(([key, values]) => [key, [...values].map(value => value.id)]);
+    return structuredClone({
+      version: 1, seed: this.seed, camera: { ...this.camera }, player: this.player,
+      branches: this.branches.map(branch => ({ ...branch, covered: [...branch.covered], staged: [...branch.staged], converted: [...branch.converted] })),
+      coins: [...this.coins.values()], shots: [...this.shots.values()], coinFlights: this.coinFlights, coinImpacts: this.coinImpacts,
+      awarded: [...this.awarded], mergeCommits: [...this.mergeCommits].map(([id, commits]) => [id, [...commits]]),
+      bursts: this.bursts, jumpParticles: this.jumpParticles,
+      time: this.time, realTime: this.realTime, maxX: this.maxX, direction: this.direction, axis: this.axis, coinCount: this.coinCount,
+      transition: this.transition, paused: this.paused, gameOver: this.gameOver, tutorial: this.tutorial,
+      nextBranch: this.nextBranch, held: this.held, firstConvertedDepth: [...this.firstConvertedDepth],
+      shotBuckets: refs(this.shotBuckets), branchShots: refs(this.branchShots), sourceShots: refs(this.sourceShots),
+      orphanedShots: [...this.orphanedShots].map(shot => shot.id), detachedShots: [...this.detachedShots].map(shot => shot.id),
+      turretAims: [...this.turretAims], nextAimRevision: this.nextAimRevision,
+      coinBuckets: refs(this.coinBuckets), coinCells: refs(this.coinCells), coinPhysicsCount: this.coinPhysicsCount, coinPairChecks: this.coinPairChecks,
+      branchCoins: refs(this.branchCoins), coinOrigins: [...this.coinOrigins].map(([origin, copies]) => [origin, [...copies].map(([branch, coin]) => [branch, coin.id])]),
+      claimedCoinOrigins: [...this.claimedCoinOrigins], departingSwitchBodies: [...this.departingSwitchBodies],
+      pendingCoinPickups: [...this.pendingCoinPickups].map(coin => coin.id), pathCoinChunks: [...this.pathCoinChunks].map(([id, chunks]) => [id, [...chunks]]),
+      nextCoinCopy: this.nextCoinCopy, nextCoinLaunch: this.nextCoinLaunch, mergeCombo: this.mergeCombo, mergeWait: this.mergeWait,
+      comboFlourished: this.comboFlourished, mergeBlocked: this.mergeBlocked, jumpFlight: this.jumpFlight,
+      shakeAt: this.shakeAt, branchLimitAt: this.branchLimitAt, pushVelocity: this.pushVelocity, airJumpReady: this.airJumpReady,
+      nextJumpParticle: this.nextJumpParticle, trailCarry: this.trailCarry,
+      worldCollectibles: [...this.worldCollectibles.values()], claimedCollectibles: [...this.claimedCollectibles], spawnedHearts: [...this.spawnedHearts],
+      copilotUntil: this.copilotUntil, copilotStarted: this.copilotStarted, damageImmunity: this.damageImmunity, magnetActive: this.magnetActive,
+    });
+  }
+
+  static restoreCheckpoint(checkpoint: SimulationState): Simulation {
+    const s = structuredClone(checkpoint), game = new Simulation(s.seed);
+    const map = <K, V>(target: Map<K, V>, entries: Iterable<readonly [K, V]>): void => {
+      target.clear();
+      for (const [key, value] of entries) {
+        if (target.has(key)) throw new Error('Duplicate checkpoint index');
+        target.set(key, value);
+      }
+    };
+    const set = <T>(target: Set<T>, values: Iterable<T>): void => {
+      target.clear();
+      for (const value of values) {
+        if (target.has(value)) throw new Error('Duplicate checkpoint reference');
+        target.add(value);
+      }
+    };
+    const lookup = <T>(store: Map<string, T>, id: string): T => {
+      const item = store.get(id);
+      if (!item) throw new Error(`Unknown checkpoint reference: ${id}`);
+      return item;
+    };
+    const refs = <K, T>(target: Map<K, Set<T>>, entries: [K, string[]][], store: Map<string, T>): void =>
+      map(target, entries.map(([key, ids]) => {
+        const values = new Set<T>();
+        set(values, ids.map(id => lookup(store, id)));
+        return [key, values];
+      }));
+    Object.assign(game.camera, s.camera);
+    Object.assign(game, {
+      player: s.player, time: s.time, realTime: s.realTime, maxX: s.maxX, direction: s.direction, axis: s.axis, coinCount: s.coinCount,
+      transition: s.transition, paused: s.paused, gameOver: s.gameOver, tutorial: s.tutorial, nextBranch: s.nextBranch, held: s.held,
+      nextAimRevision: s.nextAimRevision, coinPhysicsCount: s.coinPhysicsCount, coinPairChecks: s.coinPairChecks,
+      nextCoinCopy: s.nextCoinCopy, nextCoinLaunch: s.nextCoinLaunch, mergeCombo: s.mergeCombo, mergeWait: s.mergeWait,
+      comboFlourished: s.comboFlourished, mergeBlocked: s.mergeBlocked, jumpFlight: s.jumpFlight,
+      shakeAt: s.shakeAt, branchLimitAt: s.branchLimitAt, pushVelocity: s.pushVelocity, airJumpReady: s.airJumpReady,
+      nextJumpParticle: s.nextJumpParticle, trailCarry: s.trailCarry, copilotUntil: s.copilotUntil, copilotStarted: s.copilotStarted, magnetActive: s.magnetActive,
+    });
+    if (!s.branches.length || s.branches[0]!.id !== 0 || new Set(s.branches.map(b => b.id)).size !== s.branches.length) throw new Error('Invalid checkpoint branches');
+    game.branches = s.branches.map(b => ({ ...b, covered: new Set(b.covered), staged: new Set(b.staged), converted: new Set(b.converted) }));
+    map(game.coins, s.coins.map(coin => [coin.id, coin]));
+    map(game.shots, s.shots.map(shot => [shot.id, shot]));
+    game.coinFlights.push(...s.coinFlights); game.coinImpacts.push(...s.coinImpacts);
+    game.bursts.push(...s.bursts); game.jumpParticles.push(...s.jumpParticles);
+    set(game.awarded, s.awarded);
+    map(game.mergeCommits, s.mergeCommits.map(([id, commits]) => [id, new Map(commits)]));
+    map(game.firstConvertedDepth, s.firstConvertedDepth);
+    refs(game.shotBuckets, s.shotBuckets, game.shots); refs(game.branchShots, s.branchShots, game.shots); refs(game.sourceShots, s.sourceShots, game.shots);
+    set(game.orphanedShots, s.orphanedShots.map(id => lookup(game.shots, id)));
+    set(game.detachedShots, s.detachedShots.map(id => lookup(game.shots, id)));
+    map(game.turretAims, s.turretAims);
+    refs(game.coinBuckets, s.coinBuckets, game.coins); refs(game.coinCells, s.coinCells, game.coins); refs(game.branchCoins, s.branchCoins, game.coins);
+    map(game.coinOrigins, s.coinOrigins.map(([origin, copies]) => [origin, new Map(copies.map(([branch, id]) => [branch, lookup(game.coins, id)]))]));
+    set(game.claimedCoinOrigins, s.claimedCoinOrigins); map(game.departingSwitchBodies, s.departingSwitchBodies);
+    set(game.pendingCoinPickups, s.pendingCoinPickups.map(id => lookup(game.coins, id)));
+    map(game.pathCoinChunks, s.pathCoinChunks.map(([id, chunks]) => [id, new Set(chunks)]));
+    map(game.worldCollectibles, s.worldCollectibles.map(item => [item.id, item]));
+    set(game.claimedCollectibles, s.claimedCollectibles); set(game.spawnedHearts, s.spawnedHearts);
+    game.damageImmunity.push(...s.damageImmunity);
+    return game;
   }
 
   get copilotRemaining(): number {
@@ -466,11 +562,11 @@ export class Simulation {
     const previous = this.shots.get(`${source}/${window.cycle - 1}`);
     const atBirth = previous && Math.abs(previous.birth - time) < 1e-9 ? previous : null;
     const aim = track && Math.abs(track.time - time) < 1e-9 ? track.aim :
-      atBirth ? { x: atBirth.vx / Math.hypot(atBirth.vx, atBirth.vy), y: atBirth.vy / Math.hypot(atBirth.vx, atBirth.vy) } :
+      atBirth ? { x: atBirth.vx / hypot(atBirth.vx, atBirth.vy), y: atBirth.vy / hypot(atBirth.vx, atBirth.vy) } :
         sampleAim(track?.samples ?? [], time) ??
         turretAim(pivot, { x: this.player.x, y: this.playerWorldY + PLAYER_HEIGHT / 2 }, { x: 0, y: 0 },
           this.config.enemies.shotSpeed, this.config.enemies.shotLife);
-    return { pivot, aim, muzzle: turretMuzzle(pivot, aim), charge: window.charge, nextShot: window.birth };
+    return { pivot, aim, muzzle: atBirth ? { x: atBirth.x, y: atBirth.y } : turretMuzzle(pivot, aim), charge: window.charge, nextShot: window.birth };
   }
   shooterMuzzle(depth: number, hazard: Encounter, time = this.time, age = this.transition?.age ?? 0): Vector {
     return this.turretPose(depth, hazard, time, age).muzzle;
@@ -486,7 +582,7 @@ export class Simulation {
   }
 
   private branchLift(age: number): number {
-    return 1 - (1 - Math.min(1, age / this.config.branches.liftDuration)) ** this.config.branches.liftEase;
+    return 1 - pow(1 - Math.min(1, age / this.config.branches.liftDuration), this.config.branches.liftEase);
   }
 
   private surfaceHeight(depth: number, x: number, parent: number, age: number): number {
@@ -495,7 +591,7 @@ export class Simulation {
     const full = branch.forkBase + (depth * this.lane - branch.forkBase) * Math.min(1, (x - branch.forkX) / this.unit);
     if (!this.transition || depth !== this.depth) return full;
     const t = Math.min(1, age / this.transitionDuration);
-    const lift = this.transition.kind === 'branch' ? this.branchLift(age) : 1 - t ** this.config.branches.collapseEase;
+    const lift = this.transition.kind === 'branch' ? this.branchLift(age) : 1 - pow(t, this.config.branches.collapseEase);
     return parent + (full - parent) * lift;
   }
 
@@ -540,6 +636,10 @@ export class Simulation {
   setPaused(paused: boolean): void {
     this.paused = paused;
     this.branchLimitAt = -Infinity;
+    this.resetInput();
+  }
+
+  resetInput(): void {
     this.direction = 0;
     this.held = { jump: false, branch: false, merge: false };
     this.endMergeHold();
@@ -693,7 +793,7 @@ export class Simulation {
   }
 
   coinY(coin: Coin): number {
-    return coin.y + (coin.kind === 'path' && !coin.attraction ? Math.sin(this.time * 2.6 + coin.phase) * 2 : 0);
+    return coin.y + (coin.kind === 'path' && !coin.attraction ? sin(this.time * 2.6 + coin.phase) * 2 : 0);
   }
 
   coinWorldY(coin: Coin): number {
@@ -724,10 +824,10 @@ export class Simulation {
       if (coin.collected || this.claimedCoinOrigins.has(coin.originId)) continue;
       if (this.realTime < (coin.magnetAt ?? -Infinity)) continue;
       const startX = coin.x, startY = this.coinWorldY(coin);
-      coin.attraction ??= { y: startY, speed: Math.hypot(coin.vx, coin.vy) };
+      coin.attraction ??= { y: startY, speed: hypot(coin.vx, coin.vy) };
       const speed = coin.attraction.speed = Math.min(720, coin.attraction.speed + 900 * dt);
       const dx = this.player.x - startX, dy = this.playerWorldY + PLAYER_HEIGHT / 2 - startY;
-      const distance = Math.hypot(dx, dy), travel = Math.min(distance, speed * dt);
+      const distance = hypot(dx, dy), travel = Math.min(distance, speed * dt);
       const x = startX + (distance ? dx / distance * travel : 0);
       const y = startY + (distance ? dy / distance * travel : 0);
       coin.attraction.y = y; coin.vx = (x - startX) / dt; coin.vy = (y - startY) / dt;
@@ -904,7 +1004,7 @@ export class Simulation {
       if (y <= COIN_REST_HEIGHT) {
         y = COIN_REST_HEIGHT;
         const slope = ground(coin, x + .5) - ground(coin, x - .5);
-        const length = Math.hypot(slope, 1), nx = -slope / length, ny = 1 / length;
+        const length = hypot(slope, 1), nx = -slope / length, ny = 1 / length;
         const velocity = coin.vx * nx + coin.vy * ny;
         if (velocity < 0) { coin.vx -= (1 + settings.bounce) * velocity * nx; coin.vy -= (1 + settings.bounce) * velocity * ny; }
         coin.vx *= settings.friction;
@@ -930,10 +1030,10 @@ export class Simulation {
             if (active.has(other) && coin.id > other.id || seen.has(other)) continue;
             seen.add(other);
             let dx = other.x - coin.x, dy = ground(other) + other.y - ground(coin) - coin.y;
-            const distance = Math.hypot(dx, dy);
+            const distance = hypot(dx, dy);
             if (distance >= 8.2) continue;
             if (distance < 1e-6) { dx = coin.id < other.id ? 1 : -1; dy = 0; }
-            const length = Math.hypot(dx, dy), nx = dx / length, ny = dy / length;
+            const length = hypot(dx, dy), nx = dx / length, ny = dy / length;
             const separation = (8.2 - distance) / 2;
             translate(coin, -nx * separation, -ny * separation);
             translate(other, nx * separation, ny * separation);
@@ -1023,7 +1123,7 @@ export class Simulation {
     const source = `${branch.id}/${hazard.id}`, span = end - start;
     const until = start + span * (stop ?? 1);
     const direction = (shot: Shot): Vector => {
-      const speed = Math.hypot(shot.vx, shot.vy);
+      const speed = hypot(shot.vx, shot.vy);
       return { x: shot.vx / speed, y: shot.vy / speed };
     };
     const oldPivot = this.shooterPivot(depth, hazard, start, oldAge);
@@ -1103,7 +1203,7 @@ export class Simulation {
       }
       const aim = aligned ? direction(previous) : track.aim;
       const { x, y } = turretMuzzle(pivot, aim);
-      if (Math.hypot(target.x - x, target.y - y) > this.attackRange) continue;
+      if (hypot(target.x - x, target.y - y) > this.attackRange) continue;
       const shot: Shot = previous ?? {
         id, branchId: branch.id, sourceId: hazard.id, birth, x, y,
         vx: aim.x * this.config.enemies.shotSpeed, vy: aim.y * this.config.enemies.shotSpeed,
@@ -1111,7 +1211,7 @@ export class Simulation {
       // Only a genuine rebirth can change a recorded ray after divergent branch geometry.
       if (previous) {
         this.unindexShot(shot);
-        const speed = Math.hypot(shot.vx, shot.vy);
+        const speed = hypot(shot.vx, shot.vy);
         if (!aligned) { shot.vx = aim.x * speed; shot.vy = aim.y * speed; }
         shot.x = x; shot.y = y; shot.retired = false; this.orphanedShots.delete(shot);
       }
@@ -1163,10 +1263,10 @@ export class Simulation {
       const angle = i * 2.399 + random * Math.PI * 2;
       if (this.jumpParticles.length === MAX_JUMP_PARTICLES) this.jumpParticles.shift();
       this.jumpParticles.push({
-        id, kind, x: x + Math.cos(angle) * settings.spread / 2,
-        y: y + 1 + Math.sin(angle) * settings.spread / 4,
-        vx: Math.cos(angle) * settings.speed * (kind === 'trail' ? .3 : 1),
-        vy: kind === 'trail' ? -settings.speed : Math.sin(angle) * settings.speed * .6 - settings.speed * .2,
+        id, kind, x: x + cos(angle) * settings.spread / 2,
+        y: y + 1 + sin(angle) * settings.spread / 4,
+        vx: cos(angle) * settings.speed * (kind === 'trail' ? .3 : 1),
+        vy: kind === 'trail' ? -settings.speed : sin(angle) * settings.speed * .6 - settings.speed * .2,
         bornAt: this.realTime, life: settings.life, size: settings.size,
       });
     }
@@ -1195,7 +1295,7 @@ export class Simulation {
     if (fork && input.merge) { this.endMergeHold(); this.mergeBlocked = true; }
     const merge = input.merge && !this.mergeBlocked && (!this.held.merge || this.mergeWait === 0);
     this.held = { jump: input.jump, branch: input.branch, merge: input.merge };
-    if (fork) this.branch(input.forkTargets);
+    if (fork) this.branch(input.forkTargets ?? forkTargets(this));
     else if (merge) this.merge();
     if (jump && (this.player.grounded || this.airJumpReady)) {
       const airborne = !this.player.grounded;
@@ -1476,5 +1576,7 @@ export class Simulation {
       this.trailCarry -= count;
       this.emitJumpParticles('trail', count, this.player.x, this.playerWorldY);
     } else this.trailCarry = 0;
+    this.camera.update(dt, { x: this.player.x, ground: this.playerWorldY - this.player.y,
+      axis: this.axis, depth: this.depth, physicalDepth: this.currentDepth, mapStart: this.mapStart }, this.config.camera);
   }
 }
