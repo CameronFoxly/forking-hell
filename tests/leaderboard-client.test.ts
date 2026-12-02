@@ -62,6 +62,46 @@ function service(options: { loseFirstChunk?: boolean; qualifies?: boolean } = {}
 const neutral = { move: 0 as const, jump: false, branch: false, merge: false };
 
 describe('leaderboard client', () => {
+  it.each([
+    ['SERVICE_BUDGET_EXHAUSTED', 'Server limit reached.', true],
+    ['INVALID_CAPABILITY', 'authorization was lost', false],
+    ['INVALID_REPLAY', 'could not be verified', false],
+    ['NETWORK', 'Could not connect to high scores', false],
+  ])('preserves %s as a distinct preparation fallback without late promotion', async (code, message, capacityLimited) => {
+    const fetch = vi.fn(async () => Response.json({ ok: false, error: { code, retryable: false },
+      meta: { requestId: 'limit', serverTime: new Date().toISOString() } }, { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    const online = client();
+    expect(await online.prepare()).toBe(null);
+    expect(online.state).toMatchObject({ phase: 'local', capacityLimited, message: expect.stringContaining(message) });
+    online.start(true, false); online.step(neutral); online.end();
+    await vi.advanceTimersByTimeAsync(1000000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends only online eligibility on capacity exhaustion, including stale board reads', async () => {
+    service();
+    const online = client();
+    await online.prepare(); online.start(true, false);
+    await vi.waitFor(() => expect(online.state.phase).toBe('online'));
+    const board = { boardId: 'global-v1', ruleset: RANKED_RULES.id, boardRevision: '0',
+      updatedAt: new Date().toISOString(), rows: [] };
+    vi.stubGlobal('fetch', async () => Response.json({ ok: true, data: board,
+      meta: { requestId: 'board', serverTime: new Date().toISOString() } }));
+    await online.board();
+    const fetch = vi.fn(async () => Response.json({ ok: false,
+      error: { code: 'SERVICE_BUDGET_EXHAUSTED', retryable: false },
+      meta: { requestId: 'limit', serverTime: new Date().toISOString() } }, { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    for (let i = 0; i < 600; i++) online.step(neutral);
+    await vi.waitFor(() => expect(online.state.capacityLimited).toBe(true));
+    expect(online.state.message).toContain('Try again later');
+    expect(await online.board(true)).toMatchObject({ stale: true, message: 'Server limit reached. Try again later.' });
+    online.end();
+    await vi.advanceTimersByTimeAsync(1000000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('prepares before play, retains no score authority and records ordered zero-tick events', async () => {
     const backend = service(), online = client();
     expect(await online.prepare()).toBe(11);

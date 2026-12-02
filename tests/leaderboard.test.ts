@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RankedReplay, ReplayRecorder, inspectReplayChunk } from '../src/replay';
 import { digest, packCheckpoint, strictJson, unpackCheckpoint } from '../server/transport';
-import { capabilityDigest, handlePrivateRequest } from '../server/leaderboard';
+import { capabilityDigest, databaseClient, handlePrivateRequest } from '../server/leaderboard';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('private leaderboard transport', () => {
+  it('bounds outgoing checkpoint RPC bodies before spending the prepaid wire envelope', async () => {
+    const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+    const rpc = databaseClient({ url: 'https://test.invalid', serviceKey: 'test-key', board: 'global-v1' });
+    await expect(rpc('commit', { checkpoint: 'x'.repeat(18_000_001) })).rejects.toMatchObject({ code: 'VERIFIER_CAPACITY' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it('preserves canonical checkpoints, sentinels and hashes through both encodings', async () => {
     const replay = new RankedReplay(11), recorder = new ReplayRecorder();
     for (let tick = 0; tick < 600; tick++) recorder.step({ move: 0, jump: tick % 60 < 30, branch: tick % 90 === 0, merge: false });

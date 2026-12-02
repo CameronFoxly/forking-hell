@@ -19,7 +19,7 @@ import './style.css';
 import { DEFAULTS, isDefaultTuning, tuningDocument } from './tuning';
 import { mountTuningPanel } from './tuning-panel';
 import { LESSONS, TutorialDemo } from './tutorial';
-import { LeaderboardClient, LEADERBOARD_URL } from './leaderboard-client';
+import { LeaderboardClient, LEADERBOARD_URL, leaderboardFailureMessage } from './leaderboard-client';
 import type { RankedState } from './leaderboard-client';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -95,6 +95,7 @@ try {
 const ranked = new LeaderboardClient(import.meta.env.VITE_LEADERBOARD_URL ?? LEADERBOARD_URL, updateRankedUi);
 function updateRankedUi(state: RankedState): void {
   const wasFocused = nicknameForm.contains(document.activeElement);
+  if (state.capacityLimited) notify(state.message);
   element('ranked-status').textContent = state.message;
   element('ranked-menu-status').textContent = state.phase === 'prepared' ? 'Online scores ready' :
     state.phase === 'preparing' ? 'Connecting...' : state.phase === 'local' ? 'Local best only' : '';
@@ -126,10 +127,10 @@ async function refreshLeaderboard(force = false): Promise<void> {
       tr.append(name, credits); return tr;
     }));
     element('leaderboard-table').hidden = board.data.rows.length === 0;
-    element('leaderboard-status').textContent = board.stale ? 'Last loaded board. Could not refresh.' :
+    element('leaderboard-status').textContent = board.stale ? `Last loaded board. ${board.message ?? 'Could not refresh.'}` :
       board.data.rows.length ? '' : 'No scores yet.';
-  } catch {
-    element('leaderboard-status').textContent = 'High scores are unavailable. Try again.';
+  } catch (error) {
+    element('leaderboard-status').textContent = leaderboardFailureMessage(error);
   } finally { refresh.disabled = false; }
 }
 function openLeaderboard(): void {

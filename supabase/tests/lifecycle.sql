@@ -47,8 +47,8 @@ begin
   if jsonb_array_length(public.fh_leaderboard_rpc('board','{"board":"global-v1"}'::jsonb)->'rows')<>0
     then raise exception 'Diagnostics appeared on the launch board'; end if;
   update leaderboard_private.boards set public_admission=true,verification=true,publication=true where id='global-v1';
-  if public.fh_leaderboard_rpc('prepare',request||jsonb_build_object('board','global-v1'))->>'error' is distinct from 'SERVICE_UNAVAILABLE'
-    then raise exception 'Unknown organization headroom admitted a public run'; end if;
+  if public.fh_leaderboard_rpc('prepare',request||jsonb_build_object('board','global-v1','id',gen_random_uuid()))->'head'->>'status' is distinct from 'prepared'
+    then raise exception 'Automatic budget admission still requires manual attestation'; end if;
 end;
 $$;
 rollback;

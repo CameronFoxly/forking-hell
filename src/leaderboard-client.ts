@@ -2,13 +2,13 @@ import { ReplayRecorder, inspectReplayChunk } from './replay';
 import { RANKED_RULES } from './ranked-rules';
 import type { Input } from './simulation';
 import { boardData, capabilityPattern, chunkData, finishedData, normalizeNickname, preparedData, publishedData,
-  responseData, runData, uuidPattern } from './leaderboard-protocol';
+  responseData, runData, uuidPattern, capacityMessage, isLeaderboardCapacity } from './leaderboard-protocol';
 import type { Board } from './leaderboard-protocol';
 
 export const LEADERBOARD_URL = 'https://detgnlgsdehntggaakxn.supabase.co/functions/v1/leaderboard/v1';
 export type RankedState = { phase: 'preparing' | 'prepared' | 'connecting' | 'online' | 'finishing' | 'qualified' |
   'publishing' | 'published' | 'cutoff-changed' | 'unqualified' | 'local' | 'skipped';
-  message: string; aiCredits?: number; nickname?: string };
+  message: string; capacityLimited?: boolean; aiCredits?: number; nickname?: string };
 type Authority = ReturnType<typeof runData>;
 type Reply = { data: unknown; serverTime: number; receivedAt: number; elapsed: number; etag: string | null; unchanged: boolean };
 type Run = { id: string; token: string; abort: AbortController; authority: Authority; deadline: number; renewAt: number;
@@ -17,6 +17,11 @@ type Run = { id: string; token: string; abort: AbortController; authority: Autho
 class ApiFailure extends Error {
   constructor(readonly code: string, readonly retryable = false, readonly delay = 1000) { super(code); }
 }
+export function leaderboardFailureMessage(error: unknown): string {
+  return error instanceof ApiFailure && isLeaderboardCapacity(error.code) ?
+    'Server limit reached. Try again later.' : 'High scores are unavailable. Try again later.';
+}
+type BoardReply = { data: Board; stale: boolean; message?: string };
 const now = () => performance.now();
 const hash = async (value: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))]
   .map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -28,7 +33,7 @@ export class LeaderboardClient {
   private generation = 0;
   private timer?: ReturnType<typeof setInterval>;
   private cachedBoard?: { data: Board; etag: string | null; fetchedAt: number };
-  private boardRequest?: Promise<{ data: Board; stale: boolean }>;
+  private boardRequest?: Promise<BoardReply>;
   private boardVersion = 0;
 
   constructor(private readonly endpoint: string, private readonly changed: (state: RankedState) => void = () => {}) {}
@@ -36,11 +41,15 @@ export class LeaderboardClient {
   private setState(state: RankedState): void { this.state = state; this.changed(state); }
   private local(code: string): void {
     this.leave();
-    const message = code === 'RUN_EXPIRED' ? 'Online run expired. Your local best is kept.' :
+    const capacityLimited = isLeaderboardCapacity(code);
+    const message = capacityLimited ? capacityMessage :
+      code === 'RUN_EXPIRED' ? 'Online run expired. Your local best is kept.' :
+      code === 'INVALID_CAPABILITY' || code === 'RUN_REVOKED' ? 'Online run authorization was lost. This score stays local.' :
       code === 'INVALID_REPLAY' ? 'This run could not be verified. Your local best is kept.' :
+      code === 'NETWORK' ? 'Could not connect to high scores. Your local best is kept.' :
       code === 'BACKLOG' ? 'Connection fell behind. This score stays local.' :
       code === 'CUSTOM_RULES' ? 'Custom runs stay local.' : 'Online scores unavailable. Your local best is kept.';
-    this.setState({ phase: 'local', message });
+    this.setState({ phase: 'local', message, capacityLimited });
   }
   leave(): void {
     this.generation++;
@@ -102,6 +111,7 @@ export class LeaderboardClient {
     const generation = this.generation, abort = new AbortController(), deadline = now() + 4000;
     this.preparation = abort;
     this.setState({ phase: 'preparing', message: 'Connecting to high scores...' });
+    let failureCode = 'UNAVAILABLE';
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const reply = await this.request('/runs/prepare', { body: JSON.stringify({ protocol: 1, ruleset: RANKED_RULES.id }),
@@ -124,12 +134,14 @@ export class LeaderboardClient {
         return data.seed;
       } catch (error) {
         if (generation !== this.generation) return null;
-        if (!(error instanceof ApiFailure) || !error.retryable || attempt === 1 || now() + error.delay + 250 >= deadline) break;
+        failureCode = error instanceof ApiFailure ? error.code : 'BAD_RESPONSE';
+        if (!(error instanceof ApiFailure) || isLeaderboardCapacity(error.code) || !error.retryable ||
+          attempt === 1 || now() + error.delay + 250 >= deadline) break;
         await new Promise(resolve => setTimeout(resolve, Math.min(error.delay, 1000)));
         if (generation !== this.generation) return null;
       }
     }
-    this.local('UNAVAILABLE');
+    this.local(failureCode);
     return null;
   }
 
@@ -254,7 +266,7 @@ export class LeaderboardClient {
       run.failures = 0; run.retryAt = 0;
     } catch (error) {
       if (run !== this.run) return;
-      if (error instanceof ApiFailure && error.retryable) {
+      if (error instanceof ApiFailure && error.retryable && !isLeaderboardCapacity(error.code)) {
         run.failures++;
         run.retryAt = now() + Math.max(error.delay, Math.min(8000, 1000 * 2 ** Math.min(run.failures - 1, 3)));
         if (run.ended) this.setState({ ...this.state, message: 'Waiting for the score service...' });
@@ -265,7 +277,7 @@ export class LeaderboardClient {
     }
   }
 
-  async board(force = false): Promise<{ data: Board; stale: boolean }> {
+  async board(force = false): Promise<BoardReply> {
     if (!force && this.cachedBoard && now() - this.cachedBoard.fetchedAt < 30000) return { data: this.cachedBoard.data, stale: false };
     if (this.boardRequest) return this.boardRequest;
     const version = this.boardVersion;
@@ -282,7 +294,7 @@ export class LeaderboardClient {
         }
         return { data: this.cachedBoard!.data, stale: version !== this.boardVersion };
       } catch (error) {
-        if (this.cachedBoard) return { data: this.cachedBoard.data, stale: true };
+        if (this.cachedBoard) return { data: this.cachedBoard.data, stale: true, message: leaderboardFailureMessage(error) };
         throw error;
       } finally { this.boardRequest = undefined; }
     })();

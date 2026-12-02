@@ -3,7 +3,7 @@ import { RANKED_RULES } from '../src/ranked-rules';
 import { choice, integer, nullable, object, text } from '../src/replay-format';
 import { boundedBytes, digest, packCheckpoint, strictJson, unpackCheckpoint } from './transport';
 import type { StoredCheckpoint } from './transport';
-import { capabilityPattern, uuidPattern } from '../src/leaderboard-protocol';
+import { capabilityPattern, isLeaderboardCapacity, uuidPattern } from '../src/leaderboard-protocol';
 export { capabilityPattern, uuidPattern } from '../src/leaderboard-protocol';
 
 type Head = { status: string; nextSequence: number; tick: number; lastChunkHash: string | null };
@@ -22,6 +22,7 @@ export const statuses: Record<string, number> = {
   TOO_EARLY: 425, RUN_STATE: 409, HEAD_MISMATCH: 409, SEQUENCE_CONFLICT: 409, PUBLICATION_DECIDED: 409,
   FENCE_LOST: 409, VERIFICATION_BUSY: 503, RECEIPT_UNAVAILABLE: 503, VERIFIER_CAPACITY: 503, SERVICE_UNAVAILABLE: 503,
   RATE_LIMITED: 429, ADMISSION_BUSY: 503, PREPARE_ALREADY_ISSUED: 409, RULESET_MISMATCH: 409, RUN_REVOKED: 410,
+  SERVICE_BUDGET_EXHAUSTED: 503,
   NOT_FOUND: 404, METHOD_NOT_ALLOWED: 405, UNSUPPORTED_MEDIA_TYPE: 415, ORIGIN_NOT_ALLOWED: 403,
 };
 export class ServiceFailure extends Error {
@@ -37,7 +38,7 @@ export async function capabilityDigest(runId: string, token: string): Promise<st
 
 export function serviceError(code: string) {
   const status = statuses[code] ?? 503;
-  const retryable = status >= 500 || status === 429 || status === 425 || code === 'FENCE_LOST';
+  const retryable = !isLeaderboardCapacity(code) && (status >= 500 || status === 429 || status === 425 || code === 'FENCE_LOST');
   return { code, message: code, retryable, ...(retryable ? { retryAfterMs: status === 429 ? 15000 : 1000 } : {}) };
 }
 
@@ -45,6 +46,8 @@ export function databaseClient(env: DatabaseEnvironment, metrics: RpcMetric[] = 
   return async (op: string, args: Record<string, unknown>): Promise<RpcReply> => {
     const start = performance.now();
     const body = JSON.stringify(op === 'metrics' ? {} : { p_op: op, p: { ...args, ...(env.board ? { board: env.board } : {}) } });
+    const requestBytes = new TextEncoder().encode(body).length;
+    if (requestBytes > RANKED_RULES.checkpointBytes * 2 + 65536) throw new ServiceFailure('VERIFIER_CAPACITY');
     const procedure = op === 'metrics' ? 'fh_private_metrics' : env.board ? 'fh_leaderboard_rpc' : 'fh_private_rpc';
     const response = await fetch(`${env.url}/rest/v1/rpc/${procedure}`, {
       method: 'POST', headers: { authorization: `Bearer ${env.serviceKey}`, apikey: env.serviceKey,
@@ -54,7 +57,7 @@ export function databaseClient(env: DatabaseEnvironment, metrics: RpcMetric[] = 
     if (!response.body) throw new ServiceFailure('DATABASE_FAILURE');
     const bytes = await boundedBytes(response.body, response.ok ? RANKED_RULES.checkpointBytes * 2 + 65536 : 8192);
     const encoding = response.headers.get('content-encoding'), length = response.headers.get('content-length');
-    metrics.push({ op, ms: performance.now() - start, requestBytes: new TextEncoder().encode(body).length,
+    metrics.push({ op, ms: performance.now() - start, requestBytes,
       jsonBytes: bytes.length, status: response.status, contentEncoding: encoding,
       wireBodyBytes: !encoding || encoding === 'identity' ? bytes.length : length && /^\d+$/.test(length) ? Number(length) : null });
     if (!response.ok) throw new ServiceFailure('DATABASE_FAILURE');
@@ -69,13 +72,13 @@ export async function handlePrivateRequest(request: Request, env: PrivateEnviron
   const requestId = crypto.randomUUID(), metrics: RpcMetric[] = [];
   let computeMs = 0, compressionMs = 0, decompressionMs = 0, replayed = false, checkpointHash: string | null = null;
   let decodedBytes = 0, storedBytes = 0;
-  const respond = (data: unknown, status = 200) => {
+  const respond = (data: unknown, status = 200, retryAfterMs?: number) => {
     env.report?.({ rpc: metrics, computeMs, compressionMs, decompressionMs });
     return Response.json({
     ...(status < 400 ? { ok: true, data } : { ok: false, error: data }),
     meta: { requestId, serverTime: new Date().toISOString() },
     ...(!env.board ? { metrics: { rpc: metrics, computeMs, compressionMs, decompressionMs, replayed, checkpointHash, decodedBytes, storedBytes } } : {}),
-  }, { status, headers: { 'cache-control': 'no-store', ...(status === 425 || status === 429 || status >= 500 ? { 'retry-after': status === 429 ? '15' : '1' } : {}) } });
+  }, { status, headers: { 'cache-control': 'no-store', ...(retryAfterMs ? { 'retry-after': String(retryAfterMs / 1000) } : {}) } });
   };
   const rpc = databaseClient(env, metrics);
 
@@ -158,6 +161,7 @@ export async function handlePrivateRequest(request: Request, env: PrivateEnviron
   } catch (error) {
     const code = error instanceof ServiceFailure ? error.code : 'SERVICE_UNAVAILABLE';
     if (!(error instanceof ServiceFailure)) console.error('fh_private_internal_failure');
-    return respond(serviceError(code), statuses[code] ?? 503);
+    const failure = serviceError(code);
+    return respond(failure, statuses[code] ?? 503, failure.retryAfterMs);
   }
 }

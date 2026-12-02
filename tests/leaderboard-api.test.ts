@@ -125,4 +125,19 @@ describe('production leaderboard API', () => {
     expect((await response.json()).error).toMatchObject({ code: 'SERVICE_UNAVAILABLE', retryable: true });
     expect(JSON.stringify(events)).not.toContain(env.serviceKey);
   });
+
+  it('reports exhausted budgets on public and replay routes without a speculative retry time', async () => {
+    const fetch = vi.fn(async () => Response.json({ error: 'SERVICE_BUDGET_EXHAUSTED' }));
+    vi.stubGlobal('fetch', fetch);
+    const recorder = new ReplayRecorder(); recorder.effects(true);
+    for (const request of [new Request(`${base}/board`),
+      post(`/runs/${id}/chunks`, recorder.drain()[0]!, { 'x-run-capability': token, 'x-previous-chunk-hash': 'none' })]) {
+      const response = await handleLeaderboardRequest(request, env);
+      expect(response.status).toBe(503);
+      expect(response.headers.has('retry-after')).toBe(false);
+      expect((await response.json()).error).toEqual({ code: 'SERVICE_BUDGET_EXHAUSTED',
+        message: 'SERVICE_BUDGET_EXHAUSTED', retryable: false });
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });
