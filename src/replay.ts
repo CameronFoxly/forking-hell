@@ -38,6 +38,19 @@ function keysInput(keys: number): Input {
     jump: !!(keys & 4), jumpPressed: !!(keys & 8), branch: !!(keys & 16), merge: !!(keys & 32) };
 }
 
+export function inspectReplayChunk(source: string) {
+  const batch = chunk(parseBounded(source, RULES.chunkBytes));
+  if (batch.ruleset !== RULES.id) throw new Error('Replay sequence or ruleset mismatch');
+  if (!batch.commands.length) throw new Error('Empty replay chunk');
+  let endTick = batch.startTick;
+  for (const cmd of batch.commands) {
+    if (cmd.tick !== endTick) throw new Error('Replay tick gap');
+    if (cmd.op === 'step') { keysInput(cmd.keys); endTick += cmd.count; }
+    if (!Number.isSafeInteger(endTick) || endTick - batch.startTick > RULES.chunkTicks) throw new Error('Replay tick budget exceeded');
+  }
+  return { batch, endTick };
+}
+
 export class ReplayRecorder {
   private tick = 0;
   private startTick = 0;
@@ -120,15 +133,8 @@ export class RankedReplay {
   }
 
   apply(source: string): string {
-    const batch = chunk(parseBounded(source, RULES.chunkBytes));
+    const { batch } = inspectReplayChunk(source);
     if (batch.ruleset !== RULES.id || batch.startTick !== this.tick || batch.sequence !== this.sequence) throw new Error('Replay sequence or ruleset mismatch');
-    if (!batch.commands.length) throw new Error('Empty replay chunk');
-    let cursor = this.tick;
-    for (const cmd of batch.commands) {
-      if (cmd.tick !== cursor) throw new Error('Replay tick gap');
-      if (cmd.op === 'step') { keysInput(cmd.keys); cursor += cmd.count; }
-      if (!Number.isSafeInteger(cursor) || cursor - this.tick > RULES.chunkTicks) throw new Error('Replay tick budget exceeded');
-    }
     const trial = new RankedReplay(this.simulation.seed);
     trial.simulation = this.simulation.clone();
     freezeRules(trial.simulation.config);

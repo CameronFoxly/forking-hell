@@ -1,5 +1,41 @@
 # Validation
 
+## Private leaderboard transactions (not released)
+
+The reusable backend slice adds service-only fenced claim/commit/reject/release, immutable input receipts, sliding capability renewal, completion-ordered top-ten publication, bounded cleanup, and lossless checkpoint transport. Public admission is constrained off. There is no public preparation, board endpoint, browser integration or UI; the game, Pages build and itch release are unchanged.
+
+A 772.9-second experiment in the designated Supabase Free project completed **132 Edge requests and 102 exact checkpoint matches**: two 24-chunk identity/gzip cycles plus two real terminal replays. The inputs come from the previously frozen legal journey, not another frontier search. Both regions replay the same states, up to 235,602 decoded bytes. The separately retained runnable verifier also reproduces the terminal state in local Deno. Extracting the shared chunk preflight changes the source-derived ruleset identity; the builder explicitly retags recorded chunk headers and verifies the entire unchanged original simulation state.
+
+| Transport / Edge region | Median complete handler wall time | p95 | Maximum |
+|---|---:|---:|---:|
+| Identity / us-west-1 | 1,002ms | 1,639ms | 1,848ms |
+| Identity / us-east-1 | 300ms | 414ms | 1,102ms |
+| Gzip-base64 / us-west-1 | 870ms | 1,420ms | 1,504ms |
+| Gzip-base64 / us-east-1 | 232ms | 396ms | 941ms |
+
+These include both real RPCs, restore/replay and serialization, but exclude the diagnostic module-upload wrapper. Client round trips include that wrapper and routing: aligned gzip has 795ms median, 3,404ms p95 and 4,316ms maximum; an aligned identity request takes 8,670ms despite much shorter handler execution. Do not equate server processing with a guaranteed network deadline. Maximum gzip compute wall time is 208.3ms, compression 24.8ms and decompression 17.7ms. Twenty-four worker shutdowns report `EarlyDrop`, at most 1,185ms cumulative worker CPU and 25.6MB total memory; sampled heap reaches 18.4MB. RSS is unavailable, not zero.
+
+With HTTP response compression absent, measured plateau claim bodies fall from a median **260,445 bytes to 79,680 bytes** with explicit gzip-base64, a 69.4% reduction. Canonical decoded hashes remain identical. Sixty reads at those plateau sizes would contribute 15.63MB versus 4.78MB of database-to-Edge response bodies; that is not a whole-service billed-egress estimate. Accepted receipt retries return the small receipt without replay or checkpoint transfer. All-direction diagnostic transfer is estimated at 43.26MB including module uploads, RPC requests/responses and a header allowance; actual organization billing is not exposed by this experiment.
+
+Allocated private relations peak at 1,785,856 bytes in cycle one and 1,679,360 in cycle two, then settle at 679,936 after normal cleanup/autovacuum while retaining both leaders. The runs heap is vacuumed three times and its TOAST relation ten times; no manual vacuum or vacuum-setting changes are used. Global WAL increases by 8.83MB during the measured window, including metadata operations, small rollback-only SQL fixtures and background activity. Final database size is 12.14MB, with no replication slots, pending lock waiters or recorded deadlocks. These are bounded observations, not steady-state allocation or physical WAL/disk guarantees.
+
+Receipt conflicts, wrong-run credentials, expired renewal, renewal retry, real terminal/publication races and live/leader preservation pass. The rollback-only SQL suites additionally cover six stale success/failure/release fences, expired takeover, pending-fingerprint immutability, qualification rechecks and completion-order ranking. Ranking fixtures reuse a verified terminal checkpoint and its actual score; they are not new gameplay evidence. A native parallel renewal/cleanup dispatch preserves the renewed row, but does not demonstrate a blocked overlapping lock wait.
+
+Hash-only searches of 424 available gateway/function/database/pooler log events find no complete operator/run credential or ten-character prefix. Coverage includes actual credential-bearing fixture responses, accepted requests, retries and rejection paths, but not inaccessible provider logs or transformed/shorter secret fragments. The probe is retired behind JWT validation and an unconditional 410 handler; its old credential receives 401. Verification/publication flags are off, temporary secrets are deleted, and both private fixture leaders retain their full checkpoint, all six accepted chunks/receipts, and the compiled verifier.
+
+**Decision: continue bounded private backend development with gzip and region-aligned execution; do not activate publicly.** Two simultaneous runs at the observed ten-second cadence fit this workload. Larger/sustained states, actual organization quota headroom and billed egress, realistic admission/retention budgets, the normal unwrapped transport, full browser lifecycle/CORS and public release approval remain gates. The 512KiB planning profile is still unmeasured; the existing 8MiB codec guard is not demonstrated service capacity. No gameplay-age, distance or renewal limit has been added.
+
+Sixteen focused unit tests, strict production build and Deno wrapper checks pass. SQL fixtures are in `supabase/tests/`; private migrations are versioned in `supabase/migrations/`. The private builder requires an outside-repository session directory for its temporary credentials:
+
+```sh
+node scripts/private-slice-build.mjs /absolute/session/private-slice /absolute/session/journey.json
+# Deploy only with fresh explicit approval; the generated pinned wrapper has an absolute expiry.
+node scripts/private-slice-run.mjs /absolute/session/private-slice
+node scripts/private-slice-report.mjs /absolute/session/private-slice
+```
+
+Session `private-slice/` retains `calls.jsonl`, `result.json`, `report.json`, fixture/artifact manifests, `transaction-checks.json`, `hosted-log-checks.json` and retirement evidence. These records distinguish measured wire bytes, compute wall time, worker CPU and forecasts.
+
 ## Bounded forward-frontier follow-up (local, not released)
 
 A fixed set of seeds 11, 7 and 23 uses the existing legal lookahead fixture with only forward movement and six jump/branch/merge choices. Each run has an 18,000-tick benchmark ceiling, but all terminate from ordinary damage before that ceiling. Every measured interval extends the frontier; no invulnerability, teleportation, edited checkpoints, relaxed physics or additional seed hunting was used.
