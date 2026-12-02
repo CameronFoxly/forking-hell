@@ -1,5 +1,35 @@
 # Validation
 
+## Bounded forward-frontier follow-up (local, not released)
+
+A fixed set of seeds 11, 7 and 23 uses the existing legal lookahead fixture with only forward movement and six jump/branch/merge choices. Each run has an 18,000-tick benchmark ceiling, but all terminate from ordinary damage before that ceiling. Every measured interval extends the frontier; no invulnerability, teleportation, edited checkpoints, relaxed physics or additional seed hunting was used.
+
+| Seed | Survived ticks | Frontier, source pixels | Peak checkpoint bytes | Recorded input bytes |
+|---|---:|---:|---:|---:|
+| 11 | 3,690 | 9,860 | 200,774 | 41,130 |
+| 7 | 2,659 | 7,834 | 71,576 | 24,655 |
+| 23 | 4,944 | 13,582 | 334,875 | 50,942 |
+
+The largest sampled live checkpoint is 267,820 bytes; the 334,875-byte maximum is terminal. That terminal state retains 530 coins, 427 shots, 798 turret aim samples and 279 branch/chunk visits. These are legally reached workloads, not a demonstration of sustained progress beyond 13,582 pixels or an engine failure at that distance.
+
+All 21 forward chunks match uninterrupted/restored replay exactly. Seven additional continuations reverse through existing history and then attempt to return: two complete both 600-tick directions, while five die naturally during the reverse leg. All nine resulting chunks match the live continuation exactly, including death. Per-interval growth, history counts, largest serialized fields and input bytes are retained in the session evidence.
+
+Local Node restore + atomic apply (including serialization) + an additional encode peaks at 112.0ms. Four selected larger/frontier-backtrack cases produce twelve exact matches in local Deno 2.9.8; its two-restore probe path peaks at 134.7ms. Sampled local Deno heap reaches 49.7 MiB and RSS 154.3 MiB; these include the runtime and embedded probe data and are not hosted-memory measurements. The 1.42x state increase over the prior hosted case does not warrant repeating that probe; **no hosted writes or requests were made in this follow-up**.
+
+The candidate planning envelope keeps 600 ticks, 1,024 commands and 64 KiB per input chunk. Observed maxima are 240 commands and 10,976 bytes. A provisional 512 KiB state allowance is 1.57x the measured maximum, not verified support at that size and not a newly implemented guard. The codec's existing 8 MiB safety limit remains unproven as a service workload. Capacity, retention, admission, actual transactions, redaction and public activation still require their separate reconciliation/acceptance; the benchmark does not require mathematically unlimited storage or introduce a gameplay-duration cap. Gzip sizes are not PostgreSQL TOAST estimates.
+
+Reconciliation with the independent capacity model supports a **narrow private transaction/receipt/cleanup experiment**, not full backend/UI rollout. [Database-to-Edge reads also count toward egress](https://supabase.com/kb/troubleshooting/all-about-supabase-egress-a_Sg_e): the model estimates 15.77-31.32 MB for a hypothetical ten-minute run at the earlier 235,602-byte state, assuming 60 checkpoint reads, metadata/responses, 10% retries and 1x-2x wire expansion. Those are conditional estimates, not measured throughput. The next useful evidence is complete fenced transactions, receipt-only retries, aligned-region latency, wire/metered bytes and cleanup/TOAST reuse, not repeated isolated replay probes.
+
+The ten focused replay tests and strict production build pass; canonical rules identity is unchanged. To reproduce one fixed seed and then measure its existing recording without repeating planning:
+
+```sh
+node scripts/replay-benchmark.mjs frontier 18000 /absolute/session/path/frontier.json 23
+node scripts/replay-benchmark.mjs recording /absolute/session/path/frontier.json /absolute/session/path/cases
+node scripts/replay-probe-build.mjs /absolute/session/path/probe --cases /absolute/session/path/cases/cases.json
+```
+
+Session evidence is under `frontier-feasibility/`: `seed-{11,7,23}-{recording,local,measured}.json`, the corresponding `seed-*-samples/cases.json`, `selected-cases.json`, and `deno.json`. The fixture-generation ceiling is a bounded test budget, not a limit on game sessions.
+
 ## Ranked replay prerequisite (not released)
 
 **300 unit tests**, the strict production build and **28 focused browser checks** pass. Chromium, Firefox, WebKit and DPR3 touch compare exact canonical Node/browser, rendered/headless and checkpoint-restored state. Checks cover normal keyboard branching, stationary world time during lifts, pause containment, exact menu-entry coin pixels and ground contact; four additional focus cases verify the shared input-reset boundary without pausing gravity. Unit boundaries include blur versus pause, zero-tick control ordering across chunks, active Copilot and grace, flights, merges, rewind, terminal ticks and atomic rejection.

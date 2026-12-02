@@ -9,6 +9,20 @@ import { Simulation, STEP } from '../src/simulation';
 const idle = { move: 0, jump: false, branch: false, merge: false };
 
 describe('authoritative local replay core', () => {
+  it('records a forward-frontier workload using only legal default inputs rather than editing its state', () => {
+    const fixture = replayFixture(23, 1200, 'frontier', undefined, 600);
+    const replay = new RankedReplay(23);
+    for (const chunk of fixture.chunks) {
+      for (const command of JSON.parse(chunk).commands) {
+        if (command.op === 'step') expect(command.keys & 3).toBe(2);
+      }
+      replay.apply(chunk);
+    }
+    expect(replay.tick).toBe(1200);
+    expect(fixture.stats.distance).toBeGreaterThan(2400);
+    expect(encodeNumbers(replay.simulation.checkpoint())).toBe(fixture.final);
+  });
+
   it.each(['travel', 'forks'] as const)('replays %s with identical state through restored chunks, reduced effects and pause resets', mode => {
     const fixture = replayFixture(11, 3600, mode);
     let restored = new RankedReplay(11);

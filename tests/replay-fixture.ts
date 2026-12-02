@@ -3,7 +3,7 @@ import type { Input } from '../src/simulation';
 import { ReplayRecorder } from '../src/replay';
 import { encodeNumbers } from '../src/replay-format';
 
-export function replayFixture(seed: number, requestedTicks: number, mode: 'travel' | 'forks' | 'endurance' | 'journey' = 'travel',
+export function replayFixture(seed: number, requestedTicks: number, mode: 'travel' | 'forks' | 'endurance' | 'journey' | 'frontier' = 'travel',
   observe?: (game: Simulation, tick: number) => void, checkpointEvery = 200) {
   const game = new Simulation(seed), recorder = new ReplayRecorder(), chunks: string[] = [];
   let reduced = false, ticks = 0, maxDepth = 0, maxCovered = 0, maxShots = 0, maxFlights = 0, merges = 0, rewound = false, powered = false;
@@ -23,8 +23,8 @@ export function replayFixture(seed: number, requestedTicks: number, mode: 'trave
       branch: opening ? !game.transition && ticks % 2 === 0 : mode !== 'travel' && phase >= 600 && ticks % 2 === 0,
       merge: !opening && mode !== 'travel' && phase >= stride * 2 && phase < 600,
     };
-    if (mode === 'journey') {
-      if (ticks % 30 === 0) planned = journeyInput(game, ticks, reduced);
+    if (mode === 'journey' || mode === 'frontier') {
+      if (ticks % 30 === 0) planned = journeyInput(game, ticks, reduced, mode === 'frontier');
       input = pulse(planned, ticks, game);
     }
     recorder.step(input); game.step(input, STEP, reduced);
@@ -43,15 +43,17 @@ export function replayFixture(seed: number, requestedTicks: number, mode: 'trave
   }
 
   // Test-only lookahead chooses legal controls; it never edits the recorded world.
-  function journeyInput(game: Simulation, tick: number, reduced: boolean): Input {
+  function journeyInput(game: Simulation, tick: number, reduced: boolean, forwardOnly: boolean): Input {
     const choices: Input[] = [
       { move: 1, jump: false, branch: false, merge: false },
       { move: 1, jump: true, branch: false, merge: false },
       { move: 1, jump: false, branch: true, merge: false },
       { move: 1, jump: true, branch: true, merge: false },
       { move: 1, jump: true, branch: false, merge: true },
-      { move: -1, jump: true, branch: false, merge: false },
-      { move: 0, jump: true, branch: false, merge: false },
+      ...(forwardOnly ? [{ move: 1, jump: false, branch: false, merge: true }] : [
+        { move: -1, jump: true, branch: false, merge: false },
+        { move: 0, jump: true, branch: false, merge: false },
+      ]),
     ];
     let best = choices[0]!, bestScore = -Infinity;
     for (const input of choices) {
