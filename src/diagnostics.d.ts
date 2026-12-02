@@ -41,6 +41,7 @@ declare global {
         splash: import('./splash').SplashFrame & { elapsed: number };
         coinCountScale: number;
         recordEligible: boolean;
+        ranked: import('./leaderboard-client').RankedState;
         motionDraws: number; jumpParticles: number; powerGhosts: number;
         retainedCoins: number; activeBranches: number; averageFrameMs: number;
       };

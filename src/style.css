@@ -56,6 +56,9 @@ body[data-tuning="open"] #key-diagram { display: none; }
 .primary:hover { background: var(--hue-d5b0ff, #d5b0ff); color: var(--hue-08060f, #08060f); }
 #intro-actions { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #intro-actions button { width: clamp(196px, 42cqw, 260px); max-width: 90%; font-size: clamp(12px, 1.3vw, 17px); }
+.intro-secondary { display: flex; gap: 8px; width: clamp(236px, 52cqw, 310px); max-width: 90%; }
+#intro-actions .intro-secondary button { min-width: 0; width: 50%; max-width: none; padding-inline: 6px; font-size: clamp(10px, 2.1cqw, 15px); }
+.intro-status { margin: 0; color: var(--hue-d5b0ff, #d5b0ff); font-size: clamp(8px, 1.8cqw, 12px); line-height: 1.2; }
 body[data-state="entering"] #intro-actions button:disabled { opacity: 1; }
 body[data-state="entering"] #key-diagram { display: none; }
 #start { padding-inline: 24px; }
@@ -156,6 +159,45 @@ body[data-distribution="itch"] #game { margin: 0; }
 body[data-distribution="itch"] #touch-controls { position: absolute; }
 .in-game-pause { display: none; position: absolute; top: 12%; right: 6%; padding: 8px; font-size: 12px; }
 body[data-state="playing"] .in-game-pause { display: block; }
+
+#score-screen { position: absolute; inset: 0; pointer-events: none; }
+#score-screen #game-over { inset: 0; transform: none; border: 0; }
+#score-screen .overlay { padding: 5% 7%; align-items: stretch; }
+#score-screen h2 { font-size: clamp(16px, 3.5cqw, 30px); margin-bottom: 8px; }
+#score-screen p { font-size: clamp(10px, 2cqw, 14px); margin-block: 4px; }
+.results-content { width: 100%; max-height: 100%; min-height: 0; overflow: auto; padding: 6px; scroll-padding: 6px; overscroll-behavior: contain; }
+.results-content input, .results-content button { scroll-margin: 6px; }
+#score-screen #coins-total { font-size: clamp(24px, 7cqw, 56px); }
+#score-screen .actions { margin-top: 8px; gap: 8px; }
+#score-screen button { font-size: clamp(10px, 2cqw, 15px); }
+#ranked-status { color: var(--cyan); }
+#nickname-form { margin-top: 12px; }
+#nickname-form label { display: block; font-size: clamp(11px, 2cqw, 14px); margin-bottom: 6px; }
+#nickname { min-height: 44px; width: min(100%, 22ch); padding: 8px; border: 1px solid var(--hue-6951a6, #6951a6); border-radius: 0;
+  background: var(--hue-221943, #221943); color: var(--hue-f5ecff, #f5ecff); font-size: 16px; }
+#nickname-form #nickname-error { color: var(--hue-ff799d, #ff799d); }
+.leaderboard-content { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.leaderboard-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; flex: 1; }
+#leaderboard-table { width: 100%; border-collapse: collapse; font-size: clamp(10px, 2.1cqw, 18px); line-height: 1.25; }
+#leaderboard-table th { position: sticky; top: 0; background: var(--hue-08060f, #08060f); color: var(--hue-d5b0ff, #d5b0ff); font-weight: 400; }
+#leaderboard-table th, #leaderboard-table td { text-align: left; padding: clamp(2px, .4cqw, 4px) 6px; }
+#leaderboard-table th:last-child, #leaderboard-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#leaderboard-table td:last-child { color: var(--cyan); }
+#leaderboard-table tbody tr + tr { border-top: 1px solid var(--line); }
+#leaderboard-panel .actions { flex-shrink: 0; }
+#leaderboard-panel { background: var(--hue-08060f, #08060f); }
+@container (max-width: 600px) {
+  #intro-actions { flex-direction: row; justify-content: center; gap: 6px; }
+  #intro-actions button, #intro-actions .intro-secondary button { width: auto; padding-inline: 8px; font-size: clamp(10px, 2.4cqw, 14px); }
+  .intro-secondary { width: auto; gap: 6px; }
+  .intro-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #score-screen .overlay { padding: 14px 20px; }
+  #score-screen button { padding-inline: 6px; }
+}
+@container (min-width: 400px) {
+  .results-content:has(#nickname-form:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .results-content #nickname-form { margin-top: 0; }
+}
 
 #tuning-panel { position: fixed; right: 0; top: 0; bottom: 0; width: 360px; padding: 20px; background: #000; border-left: 2px solid var(--hue-6951a6, #6951a6); z-index: 7; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; line-height: 1.6; }
 #tuning-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

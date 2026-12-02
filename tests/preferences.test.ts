@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { loadPreferences, savePreferences } from '../src/preferences';
 
 describe('local preferences', () => {
+  it('remembers only a valid nickname without importing historical scores', () => {
+    const read = (nickname: unknown) => loadPreferences({ getItem: () => JSON.stringify({ nickname, best: 99999 }) }, false);
+    expect(read('Cat W.A-1')).toMatchObject({ nickname: 'Cat W.A-1', bestCoins: 0 });
+    expect(read('<script>')).not.toHaveProperty('nickname');
+    let value = '';
+    savePreferences({ setItem: (_key, next) => { value = next; } }, read('Cat W.A-1'));
+    expect(JSON.parse(value)).toMatchObject({ nickname: 'Cat W.A-1', bestCoins: 0 });
+    expect(value).not.toContain('99999');
+  });
   it('roundtrips independent audio, reduced motion and personal best settings', () => {
     let value: string | null = null;
     const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; } };

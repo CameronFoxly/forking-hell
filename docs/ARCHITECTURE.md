@@ -2,7 +2,7 @@
 
 ## Ranked replay prerequisite
 
-The shared replay core is implemented; the public game does **not** yet record/upload ranked runs or expose a hosted leaderboard. Network lifecycle, admission, transactional receipts and publication are later integration work.
+The shared replay core, backend and browser integration are implemented locally. The released public game is unchanged, and public admission, verification and publication remain disabled. The deployed normal service exposes an empty read-only launch board; separate diagnostic and acceptance boards never feed it.
 
 `ranked-rules.ts` freezes a clone of shipped defaults. `ranked-rules.json` fingerprints the canonical simulation, numeric helpers, codec, configuration and visibility metadata. `visibility-metadata.mjs` extracts native alpha spans and source hashes from committed art; no Phaser, GPU or private originals are needed. After an intentional change, regenerate with `node scripts/visibility-metadata.mjs` and `node scripts/ranked-rules.mjs`. Builds/tests reject stale generated data. Publishing a new identity requires ruleset/release review.
 
@@ -15,6 +15,20 @@ The explicit versioned checkpoint captures both clocks, camera, held input, bran
 Native transcendental results differed across Node, Chromium, Firefox and WebKit by a few ULPs and changed actual collision/index ordering. `deterministic-math.ts` therefore uses fixed binary64 evaluations for authoritative trigonometry, exponential/power and vector normalization. Exact checkpoint comparison, not approximate score acceptance, checks browser and Deno agreement.
 
 Current engineering bounds are 600 ticks, 1,024 commands and 64 KiB per chunk; four queued chunks; and an 8 MiB checkpoint ceiling. Overflow is explicit and sticky, not silent input loss. These are provisional resource guards, **not an approved run-duration/eligibility policy** or evidence that an 8 MiB state fits hosted limits. The bounded measurements and outstanding feasibility questions are recorded in [validation](VALIDATION.md#ranked-replay-prerequisite-not-released).
+
+## Guest leaderboard lifecycle
+
+`leaderboard-client.ts` prepares a server seed before displaying a fresh menu world, with a bounded four-second fallback to local play. Start retains that exact world and activates its in-memory capability; an expired preparation or tuned/custom run stays local rather than reseeding or becoming eligible later. Capabilities and recordings are not persisted. Local best and optional remembered nickname remain separate preferences; old local scores are never imported.
+
+The recorder follows actual fixed simulation steps and ordered pause/reset/effects boundaries. It flushes at 600 ticks or ten dirty wall-clock seconds, with four bounded queued chunks and one request in flight. Lost activation/chunk responses retry identical requests; paused live sessions renew without a total gameplay-age limit. The client requests final qualification only after the terminal input prefix is accepted. A native nickname form appears only on server-confirmed qualification, and publication rechecks the cutoff. The board has exactly Nickname / AI Credits columns, a 30-second memory cache, conditional reads and explicit stale/error states.
+
+`server/api.ts` routes the static Edge entrypoint through service-only PostgreSQL RPCs. The browser sends inputs, never a score or checkpoint. Authentication uses only `X-Run-Capability`; CORS is restricted to the actual Pages and itch frame origins, and browser fetches omit cookies. Header and query region hints both select `us-east-1`. Checkpoints cross the DB/Edge boundary as bounded gzip-base64 envelopes with the canonical decoded size and SHA-256 unchanged.
+
+Transactions acquire controls, board, run and chunk locks in that order. Activation and replay are fenced across their claim/commit RPCs; accepted-prefix receipts remain immutable and available throughout the renewable capability lifetime. Server terminal commits determine tie order. Only final authoritative `coinCount` qualifies. Per-run duplicates and identical nicknames are allowed.
+
+Admission checks configurable concurrency, leases, request budgets, allocated database size and reserved headroom. Unknown organization quota headroom fails public preparation closed. These counters do not measure all billable invocations or prevent invocation-level denial of service. An operator must reconcile actual usage before enabling admission; the 8 MiB state guard is not a measured hosting promise.
+
+Minute cleanup rechecks expiry under the same lock order, preserves visible leaders and retains former leaders for their configured review interval starting at departure. Operator removal revokes the capability, records a reason and applies the same retention invariant. Ruleset artifacts, checkpoints, inputs and receipts stay private; only published nicknames and final credits appear on the public board. Diagnostic entries never migrate automatically. See [operations and release gates](DEPLOYMENT.md#leaderboard-operations).
 
 ## Two clocks
 
@@ -66,7 +80,7 @@ Rendering yields between bars and limits each variant's peak amplitude to 0.12 b
 
 ## Optional animated tutorial
 
-The title menu centers and stacks Start the game and Tutorial below the title/slogan. Its upper-right saved score has three right-aligned rows: purple "High score:", a gold number at twice the label scale, and purple "ai credits". Short physical canvases use a compact single-line game title without changing the score's 2:1 ratio or native 44px button targets. All title/score elements retain the existing splash departure.
+The title menu places Start the game, Tutorial and High scores below the title/slogan, using a single compact row on narrow canvases. Its upper-right saved score has three right-aligned rows: purple "High score:", a gold number at twice the label scale, and purple "ai credits". Short physical canvases use a compact single-line game title without changing the score's 2:1 ratio or native 44px button targets. All title/score elements retain the existing splash departure.
 
 The intro's **Tutorial** action covers signed-time movement and a projectile jump, visible-enemy forking, contact staging, merge conversion, and AI Credit collection. Each step holds its finished state until navigation. `TutorialDemo` supplies fixed-step inputs to an ordinary `Simulation`. Its bounded encounter source replaces encounter generation and its empty collectible source excludes random powerups/hearts; normal runs use seeded infinite sources. Both encounter generation and merge target lookup use the same source, preserving stable identity and real per-copy rewards.
 

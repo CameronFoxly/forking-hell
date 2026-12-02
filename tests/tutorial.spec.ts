@@ -185,6 +185,7 @@ test('Tutorial activation and fresh-key advancement preserve native navigation a
   await page.keyboard.press('Enter');
   expect((await demo(page))!.lesson).toBe(0);
   await page.keyboard.press('Escape');
+  await expect(page.locator('#tutorial-start')).toBeFocused();
   await page.keyboard.press('Shift+Tab'); await expect(page.locator('#start')).toBeFocused();
   await page.keyboard.press('Enter');
   expect(await state(page)).toMatchObject({ started: true, depth: 0, y: 0, x: 64 });

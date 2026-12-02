@@ -2,9 +2,33 @@
 
 ## Leaderboard work is not publicly activated
 
-The replay prerequisite and bounded Free-tier feasibility probe do not enable online scores. The recorder is not yet attached to the game's public run lifecycle; no runtime backend credentials or operator capability belong in either static distribution.
+The local source now includes the real recorder, client and score UI. The released Pages and itch builds remain unchanged. The normal Supabase service is deployed with public admission, verification and publication disabled and an empty launch board. No service-role key or operator capability belongs in either static distribution; per-run guest capabilities exist only in browser memory.
 
-Builds verify generated visibility metadata and the canonical ruleset identity. Regeneration is a reviewed source change, not automatic acceptance of a changed verifier. A future leaderboard deployment must coordinate its stored ruleset, client build and both distributions; public activation remains a separate approval gate. See [architecture](ARCHITECTURE.md#ranked-replay-prerequisite) and [measured limitations](VALIDATION.md#ranked-replay-prerequisite-not-released).
+Builds verify generated visibility metadata and the canonical ruleset identity. Regeneration is a reviewed source change, not automatic acceptance of a changed verifier. A leaderboard release must coordinate its stored ruleset, client build and both distributions; public activation remains a separate approval gate. See [architecture](ARCHITECTURE.md#guest-leaderboard-lifecycle) and [measured limitations](VALIDATION.md#integrated-leaderboard-private-acceptance).
+
+## Leaderboard operations
+
+Only project `detgnlgsdehntggaakxn` in `us-east-1` is configured. The organization is Free; authoritative quota remainder, billed egress and physical disk/WAL headroom are not exposed by the current MCP. App counters and database allocation are not substitutes.
+
+Apply the versioned migrations in order, never rewrite an applied migration. On a fresh database, register the reviewed ruleset's exact immutable runnable verifier artifact and hash before selecting it for `global-v1` or `acceptance-v1`; the lifecycle migration selects an already-registered ruleset and deliberately does not fabricate one. Keep prior ruleset artifacts while any retained run references them. Preserve the existing diagnostic leaders and their full evidence.
+
+Build the static function without any request-uploaded code:
+
+```sh
+node scripts/leaderboard-build.mjs /absolute/session/leaderboard-build
+```
+
+Deploy the resulting `index.js` as `leaderboard` through the authorized Supabase tool/CLI. JWT gateway verification is off because the handler implements custom capability authentication; the service-role environment key stays inside Edge. The default build disables `/acceptance/v1`. The public route is `/functions/v1/leaderboard/v1`; browser requests set both `X-Region: us-east-1` and `?forceFunctionRegion=us-east-1`. CORS allows `https://cameronfoxly.github.io` and `https://html-classic.itch.zone`, without cross-site cookies.
+
+`leaderboard_private.service_controls` defaults to four prepared runs, two active runs, two verifier leases, 120 logical requests/minute and 100,000/month. Its database allocation budget is 256 MiB with 96 MiB headroom and an 8 MiB reservation per admitted run. These are adjustable operational ceilings, not a duration cap or guaranteed Free capacity. Requests rejected before the database still consume invoked-function quota; OPTIONS preflights are not billed. Public prepare additionally requires an operator-reviewed, unexpired `quota_verified_until`. Do not set that marker from estimates or treat missing billing data as zero.
+
+Preparation lasts 60 seconds; active capabilities slide by 900 seconds, with renewal halfway through. Final publication lasts 600 seconds. There is no fixed total gameplay age, distance or renewal count. `fh-leaderboard-cleanup` runs every minute with a five-second timeout; inspect `cron.job_run_details` for failures. It limits work per pass, rechecks locked rows and never removes visible leaders. Departure starts a fresh per-run review interval, preserving any later deadline.
+
+For moderation, use the operator-only `public.fh_leaderboard_remove(run_uuid, reason)` function. It hides the entry, revokes the run and preserves review evidence; neither anonymous callers nor the Edge service role can execute it. To stop new admissions, set only the intended board's `public_admission=false`; to stop all score writes also disable `verification` and `publication`. Do not delete leaders, receipts or ruleset artifacts as a kill switch.
+
+Controlled acceptance requires a separately approved `--acceptance` build. Its two-hour operator capability is saved outside the repository with mode 0600; `scripts/leaderboard-preview.mjs` keeps it server-side in a bounded loopback proxy. Enable only `acceptance-v1`, run the opt-in `tests/leaderboard-browser.spec.ts` with traces/video off, then disable its flags, redeploy the default bundle, stop the proxy and delete temporary credentials. Never copy acceptance names or scores into `global-v1`.
+
+**Public release gates:** independent review of the integrated paths, authoritative Free quota/headroom confirmation, an explicit sustained/larger-state capacity decision and real mobile soft-keyboard acceptance. The measured legal state envelope does not establish support near the retained 8 MiB guard. Final Pages/ZIP/itch rollout and activation also require explicit approval; no package command or main-branch push is part of private acceptance.
 
 ## GitHub Pages
 
@@ -14,7 +38,7 @@ Canonical preview: https://cameronfoxly.github.io/forking-hell/
 
 The repository uses the existing **GitHub Actions** Pages setup. `.github/workflows/pages.yml` runs unit tests, strict TypeScript/build, packages the HTML5 ZIP, then uploads `dist` to Pages on `main` pushes. The workflow also supports manual dispatch. It does not create a second Pages site.
 
-Node 24 and `npm ci` reproduce the locked dependencies. Vite's `base: './'` makes script, style, font and artwork references relative to `index.html`; no backend or CDN is required. Phaser dominates the roughly 1.54 MB raw JavaScript bundle (about 422 KB compressed).
+Node 24 and `npm ci` reproduce the locked dependencies. Vite's `base: './'` makes script, style, font and artwork references relative to `index.html`; offline/local-score gameplay requires no backend or CDN. Phaser dominates the roughly 1.59 MB raw JavaScript bundle (about 435 KB compressed).
 
 ## Reproducible itch.io ZIP
 

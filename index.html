@@ -42,7 +42,11 @@
         </div>
         <div id="intro-actions">
           <button id="start" class="primary" type="button" disabled>Start the game →</button>
-          <button id="tutorial-start" type="button" disabled>Tutorial</button>
+          <div class="intro-secondary">
+            <button id="tutorial-start" type="button" disabled>Tutorial</button>
+            <button id="leaderboard-open" type="button" disabled>High scores</button>
+          </div>
+          <p id="ranked-menu-status" class="intro-status"></p>
         </div>
         <section id="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description tutorial-help" hidden>
           <h2 id="tutorial-title" class="sr-only"></h2>
@@ -73,13 +77,50 @@
             </div>
           </section>
         </div>
-        <section id="game-over" class="overlay" role="dialog" aria-modal="true" aria-label="Run results" hidden>
-          <h2>One hell of a run.</h2>
-          <strong id="coins-total">0</strong>
-          <p>AI Credits collected</p>
-          <p id="coins-best"></p>
-          <div class="actions"><button id="again" class="primary" type="button">Run it back →</button></div>
-        </section>
+        <div id="score-screen">
+          <section id="game-over" class="overlay" role="dialog" aria-modal="true" aria-label="Run results" hidden>
+            <div class="results-content">
+              <div class="results-summary">
+                <h2>One hell of a run.</h2>
+                <strong id="coins-total">0</strong>
+                <p>AI Credits collected</p>
+                <p id="coins-best"></p>
+                <p id="ranked-status" role="status" aria-live="polite"></p>
+                <div class="actions">
+                  <button id="again" class="primary" type="button">Run it back →</button>
+                  <button id="results-leaderboard" type="button">High scores</button>
+                </div>
+              </div>
+              <form id="nickname-form" novalidate hidden>
+                <label for="nickname">Nickname</label>
+                <input id="nickname" name="nickname" type="text" autocomplete="nickname" autocapitalize="off" spellcheck="false"
+                  aria-describedby="nickname-help nickname-error">
+                <p id="nickname-help">1–16 characters: letters, numbers, spaces, dots or dashes.</p>
+                <p id="nickname-error" role="alert" hidden></p>
+                <div class="actions">
+                  <button id="nickname-submit" class="primary" type="submit">Submit</button>
+                  <button id="nickname-skip" type="button">Skip</button>
+                </div>
+              </form>
+            </div>
+          </section>
+          <section id="leaderboard-panel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title" hidden>
+            <div class="leaderboard-content">
+              <h2 id="leaderboard-title">High scores</h2>
+              <p id="leaderboard-status" role="status" aria-live="polite"></p>
+              <div class="leaderboard-scroll">
+                <table id="leaderboard-table" hidden>
+                  <thead><tr><th scope="col">Nickname</th><th scope="col">AI Credits</th></tr></thead>
+                  <tbody id="leaderboard-rows"></tbody>
+                </table>
+              </div>
+              <div class="actions">
+                <button id="leaderboard-close" class="primary" type="button">Close</button>
+                <button id="leaderboard-refresh" type="button">Refresh</button>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
       <div id="touch-controls" aria-label="Touch game controls">
         <div class="move-controls">
@@ -98,7 +139,7 @@
         <button id="size-fullscreen" type="button">Try fullscreen</button>
       </section>
     </div>
-    <p id="instructions" class="sr-only">Arrow keys select Start the game or Tutorial. Enter or Space activates the selected button; clicking, tapping and Tab navigation also work. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up branches. S / down merges; hold to repeat. Collect AI Credits to increase your score. Escape pauses a run or exits the tutorial.</p>
+    <p id="instructions" class="sr-only">Arrow keys select Start the game, Tutorial or High scores. Enter or Space activates the selected button; clicking, tapping and Tab navigation also work. A / D or left / right arrows move. Hold Space to jump higher; release and press again for one air jump. W / up branches. S / down merges; hold to repeat. Collect AI Credits to increase your score. Escape pauses a run, exits the tutorial or closes high scores.</p>
     <!-- site-only:start -->
     <footer class="bottom-bar">
       <a href="https://github.com/CameronFoxly/forking-hell" target="_blank" rel="noreferrer">About &amp; source ↗</a>

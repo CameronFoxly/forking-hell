@@ -19,6 +19,8 @@ import './style.css';
 import { DEFAULTS, isDefaultTuning, tuningDocument } from './tuning';
 import { mountTuningPanel } from './tuning-panel';
 import { LESSONS, TutorialDemo } from './tutorial';
+import { LeaderboardClient, LEADERBOARD_URL } from './leaderboard-client';
+import type { RankedState } from './leaderboard-client';
 
 function element<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -33,6 +35,7 @@ let started = false;
 let recordEligible = true;
 let tutorial: TutorialDemo | null = null;
 let ready = false;
+let menuPreparing = false;
 let discardFrame = false;
 const startup = new StartupTimeline();
 const splash = new SplashTimeline();
@@ -40,6 +43,7 @@ let viewportFits = true;
 const touch = window.matchMedia('(pointer: coarse)').matches;
 let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let best = 0;
+let lastNickname = '';
 let controls: Controls;
 let character: CharacterAnimation | null = null;
 const viewport = element('game');
@@ -49,6 +53,14 @@ const status = element('status');
 const panel = element('pause-panel');
 const pauseScreen = element('pause-screen');
 const results = element('game-over');
+const scoreScreen = element('score-screen');
+const leaderboardPanel = element('leaderboard-panel');
+const leaderboardButton = element<HTMLButtonElement>('leaderboard-open');
+const nicknameForm = element<HTMLFormElement>('nickname-form');
+const nicknameInput = element<HTMLInputElement>('nickname');
+let leaderboardReturn: HTMLElement | null = null;
+let nicknameComposing = false;
+let suppressNicknameSubmit = false;
 const errorPanel = element('error');
 const sizeWarning = element('size-warning');
 const tune = import.meta.env.DEV ? element('tuning-panel') : null;
@@ -73,11 +85,68 @@ let storageAvailable = true;
 try {
   const saved = loadPreferences(window.localStorage, reducedMotion);
   reducedMotion = saved.reducedMotion; best = saved.bestCoins;
+  lastNickname = saved.nickname ?? '';
   audio.sound = saved.sound;
   audio.music = saved.soundtrackEnabled;
 } catch (error) {
   storageAvailable = false;
   notify(`Local saves are unavailable. This run still works, but settings and AI Credit records will not persist. ${error instanceof Error ? error.message : ''}`);
+}
+const ranked = new LeaderboardClient(import.meta.env.VITE_LEADERBOARD_URL ?? LEADERBOARD_URL, updateRankedUi);
+function updateRankedUi(state: RankedState): void {
+  const wasFocused = nicknameForm.contains(document.activeElement);
+  element('ranked-status').textContent = state.message;
+  element('ranked-menu-status').textContent = state.phase === 'prepared' ? 'Online scores ready' :
+    state.phase === 'preparing' ? 'Connecting...' : state.phase === 'local' ? 'Local best only' : '';
+  const naming = state.phase === 'qualified' || state.phase === 'publishing';
+  if (naming && nicknameForm.hidden) {
+    nicknameInput.value = lastNickname;
+    element('nickname-error').hidden = true;
+  }
+  nicknameForm.hidden = !naming;
+  nicknameInput.readOnly = state.phase === 'publishing';
+  element<HTMLButtonElement>('nickname-submit').disabled = state.phase === 'publishing';
+  element<HTMLButtonElement>('nickname-skip').disabled = state.phase === 'publishing';
+  if (state.phase === 'publishing' && wasFocused) nicknameInput.focus({ preventScroll: true });
+  if (state.nickname && (state.phase === 'published' || state.phase === 'cutoff-changed')) {
+    lastNickname = state.nickname; persist();
+  }
+  if (!naming && wasFocused && !results.hidden && leaderboardPanel.hidden) element('again').focus({ preventScroll: true });
+}
+async function refreshLeaderboard(force = false): Promise<void> {
+  const refresh = element<HTMLButtonElement>('leaderboard-refresh');
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  element('leaderboard-status').textContent = 'Loading high scores...';
+  try {
+    const board = await ranked.board(force);
+    element('leaderboard-rows').replaceChildren(...board.data.rows.map(row => {
+      const tr = document.createElement('tr'), name = document.createElement('td'), credits = document.createElement('td');
+      name.textContent = row.nickname; credits.textContent = String(row.aiCredits);
+      tr.append(name, credits); return tr;
+    }));
+    element('leaderboard-table').hidden = board.data.rows.length === 0;
+    element('leaderboard-status').textContent = board.stale ? 'Last loaded board. Could not refresh.' :
+      board.data.rows.length ? '' : 'No scores yet.';
+  } catch {
+    element('leaderboard-status').textContent = 'High scores are unavailable. Try again.';
+  } finally { refresh.disabled = false; }
+}
+function openLeaderboard(): void {
+  if (menuPreparing || !leaderboardPanel.hidden || (!introReady() && (!started || !simulation.gameOver))) return;
+  leaderboardReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  controls.clear();
+  leaderboardPanel.hidden = false; introActions.inert = true; results.inert = true;
+  element('leaderboard-close').focus({ preventScroll: true });
+  void refreshLeaderboard();
+}
+function closeLeaderboard(focus = true): void {
+  leaderboardPanel.hidden = true; introActions.inert = false; results.inert = false;
+  if (focus) {
+    if (leaderboardReturn && visibleAction(leaderboardReturn)) leaderboardReturn.focus({ preventScroll: true });
+    else focusMenu();
+  }
+  leaderboardReturn = null;
 }
 function notify(message: string): void {
   element('notice').hidden = false;
@@ -93,14 +162,15 @@ function visibleAction(node: HTMLElement): boolean {
     getComputedStyle(node).visibility !== 'hidden' && (!closed || node.matches('summary') && node.parentElement === closed);
 }
 function menuContext(): { root: HTMLElement; modal: boolean } | null {
-  const blocked = !errorPanel.hidden ? errorPanel : !sizeWarning.hidden ? sizeWarning : !panel.hidden ? panel : !results.hidden ? results : tutorial ? tutorialPanel : null;
+  const blocked = !errorPanel.hidden ? errorPanel : !sizeWarning.hidden ? sizeWarning : !leaderboardPanel.hidden ? leaderboardPanel :
+    !panel.hidden ? panel : !results.hidden ? results : tutorial ? tutorialPanel : null;
   if (tune && !tune.hidden && errorPanel.hidden) return { root: tune, modal: !!blocked };
   return blocked ? { root: blocked, modal: true } : null;
 }
 function focusMenu(): void {
   const root = menuContext()?.root;
   const preferred = root === panel ? element('resume') : root === results ? element('again') :
-    root === errorPanel ? element('reload') : root === sizeWarning ? element('size-fullscreen') :
+    root === leaderboardPanel ? element('leaderboard-close') : root === errorPanel ? element('reload') : root === sizeWarning ? element('size-fullscreen') :
       root === tune ? tune?.querySelector<HTMLElement>('summary') : root === tutorialPanel ? element('tutorial-next') : started ? viewport : startButton;
   if (preferred && visibleAction(preferred)) preferred.focus();
 }
@@ -116,7 +186,8 @@ function dismissNotice(): void {
 }
 function persist(): void {
   if (!storageAvailable) return;
-  const preferences: Preferences = { reducedMotion, bestCoins: best, sound: audio.sound, soundtrackEnabled: audio.music };
+  const preferences: Preferences = { reducedMotion, bestCoins: best, sound: audio.sound, soundtrackEnabled: audio.music,
+    ...(lastNickname ? { nickname: lastNickname } : {}) };
   try { savePreferences(window.localStorage, preferences); }
   catch {
     storageAvailable = false;
@@ -126,17 +197,17 @@ function persist(): void {
 reducedInput.checked = reducedMotion;
 soundInput.checked = audio.sound;
 musicInput.checked = audio.music;
-reducedInput.addEventListener('change', () => { reducedMotion = reducedInput.checked; persist(); });
+reducedInput.addEventListener('change', () => { reducedMotion = reducedInput.checked; ranked.effects(reducedMotion); persist(); });
 soundInput.addEventListener('change', () => { audio.sound = soundInput.checked; persist(); });
 musicInput.addEventListener('change', () => { audio.music = musicInput.checked; persist(); void audio.unlock(); });
 element('dismiss-notice').addEventListener('click', dismissNotice);
 for (const control of document.querySelectorAll<HTMLElement>('button, input, a[href]')) control.tabIndex = 0;
 
 function pause(): void {
-  if ((!started && !tutorial) || simulation.gameOver) return;
+  if (menuPreparing || (!started && !tutorial) || simulation.gameOver) return;
   if (splash.active) completeEntry(false);
   if (tutorial) tutorial.setPaused(true);
-  else simulation.setPaused(true);
+  else { simulation.setPaused(true); ranked.pause(true); }
   audio.setPaused(true);
   document.body.dataset.state = 'paused';
   controls.clear();
@@ -144,10 +215,10 @@ function pause(): void {
   if (!tune || tune.hidden || !tune.contains(document.activeElement)) focusMenu();
 }
 function resume(): void {
-  if ((!started && !tutorial) || simulation.gameOver || !viewportFits) return;
+  if (menuPreparing || (!started && !tutorial) || simulation.gameOver || !viewportFits) return;
   clearTutorialInput();
   if (tutorial) tutorial.setPaused(false);
-  else simulation.setPaused(false);
+  else { simulation.setPaused(false); ranked.pause(false); }
   audio.setGameplay(started && !tutorial); audio.setPaused(false);
   void audio.unlock();
   document.body.dataset.state = tutorial ? 'tutorial' : 'playing';
@@ -184,12 +255,20 @@ function completeEntry(focus = true): void {
     else viewport.focus({ preventScroll: true });
   }
 }
-function restart(focusGame = true): void {
-  if (!ready || startup.active || splash.active || !viewportFits || !errorPanel.hidden || tutorial) return;
+async function restart(focusGame = true): Promise<void> {
+  if (menuPreparing || !ready || startup.active || splash.active || !viewportFits || !errorPanel.hidden || tutorial) return;
   const fromIntro = !started;
-  const seed = fromIntro ? simulation.seed : crypto.getRandomValues(new Uint32Array(1))[0]!;
+  let seed = simulation.seed;
+  closeLeaderboard(false);
+  if (!fromIntro) {
+    menuPreparing = true; screenUi.inert = true;
+    controls.clear(); simulation.setPaused(true);
+    seed = await ranked.prepare() ?? crypto.getRandomValues(new Uint32Array(1))[0]!;
+    menuPreparing = false; screenUi.inert = startup.active;
+  }
   simulation = new Simulation(seed, tuning);
   recordEligible = isDefaultTuning(tuning) && (!tune || tune.hidden);
+  ranked.start(recordEligible, reducedMotion);
   character?.reset();
   started = true;
   controls.clear();
@@ -219,6 +298,7 @@ function describeLesson(): void {
 }
 function enterTutorial(): void {
   if (!introReady()) return;
+  ranked.leave();
   clearTutorialInput();
   character?.reset();
   tutorial = new TutorialDemo(character ?? undefined);
@@ -232,22 +312,28 @@ function enterTutorial(): void {
   describeLesson();
   beginEntry(); void audio.unlock();
 }
-function returnToMenu(focusTarget: HTMLElement): void {
+async function returnToMenu(focusTarget: HTMLElement): Promise<void> {
+  if (menuPreparing) return;
   if (started && !tutorial && recordEligible) {
     best = Math.max(best, simulation.coinCount);
     persist();
   }
   clearTutorialInput();
+  closeLeaderboard(false);
+  menuPreparing = true; screenUi.inert = true;
+  simulation.setPaused(true);
+  const seed = await ranked.prepare() ?? crypto.getRandomValues(new Uint32Array(1))[0]!;
+  menuPreparing = false; screenUi.inert = startup.active;
   splash.finish();
   introActions.inert = false; introActions.style.transform = '';
   started = false;
   tutorial = null;
-  simulation = new Simulation(crypto.getRandomValues(new Uint32Array(1))[0]!, tuning);
+  simulation = new Simulation(seed, tuning);
   character?.reset();
   tutorialPanel.hidden = true; panel.hidden = true;
   element('intro-actions').hidden = false;
   startButton.hidden = false;
-  startButton.disabled = tutorialButton.disabled = !ready || startup.active || !viewportFits;
+  startButton.disabled = tutorialButton.disabled = leaderboardButton.disabled = !ready || startup.active || !viewportFits;
   results.hidden = true;
   if (tuningToggle) tuningToggle.disabled = false;
   element('restart').hidden = false;
@@ -275,9 +361,9 @@ function replayLesson(): void {
   simulation = tutorial.game; describeLesson();
 }
 installControlIcons();
-controls = new Controls(() => { void audio.unlock(); }, () => ready && !document.hidden && !startup.active && !splash.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
+controls = new Controls(() => { void audio.unlock(); }, () => ready && !menuPreparing && !document.hidden && !startup.active && !splash.active && started && !simulation.paused && !simulation.gameOver && viewportFits && errorPanel.hidden);
 function introReady(): boolean {
-  return ready && !startup.active && !splash.active && !started && !tutorial && viewportFits && (!tune || tune.hidden) && errorPanel.hidden && sizeWarning.hidden;
+  return ready && !menuPreparing && leaderboardPanel.hidden && !startup.active && !splash.active && !started && !tutorial && viewportFits && (!tune || tune.hidden) && errorPanel.hidden && sizeWarning.hidden;
 }
 function allowsButtonActivation(event: MouseEvent): boolean {
   return !event.ctrlKey && !event.metaKey && !event.altKey && (event.detail !== 0 || !blockedButtonActivation);
@@ -288,6 +374,29 @@ startButton.addEventListener('click', event => {
 tutorialButton.addEventListener('click', event => {
   if (allowsButtonActivation(event)) enterTutorial();
 });
+leaderboardButton.addEventListener('click', event => { if (allowsButtonActivation(event)) openLeaderboard(); });
+element('results-leaderboard').addEventListener('click', event => { if (allowsButtonActivation(event)) openLeaderboard(); });
+element('leaderboard-close').addEventListener('click', () => closeLeaderboard());
+element('leaderboard-refresh').addEventListener('click', () => { void refreshLeaderboard(true); });
+nicknameInput.addEventListener('compositionstart', () => { nicknameComposing = true; });
+nicknameInput.addEventListener('compositionend', () => { nicknameComposing = false; });
+nicknameInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.isComposing || nicknameComposing)) suppressNicknameSubmit = true;
+});
+nicknameInput.addEventListener('keyup', event => {
+  if (event.key === 'Enter') setTimeout(() => { suppressNicknameSubmit = false; }, 0);
+});
+nicknameInput.addEventListener('focus', () => nicknameInput.scrollIntoView({ block: 'nearest' }));
+nicknameForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (nicknameComposing || suppressNicknameSubmit) return;
+  try { ranked.publish(nicknameInput.value); element('nickname-error').hidden = true; }
+  catch (error) {
+    element('nickname-error').textContent = error instanceof Error ? error.message : 'Check your nickname.';
+    element('nickname-error').hidden = false; nicknameInput.focus();
+  }
+});
+element('nickname-skip').addEventListener('click', () => { ranked.skip(); element('again').focus(); });
 element('tutorial-next').addEventListener('click', event => { if (allowsButtonActivation(event)) nextLesson(); });
 element('tutorial-replay').addEventListener('click', event => { if (allowsButtonActivation(event)) replayLesson(); });
 element('tutorial-exit').addEventListener('click', event => { if (allowsButtonActivation(event)) exitTutorial(); });
@@ -300,13 +409,13 @@ const tuningPanel = import.meta.env.DEV ? mountTuningPanel(() => tuning, (next, 
   if (newRun && !viewportFits) throw new Error('Enlarge the game viewport before applying a new run. Your pending values are unchanged.');
   tuning = next;
   applyDomColors(next.color);
-  if (started) recordEligible = false;
+  if (started) { recordEligible = false; ranked.disqualify(); }
   simulation.config = next;
   if (character) character.settings = next.character;
   if (newRun) restart(false);
 }, () => {
   controls.clear(); simulation.endMergeHold();
-  if (started && tune && !tune.hidden) recordEligible = false;
+  if (started && tune && !tune.hidden) { recordEligible = false; ranked.disqualify(); }
 }, () => {
   if (menuContext()?.modal) focusMenu();
   else tuningToggle?.focus({ preventScroll: true });
@@ -318,7 +427,7 @@ function clearInactiveInput(): void {
   if (splash.active) completeEntry(false);
   blockedButtonActivation = null;
   heldMenuKeys.clear(); consumedMenuKeys.clear();
-  controls.clear(); simulation.resetInput();
+  controls.clear(); simulation.resetInput(); ranked.resetInput();
   discardFrame = true;
 }
 window.addEventListener('blur', clearInactiveInput);
@@ -326,7 +435,7 @@ window.addEventListener('focus', () => { discardFrame = true; });
 document.addEventListener('visibilitychange', clearInactiveInput);
 window.addEventListener('pagehide', e => {
   if (e.persisted) clearInactiveInput();
-  else { audio.destroy(); controls.destroy(); }
+  else { ranked.leave(); audio.destroy(); controls.destroy(); }
 });
 window.addEventListener('pageshow', e => { if (e.persisted) clearInactiveInput(); });
 document.addEventListener('focusin', event => {
@@ -342,19 +451,23 @@ document.addEventListener('keydown', event => {
   if (consumedMenuKeys.has(event.code) && !preservesNativeKey(event)) { consume(); return; }
   // Native button clicks can omit modifiers, including after modifier release.
   if (fresh && event.target instanceof HTMLElement &&
-      (event.target === startButton || event.target === tutorialButton || event.target === mainMenuButton || tutorialPanel.contains(event.target)) && ['Enter', ' '].includes(event.key)) {
+      (event.target === startButton || event.target === tutorialButton || event.target === leaderboardButton ||
+        event.target === mainMenuButton || tutorialPanel.contains(event.target)) && ['Enter', ' '].includes(event.key)) {
     blockedButtonActivation = preservesNativeKey(event) ? event : null;
   }
   if (event.defaultPrevented || preservesNativeKey(event)) return;
+  if (menuPreparing) { consume(); return; }
   const target = event.target instanceof HTMLElement ? event.target : null;
   const context = menuContext();
-  const introTarget = introReady() && (target === startButton || target === tutorialButton || target === viewport ||
+  const introTarget = introReady() && (target === startButton || target === tutorialButton || target === leaderboardButton || target === viewport ||
     target === document.body || target === document.documentElement || target instanceof HTMLCanvasElement);
   if (event.repeat && ['Enter', ' '].includes(event.key) && target?.matches('button, summary, a[href], input[type="checkbox"]')) { consume(); return; }
   if (event.key === 'Escape') {
     if (!fresh) return;
     consumePress();
     if (target && notice.contains(target)) dismissNotice();
+    else if (!leaderboardPanel.hidden) closeLeaderboard();
+    else if (target && nicknameForm.contains(target) && ranked.state.phase === 'qualified') { ranked.skip(); focusMenu(); }
     else if (tutorial && errorPanel.hidden) exitTutorial();
     else if (!errorPanel.hidden || !sizeWarning.hidden && (!tune || tune.hidden)) focusMenu();
     else if (tune && !tune.hidden) {
@@ -402,7 +515,8 @@ document.addEventListener('keydown', event => {
   }
   if (fresh && introTarget && isIntroStartKey(event)) {
     consumePress();
-    if (target === tutorialButton) enterTutorial();
+    if (target === leaderboardButton) openLeaderboard();
+    else if (target === tutorialButton) enterTutorial();
     else restart();
   }
 }, true);
@@ -453,8 +567,11 @@ class GameScene extends Phaser.Scene {
     this.load.on('loaderror', () => showError('The game artwork could not load. Reload the page to try again.'));
   }
 
-  create(): void {
+  async create(): Promise<void> {
     if (!errorPanel.hidden) return;
+    const seed = await initialPreparation;
+    if (!errorPanel.hidden) return;
+    if (seed !== null) simulation = new Simulation(seed, tuning);
     const texture = this.textures.get('octocat');
     const image = texture.getSourceImage();
     let atlas: ReturnType<typeof parseCharacterAtlas>;
@@ -486,7 +603,7 @@ class GameScene extends Phaser.Scene {
         pause();
         if (!tune || tune.hidden) focusMenu();
       }
-      if (!started) { startButton.disabled = !ready || startup.active || splash.active || !viewportFits; tutorialButton.disabled = !ready || startup.active || splash.active || !viewportFits; }
+      if (!started) { startButton.disabled = tutorialButton.disabled = leaderboardButton.disabled = !ready || startup.active || splash.active || menuPreparing || !viewportFits; }
       if (viewportFits && warningFocused) focusMenu();
       const ui = element('canvas-ui');
       for (const property of ['width', 'height', 'left', 'top'] as const) ui.style[property] = canvas.style[property];
@@ -501,6 +618,7 @@ class GameScene extends Phaser.Scene {
     status.textContent = 'Powering on the monitor...';
     startButton.disabled = startup.active || !viewportFits;
     tutorialButton.disabled = startup.active || !viewportFits;
+    leaderboardButton.disabled = startup.active || !viewportFits;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.world.motion.reset(); this.crt.suspend(); pause(); showError('Graphics connection lost. Reload to restore the pixel renderer.'); });
     Object.assign(window, { forkingHell: {
       snapshot: () => ({
@@ -537,6 +655,7 @@ class GameScene extends Phaser.Scene {
         splash: { elapsed: splash.elapsed, ...splash.frame },
         coinCountScale: this.world.coinCountScale,
         recordEligible: started && recordEligible,
+        ranked: { ...ranked.state },
         motionDraws: this.world.motion.draws,
         jumpParticles: simulation.jumpParticles.length,
         powerGhosts: this.world.powerGhosts,
@@ -595,9 +714,9 @@ class GameScene extends Phaser.Scene {
       character.settings = simulation.config.character;
     }
     const incoming = tutorial?.presentIncoming ?? false;
-    if (!startup.active && !entering && (started || tutorial) && !incoming && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
+    if (!menuPreparing && !startup.active && !entering && (started || tutorial) && !incoming && !simulation.paused && !simulation.gameOver && !tutorial?.finished) {
       this.accumulator += Math.min(delta / 1000, 0.1);
-      while (this.accumulator >= STEP) {
+      while (this.accumulator >= STEP && !simulation.gameOver) {
         const firstEvent = simulation.events.length;
         if (tutorial) {
           try { tutorial.step(this.world.forkTargets(simulation), reducedMotion); }
@@ -608,6 +727,7 @@ class GameScene extends Phaser.Scene {
           }
         } else {
           const input = controls.sample();
+          ranked.step(input);
           simulation.step(input, STEP, reducedMotion);
         }
         for (const event of tutorial ? [] : simulation.events.slice(firstEvent)) {
@@ -669,13 +789,12 @@ class GameScene extends Phaser.Scene {
     const wasBlocked = startButton.disabled;
     screenUi.style.opacity = String(boot.brightness);
     screenUi.style.clipPath = boot.active ? `inset(${Math.max(0, (1 - boot.reveal * 1.1) * 50)}% 0)` : '';
-    screenUi.inert = startup.active;
+    screenUi.inert = startup.active || menuPreparing;
     if (!started && !tutorial) {
-      startButton.disabled = startup.active || !viewportFits;
-      tutorialButton.disabled = startup.active || !viewportFits;
+      startButton.disabled = tutorialButton.disabled = leaderboardButton.disabled = startup.active || menuPreparing || !viewportFits;
       if (wasBlocked && !startButton.disabled) {
         clearTutorialInput();
-        status.textContent = 'Ready. Arrow keys select Start the game or Tutorial. Enter or Space activates the selected button. Tab and click or tap also work.';
+        status.textContent = 'Ready. Arrow keys select Start the game, Tutorial or High scores. Enter or Space activates the selected button. Tab and click or tap also work.';
         if (document.activeElement === document.body) startButton.focus({ preventScroll: true });
       }
     }
@@ -692,6 +811,7 @@ class GameScene extends Phaser.Scene {
       pauseScreen.style.clipPath = this.crt.active && u ? `polygon(${monitorAperture(
         canvas.width / dpr, canvas.height / dpr, u.curvature,
       ).map(([x, y]) => `${(x - (1 - fit) / 2) / fit * 100}% ${(y - (1 - fit) / 2) / fit * 100}%`).join(',')})` : 'inset(0)';
+      scoreScreen.style.clipPath = pauseScreen.style.clipPath;
     }
     if (splash.active) introActions.style.transform = `translateX(${splash.frame.titleX * scale / dpr * fit}px)`;
     const keycaps = element('key-diagram'), placement = this.world.keycapPlacement;
@@ -710,6 +830,7 @@ class GameScene extends Phaser.Scene {
       element('tutorial-next').setAttribute('aria-disabled', String(!tutorial.finished));
     }
     if (started && simulation.gameOver && element('game-over').hidden) {
+      ranked.end();
       if (recordEligible) best = Math.max(best, simulation.coinCount);
       persist();
       audio.finish();
@@ -724,6 +845,7 @@ class GameScene extends Phaser.Scene {
 }
 
 function showError(message: string): void {
+  ranked.leave();
   ready = false;
   startup.finish();
   splash.finish();
@@ -738,10 +860,12 @@ function showError(message: string): void {
   element('error-message').textContent = message;
   startButton.disabled = true;
   tutorialButton.disabled = true;
+  leaderboardButton.disabled = true;
   focusMenu();
   console.error(message);
 }
 
+const initialPreparation = ranked.prepare();
 try {
   const canvas = document.createElement('canvas');
   if (!canvas.getContext('webgl2') && !canvas.getContext('webgl')) throw new Error('WebGL is unavailable. Enable hardware acceleration or use a WebGL-capable browser. This game needs its shared pixel shader.');

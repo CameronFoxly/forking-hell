@@ -71,6 +71,7 @@ for (const reduced of [false, true]) test(`Start retains visible coin pixels and
     await page.keyboard.down('KeyD'); await page.waitForTimeout(140); await page.keyboard.up('KeyD');
     expect(await page.evaluate(() => window.forkingHell.snapshot().time)).toBeGreaterThan(0);
     await page.locator('#pause').click(); await page.locator('#main-menu').click();
+    await expect(page.locator('#start')).toBeEnabled();
     expect(await page.evaluate(() => window.forkingHell.snapshot().seed)).not.toBe(frames[0]!.seed);
   }
 });

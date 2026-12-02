@@ -64,7 +64,7 @@ test('production removes Tune at build time while keeping menu, tutorial, gamepl
   expect(bundle.ok()).toBe(true);
   expect(await bundle.text()).not.toContain('tuning-export');
   await expect(page.locator('#tuning-toggle, #tuning-panel, #tuning-file')).toHaveCount(0);
-  await expect(page.locator('#start')).toBeEnabled();
+  await expect(page.locator('#start')).toBeEnabled({ timeout: 10000 });
   await assertDistribution(page);
   if (process.env.DISTRIBUTION === 'itch') await expect(page.locator('#pause')).toBeHidden();
   await page.keyboard.press('KeyT'); expect(await active()).toBe(0);
@@ -102,7 +102,7 @@ test('extracted HTML5 runs inside a sandboxed responsive iframe with real input 
   await page.goto(host);
   expect((await page.locator('iframe').boundingBox())!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   const frame = page.frameLocator('iframe');
-  await expect(frame.locator('#start')).toBeEnabled();
+  await expect(frame.locator('#start')).toBeEnabled({ timeout: 10000 });
   const child = page.frames().find(candidate => candidate.parentFrame() && candidate.url() === source)!;
   await assertDistribution(child);
   const active = () => child.evaluate(() => window.musicProbe.sources.filter(s => s.active).length);

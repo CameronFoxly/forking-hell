@@ -1,4 +1,4 @@
-export type Preferences = { reducedMotion: boolean; sound: boolean; soundtrackEnabled: boolean; bestCoins: number };
+export type Preferences = { reducedMotion: boolean; sound: boolean; soundtrackEnabled: boolean; bestCoins: number; nickname?: string };
 const KEY = 'forking-hell:v1';
 
 export function loadPreferences(storage: Pick<Storage, 'getItem'>, reducedMotion: boolean): Preferences {
@@ -13,6 +13,8 @@ export function loadPreferences(storage: Pick<Storage, 'getItem'>, reducedMotion
     sound: typeof data.sound === 'boolean' ? data.sound : true,
     soundtrackEnabled: typeof data.soundtrackEnabled === 'boolean' ? data.soundtrackEnabled : fallback.soundtrackEnabled,
     bestCoins: typeof data.bestCoins === 'number' && Number.isSafeInteger(data.bestCoins) && data.bestCoins >= 0 ? data.bestCoins : 0,
+    ...(typeof data.nickname === 'string' && /^[A-Za-z0-9 .-]{1,16}$/.test(data.nickname) && data.nickname.trim() ?
+      { nickname: data.nickname.trim() } : {}),
   };
 }
 

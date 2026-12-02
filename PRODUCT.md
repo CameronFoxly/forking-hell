@@ -14,7 +14,7 @@ A fully controlled endless pixel platformer. The player is an Octocat on a trave
 
 Branch recursively, contact switches to stage targets, and merge one level at a time to turn staged obstacles into coins. Ranged sources remain active on every branch. Rewards, staging, destruction, and merges are permanent. Each copy can reward once. Distance scores maximum forward progress.
 
-Desktop keyboard and simultaneous mobile touch are required. Phaser 4, TypeScript, one common low-resolution composition shader, integer physical-pixel presentation, and static hosting. No accounts or backend.
+Desktop keyboard and simultaneous mobile touch are required. Phaser 4, TypeScript, one common low-resolution composition shader, integer physical-pixel presentation, and static hosting. Gameplay needs no account or backend. Optional guest high scores use server-verified replay on Supabase Free; public activation remains gated separately.
 
 Character frames and movement states follow the author's labeled 26x27 atlas contract. Enemy art uses the same native texel scale. Forks are traversable one-unit slopes. The camera has a wider initial view, a central deadzone, directional look-ahead and depth-dependent zoom; its readability floor never caps gameplay depth.
 

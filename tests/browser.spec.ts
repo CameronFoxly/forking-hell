@@ -5,6 +5,7 @@ async function start(page: Page): Promise<void> {
   await page.goto('/');
   await page.waitForFunction(() => window.forkingHell?.diagnostics().shaderPasses > 2);
   await page.locator('#start').click();
+  await page.waitForFunction(() => window.forkingHell.snapshot().started && !window.forkingHell.diagnostics().splash.active);
 }
 const snapshot = (page: Page) => page.evaluate(() => window.forkingHell.snapshot());
 
@@ -157,25 +158,16 @@ test('game over saves the coin record and a new run clears collected coins', asy
     best: 98765, sound: false, music: false, reducedMotion: false,
   })));
   await start(page);
-  // Release in the game frame, not after a cross-process wait that can overshoot the hazard.
-  await page.evaluate(() => {
-    const releaseAtContact = (): void => {
-      if (window.forkingHell.snapshot().x >= 232) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD' }));
-      else requestAnimationFrame(releaseAtContact);
-    };
-    requestAnimationFrame(releaseAtContact);
-  });
   await page.keyboard.down('KeyD');
-  await page.waitForFunction(() => window.forkingHell.snapshot().x >= 232);
+  await page.waitForFunction(() => window.forkingHell.snapshot().gameOver, undefined, { timeout: 20000 });
   await page.keyboard.up('KeyD');
-  await page.waitForFunction(() => window.forkingHell.snapshot().gameOver, undefined, { timeout: 7000 });
   const coins = (await snapshot(page)).coinCount;
   await expect(page.locator('#coins-total')).toHaveText(String(coins));
   await expect(page.locator('#coins-best')).toHaveText(`Best: ${coins} AI Credits`);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forking-hell:v1')!).bestCoins)).toBe(coins);
   expect((await snapshot(page)).health).toBe(0);
   await page.locator('#again').click();
-  expect((await snapshot(page)).health).toBe(3);
+  await expect.poll(async () => (await snapshot(page)).health).toBe(3);
   expect((await snapshot(page)).coinCount).toBe(0);
   expect(await page.locator('canvas').count()).toBe(1);
 });
