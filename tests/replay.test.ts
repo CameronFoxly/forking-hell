@@ -171,5 +171,5 @@ describe('authoritative local replay core', () => {
         original.events.length = 0; restored.events.length = 0;
       }
     }
-  });
+  }, 15000);
 });

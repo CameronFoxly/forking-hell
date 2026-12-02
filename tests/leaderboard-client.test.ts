@@ -57,7 +57,7 @@ function service(options: { loseFirstChunk?: boolean; qualifies?: boolean } = {}
     } else throw new Error(`Unexpected operation ${operation}`);
     return Response.json({ ok: true, data, meta: { requestId: 'test', serverTime: new Date().toISOString() } });
   });
-  return { calls, replay };
+  return { calls, replay, receipts };
 }
 const neutral = { move: 0 as const, jump: false, branch: false, merge: false };
 
@@ -201,7 +201,8 @@ describe('leaderboard client', () => {
     await vi.waitFor(() => expect(online.state.phase).toBe('online'));
     online.pause(true);
     await vi.advanceTimersByTimeAsync(10000);
-    await vi.waitFor(() => expect(backend.replay.sequence).toBe(1));
+    // Replay advances before the asynchronous fingerprint finishes committing.
+    await vi.waitFor(() => expect(backend.receipts.size).toBe(1));
     for (let renewal = 1; renewal <= 4; renewal++) {
       await vi.advanceTimersByTimeAsync(451000);
       expect(backend.calls.filter(c => c.operation === 'renew')).toHaveLength(renewal);
